@@ -1,0 +1,816 @@
+"""Browser-free PDF engine built on PyMuPDF's Story (HTML/CSS subset).
+
+The default PDF engine (:mod:`virasta.pdf_writer`) prints through headless
+Chrome/Edge, which gives full CSS layout, exact pagination and a clean
+``ToUnicode`` map.  That needs a browser, which a chat agent's Python sandbox
+or a server may not have.  This module renders the same :class:`DocumentSpec`
+with MuPDF's own HTML layout engine instead: no browser, no subprocess, just
+PyMuPDF (already a dependency).
+
+What it keeps: page size and margins, direction and alignment of every block,
+Persian shaping and bidi, embedded fonts (bundled families — Vazirmatn, Sahel,
+Samim — and installed ones), headings/titles, paragraphs with inline runs,
+bullets and numbered lists, tables (header row, widths, borders), images with
+captions, page breaks, spacers, rules, and headers/footers/page numbers drawn
+in the page margins.
+
+What is simpler than the Chrome engine:
+
+* MuPDF's CSS support is a subset: layout is basic (no flexbox, no exact
+  line-breaking parity with Chrome; a table row can split across pages).
+* Code blocks keep their spaces by turning them into non-breaking spaces.
+* MuPDF writes the shaped glyphs' codes into ``ToUnicode``; extracting Persian
+  text from a lite PDF may fold some letters imperfectly (search in the lite
+  PDF can miss a word).  The Chrome engine does not have this issue.
+
+Ordinary documents (letters, reports, the Markdown samples) come out close;
+complex designs should use Chrome/Edge when available.
+"""
+
+from __future__ import annotations
+
+import html
+from functools import lru_cache
+from pathlib import Path
+
+import pymupdf
+
+from . import fonts as fontlib
+from .html_render import (
+    HEADING_SIZES_PT,
+    HEADING_SPACE_BEFORE_PT,
+    _Direction,
+    _ListNumbers,
+    _list_marker_html,
+)
+from .model import (
+    DividerBlock,
+    DocumentSpec,
+    ImageBlock,
+    PageBreakBlock,
+    SpacerBlock,
+    TableBlock,
+    TextBlock,
+    load_spec,
+    parse_spec,
+)
+from .pdf_writer import RenderError, _font_warnings
+from .text import segment_runs, to_persian_digits
+from .version import __version__
+
+MM_TO_PT = 72.0 / 25.4
+
+_STYLE_WEIGHT = {
+    "regular": (400, "normal"),
+    "bold": (700, "normal"),
+    "italic": (400, "italic"),
+    "bolditalic": (700, "italic"),
+}
+
+_CODE_STACK = "'Consolas', 'Courier New', monospace"
+
+
+def _esc(text: str) -> str:
+    return html.escape(text, quote=False)
+
+
+# ---------------------------------------------------------------------------
+# Fonts and images for the Archive
+# ---------------------------------------------------------------------------
+
+
+def _collect_families(spec: DocumentSpec) -> list[str]:
+    names: list[str] = [spec.defaults.font, spec.defaults.latin_font]
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            if block.font:
+                names.append(block.font)
+            for run in block.runs:
+                if run.font:
+                    names.append(run.font)
+        elif isinstance(block, TableBlock) and block.font:
+            names.append(block.font)
+        if isinstance(block, TextBlock) and (
+                block.kind == "code"
+                or any(run.code for run in block.runs)):
+            # Only keep Consolas when the machine has it; otherwise MuPDF
+            # uses the next name of _CODE_STACK ('Courier New', monospace).
+            if fontlib.is_installed("Consolas"):
+                names.append("Consolas")
+    for hf in (spec.header, spec.footer):
+        if hf is None:
+            continue
+        for line in hf.resolved_lines():
+            for run in line.runs:
+                if run.font:
+                    names.append(run.font)
+    out: list[str] = []
+    for name in names:
+        if not name:
+            continue
+        fam = fontlib.canonical_family(name)
+        if fam not in out:
+            out.append(fam)
+    return out
+
+
+class _FontSet:
+    """An Archive holding every used font (and image) plus its @font-face CSS."""
+
+    def __init__(self) -> None:
+        self.archive = pymupdf.Archive()
+        self.rules: list[str] = []
+        self._entries: dict[str, str] = {}
+        self._counter = 0
+        # Always available as the glyph fallback (em dash, etc.).
+        self.add_family("Vazirmatn")
+
+    def add_file(self, path: str) -> str:
+        key = str(Path(path).resolve())
+        entry = self._entries.get(key)
+        if entry is None:
+            self._counter += 1
+            entry = f"font{self._counter}.ttf"
+            self.archive.add(str(Path(path)), entry)
+            self._entries[key] = entry
+        return entry
+
+    def add_family(self, name: str) -> None:
+        fam = fontlib.canonical_family(name)
+        files = fontlib.resolve_font_files(fam)
+        if not files:
+            return
+        quoted = fam.replace("'", "")
+        for style, (weight, fstyle) in _STYLE_WEIGHT.items():
+            path = files.get(style)
+            if not path:
+                continue
+            entry = self.add_file(path)
+            self.rules.append(
+                "@font-face{font-family:'%s';font-style:%s;font-weight:%d;"
+                "src:url(%s);}" % (quoted, fstyle, weight, entry)
+            )
+
+    def add_image(self, data: bytes, name: str) -> None:
+        self.archive.add((data, name))
+
+
+def _css_family(family: str) -> str:
+    fam = fontlib.canonical_family(family)
+    quoted = "'" + fam.replace("'", "") + "'"
+    if fam == "Vazirmatn":
+        return f"{quoted}, sans-serif"
+    return f"{quoted}, 'Vazirmatn', sans-serif"
+
+
+@lru_cache(maxsize=None)
+def _family_coverage(family: str) -> frozenset[int]:
+    """Code points the regular/bold faces of *family* can draw."""
+    fam = fontlib.canonical_family(family)
+    files = fontlib.resolve_font_files(fam)
+    covered: set[int] = set()
+    try:
+        from fontTools.ttLib import TTFont
+    except Exception:  # pragma: no cover
+        return frozenset()
+    for style in ("regular", "bold"):
+        path = files.get(style)
+        if not path:
+            continue
+        try:
+            font = TTFont(path, lazy=True)
+            covered.update((font.getBestCmap() or {}).keys())
+            font.close()
+        except Exception:
+            continue
+    return frozenset(covered)
+
+
+def _fallback_pieces(text: str, stack: str, covered: frozenset[int]) -> list[tuple[str, str]]:
+    """Split *text* where the chosen family lacks a glyph Vazirmatn has.
+
+    MuPDF does not fall back along the CSS font-family list (and its built-in
+    fallback cannot draw every symbol: B Nazanin has no em dash), so such
+    characters get a span of their own in the bundled Vazirmatn.
+    """
+    if not covered or not text:
+        return [(text, stack)]
+    fb_covered = _family_coverage("Vazirmatn")
+    fb_stack = _css_family("Vazirmatn")
+    pieces: list[tuple[str, str]] = []
+    buf: list[str] = []
+    in_fb = False
+    for ch in text:
+        code = ord(ch)
+        needs = code not in covered and code in fb_covered and not ch.isspace()
+        if buf and needs != in_fb:
+            pieces.append(("".join(buf), fb_stack if in_fb else stack))
+            buf = []
+        in_fb = needs
+        buf.append(ch)
+    if buf:
+        pieces.append(("".join(buf), fb_stack if in_fb else stack))
+    return pieces
+
+
+def _sniff_ext(data: bytes) -> str:
+    if data.startswith(b"\x89PNG"):
+        return ".png"
+    if data.startswith(b"\xff\xd8"):
+        return ".jpg"
+    if data.startswith(b"GIF8"):
+        return ".gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data.lstrip().startswith(b"<svg") or b"<svg" in data[:400]:
+        return ".svg"
+    return ".png"
+
+
+# ---------------------------------------------------------------------------
+# Inline runs
+# ---------------------------------------------------------------------------
+
+
+def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
+               preserve_newlines: bool = False) -> str:
+    spec = ctx.spec
+    out: list[str] = []
+    default_cs = block.font or spec.defaults.font
+    default_latin = spec.defaults.latin_font or default_cs
+    for run in block.runs:
+        styles: list[str] = []
+        if run.bold and not block.bold:
+            styles.append("font-weight:bold")
+        if run.italic and not block.italic:
+            styles.append("font-style:italic")
+        deco: list[str] = []
+        if run.strike:
+            deco.append("line-through")
+        if run.underline:
+            deco.append("underline")
+        if deco:
+            styles.append("text-decoration:" + " ".join(deco))
+        if run.color:
+            styles.append(f"color:#{run.color}")
+        if run.size_pt:
+            styles.append(f"font-size:{run.size_pt:g}pt")
+        if run.code:
+            styles.append(f"font-family:{_CODE_STACK}")
+            styles.append("background-color:#f0f0f0")
+        if run.superscript:
+            styles.append("vertical-align:super;font-size:70%")
+        if run.subscript:
+            styles.append("vertical-align:sub;font-size:70%")
+        cs_name = run.font or default_cs
+        latin_name = run.font or default_latin
+        for seg in segment_runs(run.text, base=direction):
+            if not seg.text:
+                continue
+            if run.code:
+                pieces = [(seg.text, _CODE_STACK)]
+            else:
+                name = cs_name if seg.rtl else latin_name
+                pieces = _fallback_pieces(seg.text, _css_family(name),
+                                          _family_coverage(name))
+            for piece, stack in pieces:
+                seg_styles = list(styles)
+                if not run.code:
+                    seg_styles.append("font-family:" + stack)
+                text = _esc(piece)
+                if not preserve_newlines:
+                    text = text.replace("\n", "<br>")
+                style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
+                if run.link:
+                    href = html.escape(run.link, quote=True)
+                    out.append(f'<a href="{href}"{style_attr}>{text}</a>')
+                elif style_attr:
+                    out.append(f"<span{style_attr}>{text}</span>")
+                else:
+                    out.append(text)
+    return "".join(out)
+
+
+def _plain_segments_html(text: str, direction: str, cs_name: str,
+                         latin_name: str) -> str:
+    parts: list[str] = []
+    for seg in segment_runs(text, base=direction):
+        if not seg.text:
+            continue
+        name = cs_name if seg.rtl else latin_name
+        for piece, stack in _fallback_pieces(seg.text, _css_family(name),
+                                             _family_coverage(name)):
+            body = _esc(piece).replace("\n", "<br>")
+            parts.append(f'<span style="font-family:{stack}">{body}</span>')
+    return "".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Blocks
+# ---------------------------------------------------------------------------
+
+
+def _paragraph_styles(block: TextBlock, ctx: _Direction, section_font: str) -> list[str]:
+    spec = ctx.spec
+    styles: list[str] = []
+    if block.is_heading:
+        size = block.size_pt or HEADING_SIZES_PT.get(block.level or 1, 12.0)
+        styles.append(f"font-size:{size:.1f}pt")
+        styles.append("font-weight:bold")
+        styles.append("line-height:1.2")
+        styles.append("margin:%gpt 0 6pt 0" %
+                      HEADING_SPACE_BEFORE_PT.get(block.level or 1, 10.0))
+    elif block.kind == "title":
+        styles.append(f"font-size:{(block.size_pt or 26):.1f}pt")
+        styles.append("font-weight:bold")
+        styles.append("line-height:1.2")
+        styles.append("margin:0 0 12pt 0")
+    else:
+        size = block.size_pt or spec.defaults.size_pt
+        styles.append(f"font-size:{size:.1f}pt")
+        styles.append(
+            f"line-height:{(block.line_spacing or spec.defaults.line_spacing):.3f}")
+        before = 0 if block.space_before_pt is None else block.space_before_pt
+        after = 4 if block.space_after_pt is None else block.space_after_pt
+        styles.append(f"margin:{before:g}pt 0 {after:g}pt 0")
+    styles.append(f"font-family:{_css_family(block.font or section_font)}")
+    color = block.color or (None if block.is_heading else spec.defaults.color)
+    if block.is_heading and color is None:
+        color = spec.defaults.color
+    if color:
+        styles.append(f"color:#{color}")
+    if block.bold and not block.is_heading:
+        styles.append("font-weight:bold")
+    if block.italic:
+        styles.append("font-style:italic")
+    if block.underline:
+        styles.append("text-decoration:underline")
+    if block.background:
+        styles.append(f"background-color:#{block.background}")
+        styles.append("padding:3pt 5pt")
+    if block.border:
+        styles.append("border:0.5pt solid #bfbfbf")
+        styles.append("padding:3pt 5pt")
+    if block.kind == "quote":
+        text = block.text or "".join(r.text for r in block.runs)
+        side = "right" if ctx.of(text, block.direction) == "rtl" else "left"
+        styles.append(f"border-{side}:2.5pt solid #d0d0d0")
+        styles.append(f"padding-{side}:8pt")
+        styles.append("font-style:italic")
+        styles.append("color:#444444")
+    return styles
+
+
+def _code_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
+    """<pre> replacement: MuPDF collapses runs of spaces in <pre>, so the
+    lines are joined with <br> and their spaces become &nbsp;."""
+    text = block.text or "".join(r.text for r in block.runs)
+    direction = ctx.of(text, block.direction)
+    align = ctx.align(block.align, direction)
+    styles = [
+        f"font-family:{_CODE_STACK}",
+        "font-size:9.5pt",
+        "line-height:1.35",
+        "background-color:#f5f5f5",
+        "padding:6pt",
+        "margin:0 0 6pt 0",
+        f"text-align:{align}",
+    ]
+    if block.color:
+        styles.append(f"color:#{block.color}")
+    if block.page_break_before:
+        styles.append("page-break-before:always")
+    lines: list[str] = []
+    for line in text.split("\n"):
+        lead = len(line) - len(line.lstrip(" "))
+        body = _esc(line[lead:]).replace(" ", "&nbsp;")
+        lines.append("&nbsp;" * lead + (body or "&nbsp;"))
+    return (f'<div dir="{direction}" style="{";".join(styles)}">'
+            + "<br>".join(lines) + "</div>")
+
+
+def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
+    text = block.text or "".join(r.text for r in block.runs)
+    direction = ctx.of(text, block.direction)
+    align = ctx.align(block.align, direction)
+    styles = _paragraph_styles(block, ctx, section_font)
+    styles.append(f"text-align:{align}")
+    if block.page_break_before:
+        styles.append("page-break-before:always")
+    if block.kind == "code":
+        return _code_html(block, ctx, section_font)
+
+    def _indent(side: str, mm: float) -> None:
+        if not mm:
+            return
+        physical = side
+        if direction == "rtl":
+            physical = "right" if side == "left" else "left"
+        styles.append(f"margin-{physical}:{mm:g}mm")
+
+    _indent("left", block.indent_left_mm)
+    _indent("right", block.indent_right_mm)
+    if block.indent_first_mm:
+        styles.append(f"text-indent:{block.indent_first_mm:g}mm")
+    style_attr = f' style="{";".join(styles)}"'
+    body = _runs_html(block, ctx, direction)
+    if block.is_heading or block.kind == "title":
+        level = min(max(block.level or 1, 1), 6) if block.is_heading else 1
+        return f'<h{level} dir="{direction}"{style_attr}>{body}</h{level}>'
+    if block.kind == "quote":
+        return f'<blockquote dir="{direction}"{style_attr}>{body}</blockquote>'
+    return f'<p dir="{direction}"{style_attr}>{body}</p>'
+
+
+def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
+                    number: int) -> str:
+    direction = ctx.of(block.text or "".join(r.text for r in block.runs),
+                       block.direction)
+    align = ctx.align("auto", direction)
+    marker = _list_marker_html(block, direction, ctx.spec, number)
+    styles = _paragraph_styles(block, ctx, section_font)
+    styles = [s for s in styles if not s.startswith("margin:")]
+    indent = 7 * block.list_level
+    # No negative text-indent here: MuPDF clips the first line at the box edge
+    # when it is combined with padding (verified with Story).  The marker sits
+    # inline and wrapped lines return to the item's start edge.
+    if direction == "rtl":
+        styles.append(f"margin:0 {indent:g}pt 2pt 0")
+    else:
+        styles.append(f"margin:0 0 2pt {indent:g}pt")
+    styles.append(f"text-align:{align}")
+    body = _runs_html(block, ctx, direction)
+    return (f'<div dir="{direction}" style="{";".join(styles)}">'
+            f'{_esc(marker)} {body}</div>')
+
+
+def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
+    sample = " ".join(" ".join(row) for row in block.rows[:3])
+    direction = ctx.of(sample, block.direction)
+    rtl = direction == "rtl"
+    n_cols = len(block.rows[0])
+    widths = block.widths_pct or [100.0 / n_cols] * n_cols
+    size = block.size_pt or ctx.spec.defaults.size_pt
+    cs_family = _css_family(block.font or section_font)
+    cs_name = block.font or section_font
+    latin_name = block.font or ctx.spec.defaults.latin_font or section_font
+
+    # MuPDF lays tables out left-to-right only, so for an RTL table the cells
+    # (and widths) are reversed here; each cell still carries dir="rtl".
+    cols = list(widths)[::-1] if rtl else list(widths)
+    parts = [
+        "<table style=\"width:100%;border-collapse:collapse;margin:6pt 0 10pt 0;"
+        f"font-size:{size:.1f}pt;font-family:{cs_family}\">"
+    ]
+    parts.append("<colgroup>")
+    for w in cols:
+        parts.append(f'<col style="width:{w:.2f}%">')
+    parts.append("</colgroup>")
+    border = "0.5pt solid #bfbfbf" if block.borders else "none"
+    cell_align = "right" if rtl else "left"
+    for r_idx, row in enumerate(block.rows):
+        is_header = block.header and r_idx == 0
+        tag = "th" if is_header else "td"
+        parts.append("<tr>")
+        cells = list(row)[::-1] if rtl else list(row)
+        for value in cells:
+            cell_styles = [f"border:{border}",
+                           f"padding:{block.cell_padding_pt:g}pt",
+                           "vertical-align:middle",
+                           f"text-align:{cell_align}"]
+            if is_header:
+                cell_styles.append("background-color:#" + (block.header_bg or "f2f2f2"))
+                if block.header_bold:
+                    cell_styles.append("font-weight:bold")
+            body = _plain_segments_html(value, direction, cs_name, latin_name)
+            if not body:
+                body = "&nbsp;"
+            parts.append(
+                f'<{tag} dir="{direction}" style="{";".join(cell_styles)}">{body}</{tag}>'
+            )
+        parts.append("</tr>")
+    parts.append("</table>")
+    return "".join(parts)
+
+
+def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
+    dims: list[str] = []
+    if block.width_mm:
+        dims.append(f"width:{block.width_mm:g}mm")
+    if block.height_mm:
+        dims.append(f"height:{block.height_mm:g}mm")
+    style = ";".join(dims)
+    align = "center" if block.align in ("auto", "center") else block.align
+    img = f'<img src="{entry}"' + (f' style="{style}"' if style else "") + ">"
+    out = f'<div style="text-align:{align};margin:6pt 0">{img}</div>'
+    if block.caption:
+        out += ('<div style="text-align:center;font-size:9pt;color:#666666;'
+                f'margin-top:2pt">{_esc(block.caption)}</div>')
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Header / footer / page numbers
+# ---------------------------------------------------------------------------
+
+
+def _hf_runs_html(runs, direction: str, spec: DocumentSpec) -> str:
+    out: list[str] = []
+    for run in runs:
+        styles: list[str] = []
+        if run.bold:
+            styles.append("font-weight:bold")
+        if run.italic:
+            styles.append("font-style:italic")
+        deco: list[str] = []
+        if run.strike:
+            deco.append("line-through")
+        if run.underline:
+            deco.append("underline")
+        if deco:
+            styles.append("text-decoration:" + " ".join(deco))
+        if run.color:
+            styles.append(f"color:#{run.color}")
+        if run.size_pt:
+            styles.append(f"font-size:{run.size_pt:g}pt")
+        cs_name = run.font or spec.defaults.font
+        latin_name = run.font or spec.defaults.latin_font or spec.defaults.font
+        for seg in segment_runs(run.text, base=direction):
+            if not seg.text:
+                continue
+            name = cs_name if seg.rtl else latin_name
+            for piece, stack in _fallback_pieces(seg.text, _css_family(name),
+                                                 _family_coverage(name)):
+                seg_styles = list(styles)
+                seg_styles.append("font-family:" + stack)
+                out.append(f'<span style="{";".join(seg_styles)}">{_esc(piece)}</span>')
+    return "".join(out)
+
+
+def _hf_box_html(spec: DocumentSpec, text: str, align: str, size_pt: float,
+                 color: str, direction_hint: str = "auto", runs=None) -> str:
+    if not text and not runs:
+        return ""
+    if not text and runs:
+        text = "".join(r.text for r in runs)
+    if not text:
+        return ""
+    ctx = _Direction(spec)
+    direction = ctx.of(text, direction_hint)
+    align_v = ctx.align(align, direction)
+    if runs:
+        body = _hf_runs_html(runs, direction, spec)
+    else:
+        body = _plain_segments_html(
+            text, direction, spec.defaults.font,
+            spec.defaults.latin_font or spec.defaults.font)
+    return (f'<div dir="{direction}" style="text-align:{align_v};'
+            f'font-family:{_css_family(spec.defaults.font)};font-size:{size_pt:g}pt;'
+            f'color:#{color};line-height:1.2">{body}</div>')
+
+
+def _hf_plan(spec: DocumentSpec):
+    """Positions (in mm from the page top) of header/footer/page-number lines.
+
+    Mirrors ``html_render.render_chrome_html`` so both engines put the
+    running text in the same place.
+    """
+    hdr = spec.header
+    ftr = spec.footer
+    pn = spec.page_numbers
+    h = spec.page.height_mm
+    pt_to_mm = 0.3527777778
+
+    header_lines = hdr.resolved_lines() if hdr else []
+    footer_lines = ftr.resolved_lines() if ftr else []
+    pn_header = bool(pn and pn.enabled and pn.position == "header")
+    pn_footer = bool(pn and pn.enabled and pn.position == "footer")
+
+    def text_band(pt: float) -> float:
+        return pt * pt_to_mm * 1.4 + 0.8
+
+    def line_size(line, parent) -> float:
+        return line.size_pt or parent.size_pt
+
+    header_tops: list[float] = []
+    header_bottom = None
+    if hdr and header_lines:
+        cursor = hdr.distance_mm
+        for line in header_lines:
+            header_tops.append(cursor)
+            cursor += text_band(line_size(line, hdr))
+        header_bottom = cursor
+
+    footer_tops: list[float] = []
+    footer_top = None
+    if ftr and footer_lines:
+        bands = [text_band(line_size(line, ftr)) for line in footer_lines]
+        footer_top = h - ftr.distance_mm - sum(bands)
+        cursor = footer_top
+        for band in bands:
+            footer_tops.append(cursor)
+            cursor += band
+
+    pn_top = None
+    if pn and pn.enabled:
+        pn_top = (pn.distance_mm if pn_header
+                  else h - pn.distance_mm - pn.size_pt * pt_to_mm)
+    if pn_top is not None:
+        if pn_header and header_bottom is not None:
+            pn_top = max(pn_top, header_bottom + 1.0)
+        elif pn_footer and footer_top is not None:
+            footer_bottom = footer_top + sum(
+                text_band(line_size(line, ftr)) for line in footer_lines)
+            if footer_bottom > pn_top - 1.0:
+                shift = footer_bottom - (pn_top - 1.0)
+                footer_tops = [t - shift for t in footer_tops]
+                footer_top -= shift
+    return (hdr, ftr, pn, header_lines, footer_lines, header_tops,
+            footer_tops, pn_top, pn_header, pn_footer)
+
+
+def _draw_header_footer(doc: pymupdf.Document, spec: DocumentSpec,
+                        fonts: _FontSet, page_count: int) -> None:
+    (hdr, ftr, pn, header_lines, footer_lines, header_tops,
+     footer_tops, pn_top, pn_header, pn_footer) = _hf_plan(spec)
+    if not (hdr or ftr or (pn and pn.enabled)):
+        return
+    w = spec.page.width_mm
+    css = "\n".join(fonts.rules) + "\n* {margin:0;padding:0;}"
+
+    def put(page, box_html: str, top_mm: float, size_pt: float) -> None:
+        if not box_html or top_mm is None:
+            return
+        height_mm = size_pt * 0.3527777778 * 1.4 + 0.8
+        x0 = 0.0
+        x1 = w * MM_TO_PT
+        y0 = top_mm * MM_TO_PT
+        y1 = (top_mm + height_mm) * MM_TO_PT + 2.0
+        try:
+            page.insert_htmlbox(pymupdf.Rect(x0, y0, x1, y1), box_html,
+                                css=css, archive=fonts.archive, scale_low=0.6)
+        except Exception:
+            # A header/footer must never stop the document from being built.
+            pass
+
+    for index in range(min(page_count, doc.page_count)):
+        n = index + 1
+        page = doc[index]
+        if header_lines and (n > 1 or hdr.show_on_first_page):
+            for line, top in zip(header_lines, header_tops):
+                box = _hf_box_html(spec, line.text, line.align or hdr.align,
+                                   line.size_pt or hdr.size_pt,
+                                   line.color or hdr.color,
+                                   direction_hint=line.direction, runs=line.runs)
+                put(page, box, top, line.size_pt or hdr.size_pt)
+        if footer_lines and (n > 1 or ftr.show_on_first_page):
+            for line, top in zip(footer_lines, footer_tops):
+                box = _hf_box_html(spec, line.text, line.align or ftr.align,
+                                   line.size_pt or ftr.size_pt,
+                                   line.color or ftr.color,
+                                   direction_hint=line.direction, runs=line.runs)
+                put(page, box, top, line.size_pt or ftr.size_pt)
+        if pn and pn.enabled and (n > 1 or pn.show_on_first_page):
+            text = pn.format.replace("{page}", str(n)).replace("{total}", str(page_count))
+            if pn.digits == "fa":
+                text = to_persian_digits(text)
+            box = _hf_box_html(spec, text, pn.align, pn.size_pt, pn.color,
+                               direction_hint=pn.direction)
+            put(page, box, pn_top, pn.size_pt)
+
+
+# ---------------------------------------------------------------------------
+# HTML document
+# ---------------------------------------------------------------------------
+
+
+def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
+    """Return the HTML passed to MuPDF's Story and the archive with its assets."""
+    fonts = _FontSet()
+    for family in _collect_families(spec):
+        fonts.add_family(family)
+
+    images: dict[int, str] = {}
+    for index, block in enumerate(spec.blocks):
+        if isinstance(block, ImageBlock):
+            if block.data is not None:
+                data = block.data
+            else:
+                data = Path(block.path).read_bytes()
+            name = f"img{len(images) + 1}{_sniff_ext(data)}"
+            fonts.add_image(data, name)
+            images[index] = name
+
+    ctx = _Direction(spec)
+    section_font = spec.defaults.font
+    doc_dir = ctx.default
+    body: list[str] = []
+    numbers = _ListNumbers()
+    for index, block in enumerate(spec.blocks):
+        if isinstance(block, TextBlock) and block.list_kind:
+            body.append(_list_item_html(block, ctx, section_font,
+                                        numbers.number(block)))
+            continue
+        numbers.break_()
+        if isinstance(block, TextBlock):
+            body.append(_text_block_html(block, ctx, section_font))
+        elif isinstance(block, TableBlock):
+            body.append(_table_html(block, ctx, section_font))
+        elif isinstance(block, ImageBlock):
+            body.append(_image_html(block, images[index], ctx))
+        elif isinstance(block, PageBreakBlock):
+            body.append('<div style="page-break-before:always"></div>')
+        elif isinstance(block, SpacerBlock):
+            body.append(f'<div style="height:{block.height_pt:g}pt"></div>')
+        elif isinstance(block, DividerBlock):
+            body.append(
+                f'<hr style="border:0;border-top:{block.width_pt:g}pt solid '
+                f'#{block.color};margin:8pt 0">')
+
+    defaults = spec.defaults
+    # Do NOT put `direction` in the body CSS: MuPDF then forces that base
+    # direction on every block and ignores the per-block dir attributes.
+    css = "\n".join(fonts.rules) + f"""
+html, body {{ margin:0; padding:0; }}
+body {{ font-size:{defaults.size_pt:g}pt;
+        line-height:{defaults.line_spacing:g}; color:#{defaults.color};
+        font-family:{_css_family(defaults.font)}; }}
+p, h1, h2, h3, h4, h5, h6, blockquote {{ margin-top:0; }}
+a {{ color:#0563c1; }}
+table {{ border-spacing:0; }}
+"""
+    document = (
+        f"<!doctype html><html dir=\"{doc_dir}\"><head><meta charset='utf-8'><style>"
+        + css + f"</style></head><body dir=\"{doc_dir}\">"
+        + "\n".join(body) + "</body></html>"
+    )
+    return document, fonts
+
+
+def _coerce_spec(spec) -> DocumentSpec:
+    if isinstance(spec, DocumentSpec):
+        return spec
+    if isinstance(spec, (str, Path)):
+        return load_spec(spec)
+    return parse_spec(spec)
+
+
+def build_pdf_lite(spec, out_path: str | Path, *,
+                   keep_html: str | Path | None = None,
+                   metadata: bool = True) -> dict:
+    """Build a PDF from a document spec without a browser (see module doc)."""
+    spec = _coerce_spec(spec)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    document, fonts = render_lite_html(spec)
+    if keep_html:
+        Path(keep_html).write_text(document, encoding="utf-8")
+
+    page = spec.page
+    margins = page.margins
+    page_rect = pymupdf.Rect(0, 0, page.width_mm * MM_TO_PT, page.height_mm * MM_TO_PT)
+    content = pymupdf.Rect(
+        margins.left * MM_TO_PT,
+        margins.top * MM_TO_PT,
+        page_rect.width - margins.right * MM_TO_PT,
+        page_rect.height - margins.bottom * MM_TO_PT,
+    )
+    if content.is_empty:
+        raise RenderError("the page margins leave no room for content")
+
+    story = pymupdf.Story(html=document, archive=fonts.archive)
+    matrix = pymupdf.Matrix(1, 0, 0, 1, 0, 0)
+
+    def rectfn(_rect_num: int, _filled):
+        return page_rect, content, matrix
+
+    doc = story.write_with_links(rectfn)
+    page_count = doc.page_count
+    if page_count == 0:
+        doc.close()
+        raise RenderError("the rendered PDF has no pages")
+
+    _draw_header_footer(doc, spec, fonts, page_count)
+
+    if metadata:
+        doc.set_metadata({
+            "title": spec.meta.get("title", ""),
+            "author": spec.meta.get("author", ""),
+            "subject": spec.meta.get("subject", ""),
+            "keywords": spec.meta.get("keywords", ""),
+            "creator": spec.meta.get("creator") or f"virasta {__version__}",
+            "producer": f"virasta {__version__} (lite engine, MuPDF Story)",
+        })
+    doc.save(str(out_path), garbage=3, deflate=True)
+    doc.close()
+
+    return {
+        "path": str(out_path),
+        "format": "pdf",
+        "pages": page_count,
+        "blocks": len(spec.blocks),
+        "engine": "lite",
+        "warnings": _font_warnings(spec),
+        "size_bytes": out_path.stat().st_size,
+    }

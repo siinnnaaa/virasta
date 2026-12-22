@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# The dev extra (pyproject.toml) installs pytest.  Browser-dependent tests skip
+# themselves when no Chromium browser is found; the Word conversion test skips
+# when Word or pywin32 is absent, so neither is installed here.
+jobs:
+  test:
+    name: fast suite / ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]   # requires-python = ">=3.10"
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Fast test suite
+        run: python -m pytest -m "not slow" -q -p no:cacheprovider
+
+  test-full:
+    name: full suite with Chrome / ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      # virasta.pdf_writer.find_browser() looks for `chrome`, `msedge` and
+      # `chromium` on PATH and in Windows install folders, and it only accepts a
+      # path that exists (Path(c).exists()), not a bare command name.  The
+      # Ubuntu runner installs Google Chrome as `google-chrome`, so resolve its
+      # path and hand it over through VIRASTA_BROWSER.  Without this the
+      # browser tests are skipped silently.
+      - name: Point virasta at Google Chrome
+        run: |
+          chrome="$(command -v google-chrome)"
+          echo "google-chrome -> $chrome"
+          echo "VIRASTA_BROWSER=$chrome" >> "$GITHUB_ENV"
+      - name: Check the environment
+        run: virasta doctor
+      - name: Full test suite (includes the browser-rendering tests)
+        run: python -m pytest -q -p no:cacheprovider

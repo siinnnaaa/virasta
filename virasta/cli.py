@@ -1,0 +1,949 @@
+"""Command line interface.
+
+Designed for agents first: every command prints a single compact JSON object to
+stdout and exits ``0`` on success, ``2`` on a user/data error (the message says
+what to change) and ``1`` on an internal error.  Results go to files; stdout is
+only a short summary, so a conversation spends as few tokens as possible.  No
+interactive prompts, no colour, UTF-8 everywhere.
+
+``virasta guide`` prints the reference an agent needs (about 120 lines).
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import locale
+import os
+import re
+import sys
+import traceback
+from pathlib import Path
+
+from . import __version__
+from . import fonts as fontlib
+from . import md
+from . import pdf_tools
+from . import docx_edit
+from .convert import ConversionError, convert_file, word_available
+from .docx_reader import read_docx
+from .docx_writer import build_docx
+from .model import DocumentSpec, SpecError, load_spec, parse_spec
+from .pdf_lite import build_pdf_lite
+from .pdf_writer import BrowserNotFound, RenderError, build_pdf, find_browser
+
+_MARKDOWN_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
+
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+
+_PRETTY = os.environ.get("VIRASTA_PRETTY", "") not in ("", "0", "false", "no")
+
+
+def _emit(data) -> None:
+    if _PRETTY:
+        text = json.dumps(data, ensure_ascii=False, indent=2)
+    else:
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    sys.stdout.write(text + "\n")
+
+
+def _read_stdin() -> str:
+    """All of stdin as text, UTF-8 whatever the console encoding is.
+
+    Windows PowerShell 5.1 pipes a native program the bytes of
+    ``$OutputEncoding``; with ``[Text.Encoding]::UTF8`` they start with a byte
+    order mark, which ``utf-8-sig`` drops.  Bytes that are not UTF-8 are read
+    with the locale encoding.
+    """
+    stream = sys.stdin
+    buffer = getattr(stream, "buffer", None)
+    if buffer is None:  # a replaced stream without bytes, as in tests
+        return stream.read()
+    data = buffer.read()
+    for encoding in ("utf-8-sig", locale.getpreferredencoding(False)):
+        try:
+            return data.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
+def _read_text(value: str, what: str) -> str:
+    if value == "-":
+        return _check_stdin(_read_stdin(), what)
+    path = Path(value)
+    if not path.exists():
+        raise ValueError(f"{what}: no such file: {value}")
+    return path.read_text(encoding="utf-8-sig")
+
+
+def _check_stdin(text: str, what: str) -> str:
+    """Refuse piped text whose non-ASCII characters were lost on the way.
+
+    Windows PowerShell 5.1 encodes what it pipes to a program as ASCII, so
+    Persian text silently turns into question marks.  Writing the content to
+    a UTF-8 file is the reliable alternative, so say so instead of building a
+    document full of "???".
+    """
+    if re.search(r"\?{3,}", text):
+        raise ValueError(
+            f"{what}: the text read from stdin contains '???' runs, which means its "
+            "non-ASCII characters were lost in the pipe (Windows PowerShell pipes as "
+            "ASCII). Run '$OutputEncoding = [Text.Encoding]::UTF8' first, or write "
+            "the content to a UTF-8 file and pass the file name instead.")
+    if "\ufffd" in text:
+        raise ValueError(
+            f"{what}: the bytes read from stdin are neither UTF-8 nor "
+            f"{locale.getpreferredencoding(False)} text; write the content to a "
+            "UTF-8 file and pass the file name instead.")
+    return text
+
+
+def _scalar(raw: str):
+    """A ``key=value`` value: JSON when it parses, else the plain string."""
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+        return raw[1:-1]
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+
+
+def _pairs(value: str) -> dict | None:
+    """``key=value,key=value`` as a dict; ``None`` when *value* is not that form.
+
+    This form survives every shell unchanged, unlike inline JSON in Windows
+    PowerShell, which strips the double quotes before the program sees them.
+    """
+    if not value or value == "-" or value.lstrip()[:1] in ("{", "[") or Path(value).exists():
+        return None
+    out: dict = {}
+    for part in re.split(r"[,\n]+", value):
+        if not part.strip():
+            continue
+        key, sep, raw = part.partition("=")
+        if not sep or not key.strip():
+            return None
+        out[key.strip()] = _scalar(raw)
+    return out or None
+
+
+def _load_data(value: str, what: str):
+    """Placeholder values from ``key=value`` pairs, or JSON (file, stdin, inline)."""
+    pairs = _pairs(value)
+    return pairs if pairs is not None else _load_json(value, what)
+
+
+def _load_json(value: str, what: str):
+    """JSON from a file, from stdin (``-``) or from an inline ``{…}``/``[…]`` string."""
+    text = value if value.lstrip()[:1] in ("{", "[") else _read_text(value, what)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        hint = ""
+        if "property name" in exc.msg or "Expecting value" in exc.msg:
+            hint = (" (quotes were probably removed by the shell: in Windows PowerShell "
+                    "send the JSON through stdin with '-', use a file, or pass "
+                    "key=value,key=value)")
+        raise ValueError(f"{what}: invalid JSON at line {exc.lineno}, column "
+                         f"{exc.colno}: {exc.msg}{hint}") from None
+
+
+def _warn(warnings: list, new) -> None:
+    for item in new or ():
+        if item not in warnings:
+            warnings.append(item)
+
+
+# ---------------------------------------------------------------------------
+# build
+# ---------------------------------------------------------------------------
+
+
+def _fill_object(obj, data: dict):
+    if isinstance(obj, str):
+        return md.fill_placeholders(obj, data)[0]
+    if isinstance(obj, list):
+        return [_fill_object(item, data) for item in obj]
+    if isinstance(obj, dict):
+        return {key: _fill_object(value, data) for key, value in obj.items()}
+    return obj
+
+
+def _load_document(source: str, data: dict | None) -> tuple[DocumentSpec, list[str], dict]:
+    """``(spec, warnings, spec dict)`` from a Markdown file, a JSON spec or stdin."""
+    warnings: list[str] = []
+    if source == "-":
+        text = _check_stdin(_read_stdin(), "input")
+        base_dir = Path.cwd()
+        is_json = text.lstrip()[:1] == "{"
+    else:
+        path = Path(source)
+        if not path.exists():
+            raise SpecError(f"input file not found: {source}", "input")
+        suffix = path.suffix.lower()
+        if suffix == ".json":
+            is_json = True
+        elif suffix in _MARKDOWN_SUFFIXES:
+            is_json = False
+        else:
+            raise ValueError(f"{source.name}: expected a .md Markdown file or a .json spec")
+        text = path.read_text(encoding="utf-8-sig")
+        base_dir = path.parent
+    if is_json:
+        try:
+            raw = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{source}: invalid JSON at line {exc.lineno}, column "
+                             f"{exc.colno}: {exc.msg}") from None
+        if data:
+            raw = _fill_object(raw, data)
+        spec_dict = raw
+        spec = parse_spec(raw, source_dir=base_dir)
+    else:
+        spec_dict, warnings = md.markdown_to_spec(text, source_dir=base_dir, data=data)
+        spec = parse_spec(spec_dict, source_dir=base_dir)
+    return spec, warnings, spec_dict
+
+
+def _write_output(spec: DocumentSpec, out: Path, args) -> dict:
+    suffix = out.suffix.lower()
+    fmt = (args.format or "").lower() or suffix.lstrip(".")
+    if fmt == "docx":
+        return build_docx(spec, out, embed=not args.no_embed)
+    if fmt == "pdf":
+        engine = (getattr(args, "engine", None) or "auto").lower()
+        if engine == "lite":
+            return build_pdf_lite(spec, out, keep_html=args.keep_html)
+        if engine == "native":
+            return build_pdf(spec, out, browser=args.browser, keep_html=args.keep_html)
+        if engine != "auto":
+            raise ValueError("--engine must be 'auto', 'native' or 'lite'")
+        try:
+            return build_pdf(spec, out, browser=args.browser, keep_html=args.keep_html)
+        except BrowserNotFound:
+            # No Chrome/Edge here (a chat sandbox, a server): fall back to the
+            # browser-free engine and say so instead of losing the PDF.
+            report = build_pdf_lite(spec, out, keep_html=args.keep_html)
+            report["warnings"] = [
+                "no Chrome/Edge browser was found, so the PDF was made with the "
+                "browser-free 'lite' engine (simplified layout: basic tables, "
+                "lists and images). Install Chrome or Edge for full fidelity."
+            ] + list(report.get("warnings") or [])
+            return report
+    raise ValueError(f"output must end with .docx or .pdf (or pass --format), got {out.name}")
+
+
+def _rebased(spec_dict: dict, base_dir, target: Path) -> dict:
+    """Copy of *spec_dict* whose image paths work from the folder of *target*.
+
+    A saved spec is meant to be edited and built again, possibly from another
+    folder, so its relative image paths are rewritten relative to where the
+    spec is written.
+    """
+    out = copy.deepcopy(spec_dict)
+    for block in out.get("blocks", []):
+        path = block.get("path") if block.get("type") == "image" else None
+        if path and not os.path.isabs(path):
+            full = os.path.normpath(os.path.join(str(base_dir), path))
+            try:
+                path = os.path.relpath(full, str(target.parent))
+            except ValueError:          # another drive, on Windows
+                path = full
+            block["path"] = path.replace("\\", "/")
+    return out
+
+
+def cmd_build(args) -> dict:
+    data = _load_data(args.data, "--data") if args.data else None
+    records = data if isinstance(data, list) else [data or {}]
+    if len(records) > 1 and not any(
+            "{{" in str(o) for o in args.out):
+        raise ValueError("--data with an array builds one document per record; the -o "
+                         "paths must tell the records apart with a {{placeholder}}")
+    warnings: list[str] = []
+    outputs: list[str] = []
+    reports: list[dict] = []
+    skipped: list[dict] = []
+    blocks = pages = None
+    for record in records:
+        if not isinstance(record, dict):
+            raise ValueError("--data records must be JSON objects")
+        spec, new, spec_dict = _load_document(args.spec, record or None)
+        _warn(warnings, new)
+        if args.save_spec:
+            if len(records) > 1:
+                raise ValueError("--save-spec cannot be combined with a --data array")
+            target = Path(args.save_spec)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            base_dir = Path.cwd() if args.spec == "-" else Path(args.spec).parent
+            target.write_text(json.dumps(_rebased(spec_dict, base_dir, target),
+                                         ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+        blocks = len(spec.blocks)
+        for raw_out in args.out:
+            out = Path(md.fill_placeholders(str(raw_out), record or {})[0])
+            if out.parent and not out.parent.exists():
+                out.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                report = _write_output(spec, out, args)
+            except BrowserNotFound as exc:
+                # No browser here (a chat agent's Python sandbox, a server):
+                # the .docx outputs are still worth having, so the PDF is
+                # reported as skipped instead of failing the whole command.
+                skipped.append({"out": str(out), "reason": str(exc)})
+                continue
+            _warn(warnings, report.get("warnings"))
+            outputs.append(str(out))
+            reports.append(report)
+            if report.get("format") == "pdf":
+                pages = report.get("pages")
+    if not outputs:
+        raise BrowserNotFound(
+            f"{skipped[0]['reason']} You asked for --engine native, which needs "
+            "Chrome or Edge. Use --engine lite (or auto) to build a simpler PDF "
+            "without a browser, or build the .docx instead (that always works).")
+    result: dict = {"out": outputs, "blocks": blocks}
+    if len(reports) == 1:
+        result["format"] = reports[0]["format"]
+    pdfs = [r for r in reports if r.get("format") == "pdf"]
+    if len(pdfs) == 1:
+        result["pages"] = pdfs[0].get("pages")
+        if pdfs[0].get("engine"):
+            result["engine"] = pdfs[0]["engine"]
+    if len(records) > 1:
+        result["documents"] = len(records)
+    if skipped:
+        result["skipped"] = skipped
+        _warn(warnings, ["no PDF was built: there is no Chromium browser in this "
+                         "environment. Open the .docx in Word or LibreOffice and "
+                         "export it as PDF, or pass --engine lite for a simpler "
+                         "browser-free PDF."])
+    if warnings:
+        result["warnings"] = warnings
+    return result
+
+
+def cmd_read(args) -> dict:
+    if not Path(args.input).exists():
+        raise ValueError(f"no such file: {args.input}")
+    try:
+        spec = read_docx(args.input)
+    except Exception as exc:
+        raise ValueError(f"{args.input} cannot be read as a Word .docx file ({exc}); "
+                         "a legacy .doc must be converted first: "
+                         "virasta convert in.doc -o out.docx") from None
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"path": str(out), "blocks": len(spec["blocks"]), "format": "spec"}
+    return {"format": "spec", "spec": spec, "blocks": len(spec["blocks"])}
+
+
+def cmd_convert(args) -> dict:
+    out = Path(args.out)
+    if out.parent and not out.parent.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+    return convert_file(args.input, out, engine=args.engine, browser=args.browser)
+
+
+# ---------------------------------------------------------------------------
+# docx: outline and in-place editing
+# ---------------------------------------------------------------------------
+
+
+def cmd_docx_outline(args) -> dict:
+    chars = 0 if args.full else args.chars
+    result = docx_edit.outline(args.input, chars=chars)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"path": args.input, "outline": str(out), "blocks": result["blocks"],
+                "vars": result.get("vars", [])}
+    return result
+
+
+def cmd_docx_edit(args) -> dict:
+    ops: list[dict] = []
+    if args.fill:
+        ops.append({"fill": _load_data(args.fill, "--fill"), "if_missing": args.if_missing})
+    if args.find or args.with_ is not None:
+        if args.find is None or args.with_ is None:
+            raise ValueError("--find and --with go together")
+        ops.append({"replace": {"find": args.find, "with": args.with_, "regex": args.regex,
+                                "scope": args.scope}, "if_missing": args.if_missing})
+    if args.ops:
+        loaded = _load_json(args.ops, "--ops")
+        ops.extend(loaded.get("ops", [loaded]) if isinstance(loaded, dict) else loaded)
+    if not ops:
+        raise ValueError("docx edit needs --ops, --fill or --find/--with "
+                         "(see 'virasta guide docx')")
+    return docx_edit.apply_ops(args.input, args.out, ops, pdf_out=args.pdf,
+                               engine=args.engine, browser=args.browser)
+
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+
+
+def cmd_fonts(args) -> dict:
+    return fontlib.available_fonts(persian_only=args.persian_only,
+                                   refresh=args.refresh)
+
+
+def cmd_doctor(args) -> dict:
+    report: dict = {
+        "version": __version__,
+        "python": sys.version.split()[0],
+        "platform": sys.platform,
+        "fonts": {
+            "default": fontlib.DEFAULT_FAMILY,
+            "installed": fontlib.is_installed(fontlib.DEFAULT_FAMILY),
+            "bundled_dir": str(fontlib.FONT_DIR),
+        },
+        "word": word_available(),
+    }
+    try:
+        report["browser"] = find_browser(args.browser)
+        report["browser_ok"] = True
+    except BrowserNotFound as exc:
+        report["browser"] = None
+        report["browser_ok"] = False
+        report["browser_error"] = str(exc)
+    for name, module in (("pymupdf", "pymupdf"), ("python_docx", "docx"),
+                         ("fonttools", "fontTools"), ("pillow", "PIL")):
+        try:
+            report[name] = __import__(module).__version__
+        except Exception:
+            report[name] = None
+    return report
+
+
+# ---------------------------------------------------------------------------
+# PDF subcommands
+# ---------------------------------------------------------------------------
+
+
+def cmd_pdf_info(args) -> dict:
+    return pdf_tools.info(args.input)
+
+
+def cmd_pdf_extract(args) -> dict:
+    out = pdf_tools.extract_text(args.input, pages=args.pages,
+                                 repair=not args.no_repair,
+                                 layout=args.layout)
+    result = {"path": args.input, "pages": out["pages"]}
+    if args.out:
+        target = Path(args.out)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(out["text"], encoding="utf-8")
+        result["text_path"] = str(target)
+        result["chars"] = len(out["text"])
+    else:
+        result["text"] = out["text"]
+    return result
+
+
+def cmd_pdf_merge(args) -> dict:
+    return pdf_tools.merge(args.inputs, args.out)
+
+
+def cmd_pdf_extract_pages(args) -> dict:
+    return pdf_tools.extract_pages(args.input, args.pages, args.out)
+
+
+def cmd_pdf_delete(args) -> dict:
+    return pdf_tools.delete_pages(args.input, args.pages, args.out)
+
+
+def cmd_pdf_reorder(args) -> dict:
+    order = [int(x) for x in args.order.split(",")]
+    return pdf_tools.reorder_pages(args.input, order, args.out)
+
+
+def cmd_pdf_rotate(args) -> dict:
+    return pdf_tools.rotate(args.input, args.angle, args.out, pages=args.pages)
+
+
+def _with_line_breaks(text: str) -> str:
+    r"""A literal ``\n`` in an argument is a line break (a real one already is)."""
+    return text.replace("\\r\\n", "\n").replace("\\n", "\n")
+
+
+def cmd_pdf_stamp(args) -> dict:
+    return pdf_tools.stamp_text(
+        args.input, args.out, _with_line_breaks(args.text), page=args.page,
+        x_mm=args.x_mm, y_mm=args.y_mm, width_mm=args.width_mm,
+        height_mm=args.height_mm, font=args.font, size_pt=args.size_pt,
+        color=args.color, align=args.align, direction=args.direction,
+        opacity=args.opacity)
+
+
+def cmd_pdf_numbers(args) -> dict:
+    return pdf_tools.add_page_numbers(
+        args.input, args.out, format=args.format, digits=args.digits,
+        position=args.position, align=args.align, size_pt=args.size_pt,
+        color=args.color, font=args.font,
+        show_on_first_page=not args.skip_first, browser=args.browser)
+
+
+def cmd_pdf_search(args) -> dict:
+    return pdf_tools.search(args.input, args.text, pages=args.pages,
+                            limit=args.limit, context=args.context)
+
+
+def cmd_pdf_metadata(args) -> dict:
+    fields = {k: getattr(args, k) for k in
+              ("title", "author", "subject", "keywords", "creator")
+              if getattr(args, k) is not None}
+    return pdf_tools.set_metadata(args.input, args.out, **fields)
+
+
+def cmd_pdf_split(args) -> dict:
+    outdir = Path(args.out_dir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    doc_info = pdf_tools.info(args.input)
+    total = doc_info["pages"]
+    every = args.every or 1
+    written = []
+    for start in range(1, total + 1, every):
+        end = min(start + every - 1, total)
+        name = outdir / f"{Path(args.input).stem}_{start}-{end}.pdf"
+        pdf_tools.extract_pages(args.input, f"{start}-{end}", name)
+        written.append(str(name))
+    return {"path": str(outdir), "files": written, "count": len(written)}
+
+
+def _float_list(value: str) -> list[float]:
+    try:
+        return [float(v.strip()) for v in value.split(",") if v.strip()]
+    except ValueError:
+        raise ValueError(f"expected comma-separated numbers, got {value!r}") from None
+
+
+def cmd_pdf_crop(args) -> dict:
+    margins = None
+    if args.margins_mm is not None:
+        nums = _float_list(args.margins_mm)
+        if len(nums) == 1:
+            margins = nums[0]
+        elif len(nums) == 4:
+            top, right, bottom, left = nums
+            margins = {"top": top, "right": right,
+                       "bottom": bottom, "left": left}
+        else:
+            raise ValueError("--margins-mm needs one value or top,right,bottom,left")
+    box = _float_list(args.box_mm) if args.box_mm else None
+    return pdf_tools.crop(args.input, args.out, pages=args.pages,
+                          margins_mm=margins, box_mm=box)
+
+
+def cmd_pdf_encrypt(args) -> dict:
+    return pdf_tools.encrypt(
+        args.input, args.out, user_password=args.user_password,
+        owner_password=args.owner_password, permissions=args.permissions,
+        algorithm=args.algorithm)
+
+
+def cmd_pdf_decrypt(args) -> dict:
+    return pdf_tools.decrypt(args.input, args.out, password=args.password)
+
+
+def cmd_pdf_toc(args) -> dict:
+    if not args.set_file:
+        return pdf_tools.get_toc(args.input)
+    out = args.out
+    if not out:
+        raise ValueError("--set requires -o/--out")
+    raw = _load_json(args.set_file, "--set")
+    if isinstance(raw, dict) and "toc" in raw:
+        raw = raw["toc"]
+    return pdf_tools.set_toc(args.input, out, raw)
+
+
+def cmd_pdf_redact(args) -> dict:
+    rect = _float_list(args.rect_mm) if args.rect_mm else None
+    return pdf_tools.redact(args.input, args.out, text=args.text,
+                            pages=args.pages, rect_mm=rect, fill=args.fill)
+
+
+def cmd_pdf_highlight(args) -> dict:
+    return pdf_tools.highlight(args.input, args.out, text=args.text,
+                               pages=args.pages, color=args.color,
+                               opacity=args.opacity)
+
+
+def cmd_pdf_render(args) -> dict:
+    return pdf_tools.render(args.input, args.out, pages=args.pages, dpi=args.dpi,
+                            zoom=args.zoom, fmt=args.fmt, quality=args.quality)
+
+
+def cmd_pdf_watermark(args) -> dict:
+    return pdf_tools.watermark(
+        args.input, args.out, text=args.text, image=args.image,
+        pages=args.pages, position=args.position, angle=args.angle,
+        size_pt=args.size_pt, color=args.color, opacity=args.opacity,
+        width_mm=args.width_mm, height_mm=args.height_mm,
+        font=args.font, browser=args.browser)
+
+
+# ---------------------------------------------------------------------------
+# guide / skill
+# ---------------------------------------------------------------------------
+
+
+def _guide_text() -> str:
+    return (Path(__file__).with_name("AGENT_GUIDE.md")).read_text(encoding="utf-8")
+
+
+def _spec_text() -> str:
+    return (Path(__file__).with_name("SPEC_REFERENCE.md")).read_text(encoding="utf-8")
+
+
+def _section(text: str, topic: str) -> str:
+    """The ``## topic`` section of a markdown text."""
+    lines = text.split("\n")
+    start = None
+    for i, line in enumerate(lines):
+        if line.startswith("## ") and (line[3:].split(" ")[0].rstrip(":").lower() == topic):
+            start = i
+        elif start is not None and line.startswith("## "):
+            return "\n".join(lines[start:i]).rstrip() + "\n"
+    if start is None:
+        raise ValueError(f"no guide topic {topic!r}; topics: "
+                         + ", ".join(_topics(text)))
+    return "\n".join(lines[start:]).rstrip() + "\n"
+
+
+def _topics(text: str) -> list[str]:
+    return [line[3:].split(" ")[0].rstrip(":").lower() for line in text.split("\n")
+            if line.startswith("## ")]
+
+
+def cmd_guide(args) -> None:
+    text = _guide_text()
+    if args.topic == "spec":
+        text = _spec_text()
+    elif args.topic:
+        text = _section(text, args.topic)
+    sys.stdout.write(text)
+
+
+SKILL_DIRS = (
+    ("opencode (global)", Path.home() / ".config" / "opencode" / "skills" / "virasta"),
+    ("claude code (global)", Path.home() / ".claude" / "skills" / "virasta"),
+    ("agents (global)", Path.home() / ".agents" / "skills" / "virasta"),
+)
+
+
+def _skill_text() -> str:
+    return (Path(__file__).with_name("SKILL.md")).read_text(encoding="utf-8")
+
+
+def cmd_skill(args) -> dict:
+    text = _skill_text()
+    if not args.install and not args.dir:
+        sys.stdout.write(text)
+        return None
+    targets = [Path(args.dir)] if args.dir else [path for _, path in SKILL_DIRS]
+    written = []
+    for target in targets:
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "SKILL.md").write_text(text, encoding="utf-8", newline="\n")
+        written.append(str(target / "SKILL.md"))
+    return {"installed": written}
+
+
+# ---------------------------------------------------------------------------
+# Parser
+# ---------------------------------------------------------------------------
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="virasta",
+        description="Create and edit Word (.docx) and PDF files with correct "
+                    "Persian, mixed Persian/English text, and embedded fonts. "
+                    "Start with 'virasta guide'.")
+    p.add_argument("--version", action="version", version=f"virasta {__version__}")
+    p.add_argument("--pretty", action="store_true",
+                   help="indent the JSON output (default: one line)")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    b = sub.add_parser("build", help="build .docx/.pdf from Markdown or a JSON spec")
+    b.add_argument("spec", help=".md file, .json spec, or - for stdin")
+    b.add_argument("-o", "--out", required=True, nargs="+", action="extend",
+                   help="output .docx and/or .pdf file(s); repeat -o for more")
+    b.add_argument("--data", default=None,
+                   help="JSON file or inline object of {{placeholder}} values; "
+                        "an array builds one document per record")
+    b.add_argument("--save-spec", default=None,
+                   help="also write the resolved JSON spec to this file")
+    b.add_argument("--format", choices=["docx", "pdf"], default=None)
+    b.add_argument("--no-embed", action="store_true",
+                   help="do not embed fonts in the DOCX")
+    b.add_argument("--browser", default=None, help="path to Chrome/Edge")
+    b.add_argument("--engine", choices=["auto", "native", "lite"], default="auto",
+                   help="PDF engine: auto (Chrome/Edge when found, else lite), "
+                        "native (Chrome/Edge), lite (browser-free, basic layout)")
+    b.add_argument("--keep-html", default=None,
+                   help="save the intermediate HTML (PDF output)")
+    b.set_defaults(func=cmd_build)
+
+    r = sub.add_parser("read-docx", aliases=["read"],
+                       help="extract a full JSON spec from an existing .docx")
+    r.add_argument("input")
+    r.add_argument("-o", "--out", default=None)
+    r.set_defaults(func=cmd_read)
+
+    c = sub.add_parser("convert", help="convert DOCX <-> PDF")
+    c.add_argument("input")
+    c.add_argument("-o", "--out", required=True)
+    c.add_argument("--engine", choices=["auto", "word", "native", "lite"],
+                   default="auto")
+    c.add_argument("--browser", default=None)
+    c.set_defaults(func=cmd_convert)
+
+    dx = sub.add_parser("docx", help="inspect and edit a Word file in place")
+    dsub = dx.add_subparsers(dest="docx_command", required=True)
+
+    do = dsub.add_parser("outline", help="numbered blocks with their text")
+    do.add_argument("input")
+    do.add_argument("--chars", type=int, default=100,
+                    help="characters of text per block (0 = everything)")
+    do.add_argument("--full", action="store_true", help="same as --chars 0")
+    do.add_argument("-o", "--out", default=None, help="write the outline JSON here")
+    do.set_defaults(func=cmd_docx_outline)
+
+    de = dsub.add_parser("edit", help="apply fill/replace/set/insert/... operations")
+    de.add_argument("input")
+    de.add_argument("-o", "--out", required=True)
+    de.add_argument("--ops", default=None,
+                    help="JSON array of operations: file, inline JSON or - (stdin)")
+    de.add_argument("--fill", default=None,
+                    help="shortcut for a fill op: JSON file or inline object")
+    de.add_argument("--find", default=None, help="shortcut for a replace op")
+    de.add_argument("--with", dest="with_", default=None,
+                    help="replacement text for --find")
+    de.add_argument("--regex", action="store_true")
+    de.add_argument("--scope", choices=["all", "body"], default="all")
+    de.add_argument("--if-missing", choices=["error", "ignore"], default="error")
+    de.add_argument("--pdf", default=None,
+                    help="also produce this PDF from the edited document")
+    de.add_argument("--engine", choices=["auto", "word", "native", "lite"],
+                    default="auto")
+    de.add_argument("--browser", default=None)
+    de.set_defaults(func=cmd_docx_edit)
+
+    f = sub.add_parser("fonts", help="list usable fonts")
+    f.add_argument("--persian-only", action="store_true")
+    f.add_argument("--refresh", action="store_true")
+    f.set_defaults(func=cmd_fonts)
+
+    d = sub.add_parser("doctor", help="check the environment")
+    d.add_argument("--browser", default=None)
+    d.set_defaults(func=cmd_doctor)
+
+    g = sub.add_parser("guide", help="print the reference for agents")
+    g.add_argument("topic", nargs="?", default=None,
+                   help="md, docx, pdf, spec or another section name")
+    g.set_defaults(func=cmd_guide)
+
+    s = sub.add_parser("skill", help="print or install the agent skill file")
+    s.add_argument("--install", action="store_true",
+                   help="write SKILL.md into the global agent skill folders")
+    s.add_argument("--dir", default=None,
+                   help="install into this folder instead (e.g. .opencode/skills/virasta)")
+    s.set_defaults(func=cmd_skill)
+
+    pdf = sub.add_parser("pdf", help="PDF operations")
+    psub = pdf.add_subparsers(dest="pdf_command", required=True)
+
+    def pdf_cmd(name, func, help_, *, many: bool = False):
+        parser = psub.add_parser(name, help=help_)
+        parser.add_argument("inputs" if many else "input", nargs="+" if many else None)
+        parser.set_defaults(func=func)
+        return parser
+
+    pdf_cmd("info", cmd_pdf_info, "page count, size, metadata, fonts")
+
+    e = pdf_cmd("extract", cmd_pdf_extract, "extract text in logical order")
+    e.add_argument("--pages", default=None, help='e.g. "1-3,5"')
+    e.add_argument("-o", "--out", default=None, help="write text to this file")
+    e.add_argument("--no-repair", action="store_true")
+    e.add_argument("--layout", action="store_true")
+
+    m = pdf_cmd("merge", cmd_pdf_merge, "concatenate PDFs", many=True)
+    m.add_argument("-o", "--out", required=True)
+
+    for name, func, help_ in (
+            ("pages", cmd_pdf_extract_pages, "keep selected pages in a new PDF"),
+            ("delete", cmd_pdf_delete, "remove pages")):
+        parser = pdf_cmd(name, func, help_)
+        parser.add_argument("--pages", required=True)
+        parser.add_argument("-o", "--out", required=True)
+
+    ro = pdf_cmd("reorder", cmd_pdf_reorder, "reorder pages")
+    ro.add_argument("--order", required=True, help='"3,1,2"')
+    ro.add_argument("-o", "--out", required=True)
+
+    rt = pdf_cmd("rotate", cmd_pdf_rotate, "rotate pages")
+    rt.add_argument("--angle", type=int, required=True)
+    rt.add_argument("--pages", default=None)
+    rt.add_argument("-o", "--out", required=True)
+
+    st = pdf_cmd("stamp", cmd_pdf_stamp, "write text onto page(s)")
+    st.add_argument("-o", "--out", required=True)
+    st.add_argument("--text", required=True, help="may contain \\n line breaks")
+    st.add_argument("--page", default="1", help='page number or range, e.g. "1-3"')
+    st.add_argument("--x-mm", type=float, default=None)
+    st.add_argument("--y-mm", type=float, default=None)
+    st.add_argument("--width-mm", type=float, default=None)
+    st.add_argument("--height-mm", type=float, default=None,
+                    help="box height; default: as tall as the text needs")
+    st.add_argument("--font", default=None)
+    st.add_argument("--size-pt", type=float, default=12.0)
+    st.add_argument("--color", default="000000")
+    st.add_argument("--align", default="right")
+    st.add_argument("--direction", choices=["auto", "rtl", "ltr"], default="auto")
+    st.add_argument("--opacity", type=float, default=1.0)
+
+    pn = pdf_cmd("numbers", cmd_pdf_numbers, "add page numbers")
+    pn.add_argument("-o", "--out", required=True)
+    pn.add_argument("--format", default="{page} / {total}")
+    pn.add_argument("--digits", choices=["fa", "en"], default="fa")
+    pn.add_argument("--position", choices=["footer", "header"], default="footer")
+    pn.add_argument("--align", default="center")
+    pn.add_argument("--size-pt", type=float, default=9.0)
+    pn.add_argument("--color", default="666666")
+    pn.add_argument("--font", default=None)
+    pn.add_argument("--skip-first", action="store_true")
+    pn.add_argument("--browser", default=None)
+
+    se = pdf_cmd("search", cmd_pdf_search, "find text; returns page and bbox_mm per hit")
+    se.add_argument("--text", required=True)
+    se.add_argument("--pages", default=None)
+    se.add_argument("--limit", type=int, default=50)
+    se.add_argument("--context", type=int, default=0,
+                    help="characters of surrounding text to report per hit")
+
+    md_ = pdf_cmd("metadata", cmd_pdf_metadata, "edit document metadata")
+    md_.add_argument("-o", "--out", required=True)
+    for name in ("title", "author", "subject", "keywords", "creator"):
+        md_.add_argument(f"--{name}", default=None)
+
+    sp = pdf_cmd("split", cmd_pdf_split, "one file per page or N-page chunk")
+    sp.add_argument("-o", "--out-dir", required=True)
+    sp.add_argument("--every", type=int, default=1)
+
+    cr = pdf_cmd("crop", cmd_pdf_crop, "crop page margins")
+    cr.add_argument("-o", "--out", required=True)
+    cr.add_argument("--pages", default=None)
+    cr.add_argument("--margins-mm", default=None,
+                    help="one value, or top,right,bottom,left")
+    cr.add_argument("--box-mm", default=None, help="x0,y0,x1,y1")
+
+    en = pdf_cmd("encrypt", cmd_pdf_encrypt, "password-protect a PDF")
+    en.add_argument("-o", "--out", required=True)
+    en.add_argument("--user-password", default="")
+    en.add_argument("--owner-password", default=None)
+    en.add_argument("--permissions", default=None,
+                    help="comma list: print,copy,modify,annotate,form,"
+                         "accessibility,assemble,print_high_quality")
+    en.add_argument("--algorithm", default="aes256",
+                    choices=["aes256", "aes128", "rc4_128", "rc4_40"])
+
+    dc = pdf_cmd("decrypt", cmd_pdf_decrypt, "remove PDF password protection")
+    dc.add_argument("-o", "--out", required=True)
+    dc.add_argument("--password", default="")
+
+    tc = pdf_cmd("toc", cmd_pdf_toc, "read or write the PDF outline/TOC")
+    tc.add_argument("-o", "--out", default=None,
+                    help="output PDF (required with --set)")
+    tc.add_argument("--set", dest="set_file", default=None,
+                    help="JSON array of [level, title, page] entries")
+
+    rd = pdf_cmd("redact", cmd_pdf_redact, "permanently remove text or a box")
+    rd.add_argument("-o", "--out", required=True)
+    rd.add_argument("--text", default=None)
+    rd.add_argument("--pages", default=None)
+    rd.add_argument("--rect-mm", default=None, help="x0,y0,x1,y1")
+    rd.add_argument("--fill", default="ffffff",
+                    help="colour left behind, or 'none' for text redaction")
+
+    hl = pdf_cmd("highlight", cmd_pdf_highlight, "highlight every occurrence of text")
+    hl.add_argument("-o", "--out", required=True)
+    hl.add_argument("--text", required=True)
+    hl.add_argument("--pages", default=None)
+    hl.add_argument("--color", default="FFF176")
+    hl.add_argument("--opacity", type=float, default=1.0)
+
+    rn = pdf_cmd("render", cmd_pdf_render, "rasterise pages to PNG/JPG to look at them")
+    rn.add_argument("-o", "--out", required=True, help="folder, or a file for one page")
+    rn.add_argument("--pages", default=None)
+    rn.add_argument("--dpi", type=float, default=96.0)
+    rn.add_argument("--zoom", type=float, default=None, help="scale factor; overrides --dpi")
+    rn.add_argument("--fmt", default="png",
+                    choices=["png", "jpg", "ppm", "pgm", "pbm", "pam"])
+    rn.add_argument("--quality", type=int, default=95, help="JPEG quality")
+
+    wm = pdf_cmd("watermark", cmd_pdf_watermark,
+                 "add a translucent text or image watermark")
+    wm.add_argument("-o", "--out", required=True)
+    wm.add_argument("--text", default=None, help="watermark text")
+    wm.add_argument("--image", default=None, help="watermark image file")
+    wm.add_argument("--pages", default=None, help='e.g. "1-3,5" (default: all)')
+    wm.add_argument("--position", choices=list(pdf_tools.WATERMARK_POSITIONS),
+                    default="diagonal",
+                    help="center, diagonal (default) or tile")
+    wm.add_argument("--angle", type=float, default=-45.0,
+                    help="clockwise degrees; -45 rises to the right")
+    wm.add_argument("--size-pt", type=float, default=None,
+                    help="text size (default 48, or 20 for tile)")
+    wm.add_argument("--color", default="808080")
+    wm.add_argument("--opacity", type=float, default=0.15,
+                    help="0 < opacity <= 1")
+    wm.add_argument("--width-mm", type=float, default=None,
+                    help="image width (default: half the page width)")
+    wm.add_argument("--height-mm", type=float, default=None)
+    wm.add_argument("--font", default=None)
+    wm.add_argument("--browser", default=None)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    global _PRETTY
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    _PRETTY = _PRETTY or getattr(args, "pretty", False)
+    try:
+        result = args.func(args)
+        if result is not None:
+            _emit({"ok": True, **result})
+        return 0
+    except (SpecError, pdf_tools.PdfError, ConversionError, RenderError,
+            BrowserNotFound, FileNotFoundError, ValueError) as exc:
+        _emit({"ok": False, "error": type(exc).__name__, "message": str(exc)})
+        return 2
+    except Exception as exc:  # pragma: no cover - unexpected
+        _emit({"ok": False, "error": type(exc).__name__, "message": str(exc),
+               "traceback": traceback.format_exc().splitlines()[-6:]})
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

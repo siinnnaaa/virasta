@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "title": "گزارش نمونه — ساخت فایل فارسی",
+    "author": "Sina Effati",
+    "subject": "نمونه خروجی ابزار virasta",
+    "keywords": "فارسی، گزارش، نمونه",
+    "language": "fa-IR"
+  },
+  "page": {
+    "size": "A4",
+    "rtl": true,
+    "margins_mm": { "top": 25, "bottom": 25, "left": 22, "right": 22 }
+  },
+  "defaults": {
+    "font": "B Nazanin",
+    "latin_font": "Times New Roman",
+    "size_pt": 13,
+    "line_spacing": 1.5
+  },
+  "header": {
+    "text": "گزارش نمونه — نسخه ۱",
+    "size_pt": 9,
+    "color": "#777777"
+  },
+  "footer": {
+    "text": "این سند به‌صورت خودکار ساخته شده است",
+    "size_pt": 9,
+    "color": "#777777"
+  },
+  "page_numbers": {
+    "enabled": true,
+    "format": "صفحه {page} از {total}",
+    "digits": "fa",
+    "size_pt": 9
+  },
+  "blocks": [
+    { "type": "title", "text": "گزارش نمونهٔ ابزار Word & PDF" },
+
+    {
+      "type": "paragraph",
+      "text": "این سند برای بررسی صحت کامل متن فارسی، نیم‌فاصله‌ها، اعداد ۱۲۳ و ترکیب با English words در یک خط ساخته شده است.",
+      "align": "justify"
+    },
+    {
+      "type": "paragraph",
+      "text": "این paragraph کاملاً انگلیسی است و باید از چپ به راست و بدون هیچ مشکلی خوانده شود.",
+      "direction": "ltr",
+      "align": "left"
+    },
+    { "type": "heading", "level": 1, "text": "بخش اول: متن و قالب‌بندی" },
+    {
+      "type": "paragraph",
+      "runs": [
+        { "text": "این جمله شامل " },
+        { "text": "متن پررنگ", "bold": true },
+        { "text": "، " },
+        { "text": "متن مورب", "italic": true },
+        { "text": "، " },
+        { "text": "متن زیرخط‌دار", "underline": true },
+        { "text": " و " },
+        { "text": "متن رنگی", "color": "#b00020" },
+        { "text": " است. واژه‌های انگلیسی like “rendering” نیز در همین خط آمده‌اند." }
+      ],
+      "align": "justify"
+    },
+
+    { "type": "heading", "level": 2, "text": "فهرست نکات" },
+    {
+      "type": "bullets",
+      "items": [
+        "پشتیبانی کامل از راست‌به‌چپ و نیم‌فاصله",
+        "Mixed English text inside a Persian sentence",
+        "فونت B Nazanin به‌صورت خودکار در فایل ذخیره می‌شود",
+        "اعداد فارسی ۰۱۲۳۴۵۶۷۸۹ و اعداد لاتین 0123456789"
+      ]
+    },
+    {
+      "type": "numbers",
+      "items": [
+        "مرحلهٔ اول: نوشتن مشخصات سند",
+        "مرحلهٔ دوم: ساخت خروجی DOCX و PDF",
+        "Third step: verify the result"
+      ]
+    },
+
+    { "type": "heading", "level": 2, "text": "جدول اطلاعات" },
+    {
+      "type": "table",
+      "header": true,
+      "widths_pct": [34, 22, 44],
+      "rows": [
+        ["نام", "سن", "شهر"],
+        ["علی رضایی", "۳۲", "تهران"],
+        ["Sara Smith", "28", "Shiraz"],
+        ["محمد", "۴۵", "مشهد"]
+      ]
+    },
+
+    { "type": "image", "path": "assets/sample.png", "width_mm": 120, "caption": "تصویر نمونه" },
+
+    {
+      "type": "quote",
+      "text": "نقل‌قول: «زبان فارسی شیرین است» — این جمله باید با حاشیه و به‌صورت مورب نمایش داده شود."
+    },
+    { "type": "divider" },
+    {
+      "type": "paragraph",
+      "text": "پایان بخش اول. این جمله شامل یک نقل‌قول کوتاه «داخل گیومه» و پرانتز (داخل پرانتز) است تا آینه‌ای‌شدن نشانه‌ها بررسی شود."
+    },
+    { "type": "page_break" },
+    { "type": "heading", "level": 1, "text": "بخش دوم: صفحهٔ بعد" },
+    {
+      "type": "paragraph",
+      "text": "این صفحه برای بررسی سرصفحه، پانوشت و شمارهٔ صفحه در چند صفحه ساخته شده است. "
+    }
+  ]
+}

@@ -1,0 +1,718 @@
+"""Render a DocumentSpec to HTML/CSS.
+
+The HTML is consumed by headless Chrome, which provides:
+  * correct Unicode bidi and Arabic shaping (the same engine family as Word),
+  * real embedded font subsets with a correct ToUnicode map,
+  * precise CSS page geometry.
+
+The generated markup uses explicit ``dir`` attributes per block instead of
+relying on heuristics, so mixed Persian/English lines always take the intended
+paragraph direction.
+"""
+
+from __future__ import annotations
+
+import base64
+import html
+import mimetypes
+from pathlib import Path
+
+from . import fonts as fontlib
+from .model import (
+    DividerBlock,
+    DocumentSpec,
+    HeaderFooter,
+    ImageBlock,
+    PageBreakBlock,
+    PageNumbers,
+    SpacerBlock,
+    TableBlock,
+    TextBlock,
+)
+from .text import (
+    detect_direction,
+    format_list_number,
+    segment_runs,
+    to_persian_digits,
+)
+
+HEADING_SIZES_PT = {1: 20.0, 2: 16.0, 3: 13.5, 4: 12.0, 5: 11.0, 6: 10.5}
+HEADING_SPACE_BEFORE_PT = {1: 16, 2: 14, 3: 12, 4: 10, 5: 8, 6: 8}
+
+
+def esc(text: str) -> str:
+    return html.escape(text, quote=False)
+
+
+def _font_face_css() -> str:
+    """Declare every bundled family so Chrome can use it without installation."""
+    weights = {"regular": 400, "medium": 500, "semibold": 600, "bold": 700}
+    rules = []
+    for family in fontlib.BUNDLED_FONTS:
+        files = fontlib.bundled_font_files(family)
+        for style, path in files.items():
+            weight = weights.get(style, 400)
+            data = base64.b64encode(Path(path).read_bytes()).decode("ascii")
+            rules.append(
+                "@font-face{font-family:'%s';font-style:normal;font-weight:%d;"
+                "font-display:block;src:url(data:font/ttf;base64,%s) format('truetype');}"
+                % (family, weight, data)
+            )
+    return "\n".join(rules)
+
+
+class _Direction:
+    def __init__(self, spec: DocumentSpec):
+        self.spec = spec
+        d = spec.defaults.direction
+        if d in ("rtl", "ltr"):
+            self.default = d
+        else:
+            self.default = "rtl" if spec.page.rtl else "ltr"
+
+    def of(self, text: str, explicit: str = "auto") -> str:
+        if explicit in ("rtl", "ltr"):
+            return explicit
+        if self.spec.defaults.direction in ("rtl", "ltr"):
+            return self.spec.defaults.direction
+        return detect_direction(text, default=self.default)
+
+    def align(self, align: str, direction: str) -> str:
+        if align == "auto":
+            if self.spec.defaults.align in ("left", "right", "center", "justify"):
+                align = self.spec.defaults.align
+            else:
+                align = "right" if direction == "rtl" else "left"
+        if align == "start":
+            return "right" if direction == "rtl" else "left"
+        if align == "end":
+            return "left" if direction == "rtl" else "right"
+        return align
+
+
+def _font_stack(family: str) -> str:
+    fam = fontlib.canonical_family(family)
+    base = "'Vazirmatn'"
+    extras = ["'Segoe UI'", "Tahoma", "Arial", "sans-serif"]
+    if fam.lower() in ("vazirmatn",):
+        return ", ".join([base] + extras)
+    quoted = "'" + fam.replace("'", "") + "'"
+    return ", ".join([quoted, base] + extras)
+
+
+def _style_for_block(block: TextBlock, ctx: _Direction, section_font: str) -> list[str]:
+    styles: list[str] = []
+    size = block.size_pt
+    if block.is_heading:
+        size = size or HEADING_SIZES_PT.get(block.level or 1, 12.0)
+        styles.append(f"font-size:{size:.1f}pt")
+        styles.append("font-weight:700")
+        styles.append("line-height:1.2")
+        styles.append(f"margin:{HEADING_SPACE_BEFORE_PT.get(block.level or 1, 10)}pt 0 6pt 0")
+        styles.append("break-after:avoid")
+    elif block.kind == "title":
+        styles.append(f"font-size:{(size or 26):.1f}pt")
+        styles.append("font-weight:700")
+        styles.append("line-height:1.2")
+        styles.append("margin:0 0 12pt 0")
+        styles.append("break-after:avoid")
+    else:
+        styles.append(f"font-size:{(size or ctx.spec.defaults.size_pt):.1f}pt")
+        styles.append(f"line-height:{(block.line_spacing or ctx.spec.defaults.line_spacing):.3f}")
+        before = block.space_before_pt
+        after = block.space_after_pt
+        before = 0 if before is None else before
+        after = 4 if after is None else after
+        styles.append(f"margin:{before:g}pt 0 {after:g}pt 0")
+
+    styles.append(f"font-family:{_font_stack(block.font or section_font)}")
+    color = block.color or (None if block.is_heading else ctx.spec.defaults.color)
+    if block.is_heading and color is None:
+        color = ctx.spec.defaults.color
+    if color:
+        styles.append(f"color:#{color}")
+    if block.bold and not block.is_heading:
+        styles.append("font-weight:700")
+    if block.italic:
+        styles.append("font-style:italic")
+    if block.underline:
+        styles.append("text-decoration:underline")
+    if block.background:
+        styles.append(f"background:#{block.background}")
+        styles.append("padding:3pt 5pt")
+    if block.border:
+        styles.append("border:0.5pt solid #bfbfbf")
+        styles.append("padding:3pt 5pt")
+    if block.kind == "quote":
+        styles.append("border-inline-start:2.5pt solid #d0d0d0")
+        styles.append("padding-inline-start:8pt")
+        styles.append("font-style:italic")
+        styles.append("color:#444444")
+    if block.kind == "code":
+        styles.append("font-family:'Cascadia Mono','Consolas',monospace")
+        styles.append("background:#f5f5f5")
+        styles.append("padding:6pt 8pt")
+        styles.append("white-space:pre-wrap")
+        styles.append("font-size:9.5pt")
+        styles.append("line-height:1.35")
+    if block.keep_with_next:
+        styles.append("break-after:avoid")
+    if block.page_break_before:
+        styles.append("break-before:page")
+    if block.indent_left_mm:
+        styles.append(f"margin-inline-start:{block.indent_left_mm}mm")
+    if block.indent_right_mm:
+        styles.append(f"margin-inline-end:{block.indent_right_mm}mm")
+    if block.indent_first_mm:
+        styles.append(f"text-indent:{block.indent_first_mm}mm")
+    return styles
+
+
+def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
+               preserve_newlines: bool = False) -> str:
+    """Render inline runs, splitting each run at bidi boundaries.
+
+    RTL segments use the complex-script (Persian) family, LTR segments use the
+    Latin family, mirroring how Word selects fonts per character.
+
+    ``preserve_newlines`` is for ``<pre>`` blocks: there a newline already
+    breaks the line, so turning it into ``<br>`` as well would double every
+    line break (Word, where the run text keeps its newlines, does not).
+    """
+    spec = ctx.spec
+    out: list[str] = []
+    default_cs = block.font or spec.defaults.font
+    default_latin = spec.defaults.latin_font or default_cs
+    for run in block.runs:
+        styles: list[str] = []
+        if run.bold and not block.bold:
+            styles.append("font-weight:700")
+        if run.italic and not block.italic:
+            styles.append("font-style:italic")
+        deco = []
+        if run.strike:
+            deco.append("line-through")
+        if run.underline:
+            deco.append("underline")
+        if deco:
+            styles.append("text-decoration:" + " ".join(deco))
+        if run.color:
+            styles.append(f"color:#{run.color}")
+        if run.size_pt:
+            styles.append(f"font-size:{run.size_pt:g}pt")
+        if run.code:
+            styles.append("font-family:'Cascadia Mono','Consolas',monospace")
+            styles.append("background:#f0f0f0")
+            styles.append("padding:0 2pt")
+        if run.superscript:
+            styles.append("vertical-align:super;font-size:70%")
+        if run.subscript:
+            styles.append("vertical-align:sub;font-size:70%")
+
+        cs_stack = _font_stack(run.font or default_cs)
+        latin_stack = _font_stack(run.font or default_latin)
+        for seg in segment_runs(run.text, base=direction):
+            if not seg.text:
+                continue
+            seg_styles = list(styles)
+            if not run.code:
+                seg_styles.append(
+                    "font-family:" + (cs_stack if seg.rtl else latin_stack))
+            text = esc(seg.text)
+            if not preserve_newlines:
+                text = text.replace(chr(10), "<br>")
+            style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
+            if run.link:
+                href = html.escape(run.link, quote=True)
+                out.append(f'<a href="{href}"{style_attr}>{text}</a>')
+            elif style_attr:
+                out.append(f"<span{style_attr}>{text}</span>")
+            else:
+                out.append(text)
+    return "".join(out)
+
+
+def _plain_segments_html(text: str, direction: str, cs_family: str,
+                         latin_family: str, extra: str = "") -> str:
+    parts: list[str] = []
+    for seg in segment_runs(text, base=direction):
+        if not seg.text:
+            continue
+        fam = cs_family if seg.rtl else latin_family
+        styles = f"font-family:{fam}"
+        if extra:
+            styles += ";" + extra
+        body = esc(seg.text).replace(chr(10), "<br>")
+        parts.append(f'<span style="{styles}">{body}</span>')
+    return "".join(parts)
+
+
+def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
+    text = block.text or "".join(r.text for r in block.runs)
+    direction = ctx.of(text, block.direction)
+    align = ctx.align(block.align, direction)
+    styles = _style_for_block(block, ctx, section_font)
+    styles.append(f"text-align:{'justify' if align == 'justify' else align}")
+    if align == "justify":
+        styles.append("text-align-last:start")
+    style_attr = f' style="{";".join(styles)}"'
+    body = _runs_html(block, ctx, direction,
+                      preserve_newlines=block.kind == "code")
+
+    if block.is_heading:
+        level = min(max(block.level or 1, 1), 6)
+        return f'<h{level} dir="{direction}"{style_attr}>{body}</h{level}>'
+    if block.kind == "title":
+        return f'<h1 dir="{direction}"{style_attr}>{body}</h1>'
+    if block.kind == "code":
+        return f'<pre dir="{direction}"{style_attr}>{body}</pre>'
+    if block.kind == "quote":
+        return f'<blockquote dir="{direction}"{style_attr}>{body}</blockquote>'
+    return f'<p dir="{direction}"{style_attr}>{body}</p>'
+
+
+class _ListNumbers:
+    """Sequential list numbering in document order.
+
+    Mirrors the DOCX writer: a new list starts at an item flagged
+    ``list_first`` (the first item of a ``bullets``/``numbers`` block) or
+    after a non-list block, so items read back from a DOCX — one paragraph
+    each — keep counting instead of all showing "1.".
+    """
+
+    def __init__(self):
+        self.counters: dict[int, int] = {}
+        self.in_list = False
+        self.group: tuple[str, str] | None = None
+
+    def number(self, block: TextBlock) -> int:
+        if (block.list_first or not self.in_list
+                or self.group != (block.list_kind, block.list_format)):
+            self.counters = {}
+            self.group = (block.list_kind, block.list_format)
+        self.in_list = True
+        if block.list_kind == "bullet":
+            return 0
+        level = block.list_level
+        self.counters[level] = self.counters.get(level, block.list_start - 1) + 1
+        for deeper in [k for k in self.counters if k > level]:
+            del self.counters[deeper]
+        return self.counters[level]
+
+    def break_(self) -> None:
+        self.in_list = False
+
+
+def _list_marker_html(block: TextBlock, direction: str, spec: DocumentSpec,
+                      number: int) -> str:
+    if block.list_kind == "bullet":
+        marks = ["•", "◦", "▪", "–"]
+        return marks[min(block.list_level, len(marks) - 1)]
+    # Same digit policy as the DOCX writer: an explicit normalize.digits
+    # wins, otherwise Persian digits in RTL lists.
+    digits_mode = spec.normalization.digits
+    if digits_mode == "en":
+        use_fa = False
+    elif digits_mode == "fa":
+        use_fa = True
+    else:
+        use_fa = direction == "rtl"
+    raw = format_list_number(number, block.list_format)
+    return (to_persian_digits(raw) if use_fa else raw) + "."
+
+
+def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
+                    number: int) -> str:
+    direction = ctx.of(block.text or "".join(r.text for r in block.runs), block.direction)
+    align = ctx.align("auto", direction)
+    marker = _list_marker_html(block, direction, ctx.spec, number)
+    styles = _style_for_block(block, ctx, section_font)
+    styles = [s for s in styles if not s.startswith("margin:")]
+    styles.append("margin:0 0 2pt 0")
+    styles.append("padding-inline-start:1.3em")
+    styles.append("text-indent:-1.3em")
+    styles.append("margin-inline-start:%gpt" % (7 * block.list_level))
+    styles.append("text-align:" + align)
+    style_attr = f' style="{";".join(styles)}"'
+    body = _runs_html(block, ctx, direction)
+    marker_html = f'<span style="display:inline-block;width:1.3em;text-indent:0">{esc(marker)}</span>'
+    return f'<div dir="{direction}"{style_attr}>{marker_html}{body}</div>'
+
+
+def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
+    sample = " ".join(" ".join(row) for row in block.rows[:3])
+    direction = ctx.of(sample, block.direction)
+    rtl = direction == "rtl"
+    n_cols = len(block.rows[0])
+    colors = ["#f2f2f2"]
+    widths = block.widths_pct or [100.0 / n_cols] * n_cols
+    size = block.size_pt or ctx.spec.defaults.size_pt
+
+    parts = [
+        '<table dir="%s" style="width:100%%;border-collapse:collapse;'
+        'margin:6pt 0 10pt 0;table-layout:fixed;font-size:%.1fpt;'
+        'font-family:%s">' % (direction, size, _font_stack(block.font or section_font))
+    ]
+    parts.append("<colgroup>")
+    for w in widths:
+        parts.append(f'<col style="width:{w:.2f}%">')
+    parts.append("</colgroup>")
+
+    border = "0.5pt solid #bfbfbf" if block.borders else "none"
+    for r_idx, row in enumerate(block.rows):
+        is_header = block.header and r_idx == 0
+        tag = "th" if is_header else "td"
+        parts.append("<tr>")
+        for value in row:
+            cell_styles = [f"border:{border}", "padding:%gpt" % block.cell_padding_pt,
+                           "vertical-align:middle"]
+            if is_header:
+                cell_styles.append("background:#" + (block.header_bg or "f2f2f2"))
+                if block.header_bold:
+                    cell_styles.append("font-weight:700")
+            cell_body = _plain_segments_html(
+                value, direction,
+                _font_stack(block.font or section_font),
+                _font_stack(ctx.spec.defaults.latin_font or section_font))
+            parts.append(
+                f'<{tag} style="{";".join(cell_styles)}">{cell_body}</{tag}>'
+            )
+        parts.append("</tr>")
+    parts.append("</table>")
+    return "".join(parts).replace("%%", "%")
+
+
+def _inline_breaks(text: str) -> str:
+    return esc(text).replace("\n", "<br>")
+
+
+def _image_html(block: ImageBlock) -> str:
+    if block.data is not None:
+        mime = _sniff_mime(block.data)
+        b64 = base64.b64encode(block.data).decode("ascii")
+        src = f"data:{mime};base64,{b64}"
+    else:
+        mime = mimetypes.guess_type(block.path)[0] or "image/png"
+        b64 = base64.b64encode(Path(block.path).read_bytes()).decode("ascii")
+        src = f"data:{mime};base64,{b64}"
+    dims = []
+    if block.width_mm:
+        dims.append(f"width:{block.width_mm:g}mm")
+    if block.height_mm:
+        dims.append(f"height:{block.height_mm:g}mm")
+    style = ";".join(dims + ["max-width:100%", "display:block"])
+    align = "center" if block.align in ("auto", "center") else block.align
+    margin = {"center": "6pt auto", "right": "6pt 0 6pt auto",
+              "left": "6pt auto 6pt 0"}.get(align, "6pt auto")
+    html_img = f'<div style="text-align:center"><img src="{src}" style="{style};margin:{margin}"></div>'
+    if block.caption:
+        html_img += (f'<div style="text-align:center;font-size:9pt;color:#666;'
+                     f'margin-top:2pt">{esc(block.caption)}</div>')
+    return html_img
+
+
+def _sniff_mime(data: bytes) -> str:
+    if data.startswith(b"\x89PNG"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8"):
+        return "image/jpeg"
+    if data.startswith(b"GIF8"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.lstrip().startswith(b"<svg"):
+        return "image/svg+xml"
+    return "application/octet-stream"
+
+
+def _cover_css(spec: DocumentSpec) -> str:
+    page = spec.page
+    m = page.margins
+    return f"""
+@page {{ size: {page.width_mm:g}mm {page.height_mm:g}mm; margin: {m.top:g}mm {m.right:g}mm {m.bottom:g}mm {m.left:g}mm; }}
+html, body {{ margin:0; padding:0; }}
+body {{ font-size:{spec.defaults.size_pt:g}pt; line-height:{spec.defaults.line_spacing:g};
+        color:#{spec.defaults.color};
+        font-family:{_font_stack(spec.defaults.font)};
+        -webkit-print-color-adjust:exact; print-color-adjust:exact; }}
+p, h1, h2, h3, h4, h5, h6, blockquote, pre {{ margin-block-start:0; }}
+a {{ color:#0563c1; }}
+table {{ border-spacing:0; }}
+img {{ max-width:100%; }}
+hr {{ border:0; border-top:0.75pt solid #cccccc; margin:8pt 0; }}
+.pb {{ break-after:page; height:0; }}
+"""
+
+
+def render_html(spec: DocumentSpec) -> str:
+    """Return a complete standalone HTML document for *spec*."""
+    ctx = _Direction(spec)
+    section_font = spec.defaults.font
+    doc_dir = ctx.default
+
+    body: list[str] = []
+    blocks = spec.blocks
+    numbers = _ListNumbers()
+    i = 0
+    while i < len(blocks):
+        block = blocks[i]
+        if isinstance(block, TextBlock) and block.list_kind:
+            body.append(_list_item_html(block, ctx, section_font,
+                                        numbers.number(block)))
+            i += 1
+            continue
+        numbers.break_()
+        if isinstance(block, TextBlock):
+            body.append(_text_block_html(block, ctx, section_font))
+        elif isinstance(block, TableBlock):
+            body.append(_table_html(block, ctx, section_font))
+        elif isinstance(block, ImageBlock):
+            body.append(_image_html(block))
+        elif isinstance(block, PageBreakBlock):
+            body.append('<div class="pb"></div>')
+        elif isinstance(block, SpacerBlock):
+            body.append(f'<div style="height:{block.height_pt:g}pt"></div>')
+        elif isinstance(block, DividerBlock):
+            body.append(f'<hr style="border-top:{block.width_pt:g}pt solid #{block.color}">')
+        i += 1
+
+    title = esc(spec.meta.get("title", ""))
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        f"<title>{title}</title><style>{_font_face_css()}\n{_cover_css(spec)}</style>"
+        f"</head><body dir='{doc_dir}'>"
+        + "\n".join(body)
+        + "</body></html>"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Header / footer / page number overlay sheets
+# ---------------------------------------------------------------------------
+
+
+def render_chrome_html(spec: DocumentSpec, page_count: int) -> str | None:
+    """Build a one-page-per-document-page sheet with header/footer content.
+
+    Chrome cannot print CSS margin boxes, so the header/footer are rendered as
+    normal absolutely positioned elements on their own pages and then
+    composited into the page margins with PyMuPDF.
+    """
+    hdr = spec.header
+    ftr = spec.footer
+    pn = spec.page_numbers
+    if not (hdr or ftr or (pn and pn.enabled)):
+        return None
+
+    w = spec.page.width_mm
+    h = spec.page.height_mm
+    pt_to_mm = 0.3527777778
+
+    header_lines = hdr.resolved_lines() if hdr else []
+    footer_lines = ftr.resolved_lines() if ftr else []
+    pn_header = bool(pn and pn.enabled and pn.position == "header")
+    pn_footer = bool(pn and pn.enabled and pn.position == "footer")
+
+    # Top edge (in mm) of each strip element.  Header text and page numbers
+    # can share a band; without this stacking they would print on top of each
+    # other in the composited margins.  The rendered line box is taller than
+    # the nominal point size (line-height + font metrics), hence 1.4× + a
+    # small safety margin.
+    def text_band(pt: float) -> float:
+        return pt * pt_to_mm * 1.4 + 0.8
+
+    def line_size(line, parent) -> float:
+        return line.size_pt or parent.size_pt
+
+    header_tops: list[float] = []
+    header_top = None
+    header_bottom = None
+    if hdr and header_lines:
+        header_top = hdr.distance_mm
+        cursor = header_top
+        for line in header_lines:
+            header_tops.append(cursor)
+            cursor += text_band(line_size(line, hdr))
+        header_bottom = cursor
+
+    footer_tops: list[float] = []
+    footer_top = None
+    if ftr and footer_lines:
+        bands = [text_band(line_size(line, ftr)) for line in footer_lines]
+        total = sum(bands)
+        footer_top = h - ftr.distance_mm - total
+        cursor = footer_top
+        for band in bands:
+            footer_tops.append(cursor)
+            cursor += band
+
+    pn_top = None
+    if pn and pn.enabled:
+        pn_top = (pn.distance_mm if pn_header
+                  else h - pn.distance_mm - pn.size_pt * pt_to_mm)
+    if pn_top is not None:
+        if pn_header and header_bottom is not None:
+            pn_top = max(pn_top, header_bottom + 1.0)
+        elif pn_footer and footer_top is not None:
+            # Same flow as the DOCX writer: the page number is the last
+            # footer paragraph, so it keeps its place and the footer text
+            # moves up to make room.
+            footer_bottom = footer_top + sum(text_band(line_size(line, ftr))
+                                             for line in footer_lines)
+            if footer_bottom > pn_top - 1.0:
+                shift = footer_bottom - (pn_top - 1.0)
+                footer_tops = [t - shift for t in footer_tops]
+                footer_top -= shift
+
+    pages: list[str] = []
+    for n in range(1, page_count + 1):
+        content = []
+        if header_lines and (n > 1 or hdr.show_on_first_page):
+            for line, top in zip(header_lines, header_tops):
+                content.append(_hf_inner(
+                    spec, line.text, line.align or hdr.align,
+                    line_size(line, hdr), line.color or hdr.color, top, w,
+                    direction_hint=line.direction, runs=line.runs))
+        if footer_lines and (n > 1 or ftr.show_on_first_page):
+            for line, top in zip(footer_lines, footer_tops):
+                content.append(_hf_inner(
+                    spec, line.text, line.align or ftr.align,
+                    line_size(line, ftr), line.color or ftr.color, top, w,
+                    direction_hint=line.direction, runs=line.runs))
+        if pn and pn.enabled and (n > 1 or pn.show_on_first_page):
+            text = pn.format.replace("{page}", str(n)).replace("{total}", str(page_count))
+            if pn.digits == "fa":
+                text = to_persian_digits(text)
+            content.append(_hf_inner(spec, text, pn.align, pn.size_pt, pn.color,
+                                     pn_top, w, direction_hint=pn.direction))
+        if n < page_count:
+            content.append('<div style="break-after:page"></div>')
+        pages.append(f'<div style="position:relative;width:{w:g}mm;height:{h:g}mm">'
+                     + "".join(content) + "</div>")
+
+    css = f"""
+@page {{ size: {w:g}mm {h:g}mm; margin: 0; }}
+html, body {{ margin:0; padding:0; }}
+body {{ font-family:{_font_stack(spec.defaults.font)}; }}
+div.sheet {{ break-after:page; }}
+"""
+    return ("<!doctype html><html><head><meta charset='utf-8'><style>"
+            + _font_face_css() + css + "</style></head><body>"
+            + "\n".join(pages) + "</body></html>")
+
+
+def _hf_runs_html(runs, direction: str, spec: DocumentSpec) -> str:
+    out: list[str] = []
+    for run in runs:
+        styles: list[str] = []
+        if run.bold:
+            styles.append("font-weight:700")
+        if run.italic:
+            styles.append("font-style:italic")
+        deco = []
+        if run.strike:
+            deco.append("line-through")
+        if run.underline:
+            deco.append("underline")
+        if deco:
+            styles.append("text-decoration:" + " ".join(deco))
+        if run.color:
+            styles.append(f"color:#{run.color}")
+        if run.size_pt:
+            styles.append(f"font-size:{run.size_pt:g}pt")
+        cs_stack = _font_stack(run.font or spec.defaults.font)
+        latin_stack = _font_stack(run.font or spec.defaults.latin_font
+                                  or spec.defaults.font)
+        for seg in segment_runs(run.text, base=direction):
+            if not seg.text:
+                continue
+            seg_styles = list(styles)
+            seg_styles.append("font-family:" + (cs_stack if seg.rtl else latin_stack))
+            out.append(f'<span style="{";".join(seg_styles)}">{esc(seg.text)}</span>')
+    return "".join(out)
+
+
+def _hf_inner(spec: DocumentSpec, text: str, align: str, size_pt: float,
+              color: str, top_mm: float | None, width_mm: float,
+              direction_hint: str = "auto", runs=None) -> str:
+    if not text and not runs:
+        return ""
+    if not text and runs:
+        text = "".join(r.text for r in runs)
+    if not text or top_mm is None:
+        return ""
+    ctx = _Direction(spec)
+    direction = ctx.of(text, direction_hint)
+    align_v = ctx.align(align, direction)
+    if runs:
+        body = _hf_runs_html(runs, direction, spec)
+    else:
+        body = _plain_segments_html(
+            text, direction,
+            _font_stack(spec.defaults.font),
+            _font_stack(spec.defaults.latin_font or spec.defaults.font))
+    return (f'<div dir="{direction}" style="position:absolute;top:{top_mm:g}mm;left:0;'
+            f'width:{width_mm:g}mm;text-align:{align_v};font-size:{size_pt:g}pt;'
+            f'color:#{color};line-height:1.2;white-space:nowrap;overflow:hidden;'
+            f'font-family:{_font_stack(spec.defaults.font)}">'
+            + body
+            + "</div>")
+
+
+# ---------------------------------------------------------------------------
+# Watermark sheets
+# ---------------------------------------------------------------------------
+
+WATERMARK_POSITIONS = ("center", "diagonal", "tile")
+
+
+def render_watermark_html(width_mm: float, height_mm: float, *, text: str | None = None,
+                          image: bytes | None = None, position: str = "diagonal",
+                          angle: float = -45.0, size_pt: float = 48.0,
+                          color: str = "808080", width: float | None = None,
+                          height: float | None = None, font: str | None = None) -> str:
+    """Build a transparent page-sized sheet carrying a text or image watermark.
+
+    The browser lays the watermark out exactly like the body of a document
+    (correct Persian shaping and bidi), and :func:`virasta.pdf_tools.watermark`
+    composites the sheet with a constant alpha so the result is vector text.
+    """
+    if position not in WATERMARK_POSITIONS:
+        raise ValueError(f"position must be one of {WATERMARK_POSITIONS}")
+    if not text and not image:
+        raise ValueError("watermark needs text or image")
+    if text:
+        body = (f'<span style="font-size:{size_pt:g}pt;color:#{color};'
+                f'white-space:nowrap;font-family:{_font_stack(font or "Vazirmatn")}">'
+                f'{esc(text)}</span>')
+    else:
+        dims = []
+        if width:
+            dims.append(f"width:{width:g}mm")
+        if height:
+            dims.append(f"height:{height:g}mm")
+        if not dims:
+            dims.append(f"width:{width_mm * 0.5:g}mm")
+        src = f"data:{_sniff_mime(image)};base64," + \
+            base64.b64encode(image).decode("ascii")
+        body = f'<img src="{src}" style="{";".join(dims)};object-fit:contain">'
+
+    rotate = f"transform:rotate({angle:g}deg)"
+    if position == "tile":
+        cell = "margin:6mm" if text else "margin:4mm"
+        content = "".join(f'<div style="{cell};{rotate}">{body}</div>'
+                          for _ in range(80))
+        layout = ("position:absolute;inset:0;display:flex;flex-wrap:wrap;"
+                  "align-content:space-around;justify-content:space-around;"
+                  "overflow:hidden")
+    else:
+        content = f'<div style="{rotate}">{body}</div>'
+        layout = ("position:absolute;inset:0;display:flex;align-items:center;"
+                  "justify-content:center;overflow:hidden")
+    return ("<!doctype html><html><head><meta charset='utf-8'><style>"
+            + _font_face_css()
+            + f"@page{{size:{width_mm:g}mm {height_mm:g}mm;margin:0;}}"
+              "html,body{margin:0;padding:0;background:transparent}"
+              "</style></head><body>"
+            f'<div dir="auto" style="{layout}">{content}</div>'
+            "</body></html>")

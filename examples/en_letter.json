@@ -1,0 +1,85 @@
+{
+  "meta": {
+    "title": "Sample Letter",
+    "author": "Sina Effati",
+    "subject": "virasta LTR showcase",
+    "keywords": "letter, sample, english",
+    "language": "en-US"
+  },
+  "page": {
+    "size": "letter",
+    "rtl": false,
+    "margins_mm": { "top": 25, "bottom": 25, "left": 28, "right": 28 }
+  },
+  "defaults": {
+    "font": "Vazirmatn",
+    "latin_font": "Times New Roman",
+    "size_pt": 11.5,
+    "line_spacing": 1.35
+  },
+  "header": { "text": "virasta — sample letter", "size_pt": 8.5, "color": "#777777" },
+  "footer": { "text": "Generated with virasta", "size_pt": 8.5, "color": "#777777" },
+  "page_numbers": {
+    "enabled": true,
+    "format": "Page {page} of {total}",
+    "digits": "en",
+    "size_pt": 8.5
+  },
+  "blocks": [
+    { "type": "title", "text": "Sample Letter" },
+    {
+      "type": "paragraph",
+      "align": "left",
+      "text": "This document exercises the left-to-right path: headings, inline formatting, lists, tables, a quote and page numbering."
+    },
+    { "type": "heading", "level": 1, "text": "Why one spec for two formats?" },
+    {
+      "type": "paragraph",
+      "align": "justify",
+      "runs": [
+        { "text": "Because a " },
+        { "text": "single document model", "bold": true },
+        { "text": " keeps the Word file and the PDF in agreement. The same font, " },
+        { "text": "size", "italic": true },
+        { "text": ", spacing and direction decisions are applied by both writers, so the two outputs differ only where the rendering engines genuinely differ." }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "text": "A Persian sentence can live next to English — مانند این جمله — and both sides keep their own direction and font."
+    },
+    { "type": "heading", "level": 2, "text": "Checklist" },
+    {
+      "type": "bullets",
+      "items": [
+        "Explicit direction on every block",
+        "Bidi-aware run splitting",
+        "Fonts embedded in the DOCX",
+        "Headers, footers and page numbers in both formats"
+      ]
+    },
+    { "type": "heading", "level": 2, "text": "Contact details" },
+    {
+      "type": "table",
+      "header": true,
+      "widths_pct": [30, 35, 35],
+      "rows": [
+        ["Field", "Value", "Notes"],
+        ["Name", "Sara Smith", "example"],
+        ["City", "Shiraz", "Iran"],
+        ["Email", "sara@example.com", "fictional"]
+      ]
+    },
+    {
+      "type": "quote",
+      "text": "“Simplicity is a prerequisite for reliability.” — Edsger W. Dijkstra"
+    },
+    { "type": "divider" },
+    {
+      "type": "paragraph",
+      "size_pt": 9,
+      "color": "#555555",
+      "text": "This footer-note paragraph is deliberately smaller and grey."
+    }
+  ]
+}

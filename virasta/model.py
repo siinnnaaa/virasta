@@ -1,0 +1,890 @@
+"""Document specification model.
+
+A *spec* is a JSON-serialisable description of a document.  The same spec is
+consumed by the DOCX writer and the PDF renderer, so both outputs always share
+layout, direction and font decisions.
+
+The parser is strict on purpose: for an agent-facing tool, a loud, precise
+error is much better than silently dropping a property.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from .text import LIST_NUMBER_FORMATS, normalize_persian, smart_quotes
+
+# ---------------------------------------------------------------------------
+# Errors
+# ---------------------------------------------------------------------------
+
+
+class SpecError(ValueError):
+    """Raised when a document spec is malformed."""
+
+    def __init__(self, message: str, path: str = ""):
+        self.path = path
+        super().__init__(f"{path}: {message}" if path else message)
+
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+PAGE_SIZES_MM = {
+    "a3": (297.0, 420.0),
+    "a4": (210.0, 297.0),
+    "a5": (148.0, 210.0),
+    "b5": (176.0, 250.0),
+    "letter": (215.9, 279.4),
+    "legal": (215.9, 355.6),
+}
+
+DEFAULT_FONT = "Vazirmatn"
+DEFAULT_LATIN_FONT = "Times New Roman"
+DEFAULT_SIZE_PT = 12.0
+
+ALIGNMENTS = {"left", "right", "center", "justify", "start", "end", "auto"}
+
+_HEX_COLOR_RE = re.compile(r"^(?:#|0x)?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+# ---------------------------------------------------------------------------
+# Low level validation helpers
+# ---------------------------------------------------------------------------
+
+
+def _fail(path: str, msg: str) -> None:
+    raise SpecError(msg, path)
+
+
+def _as_dict(value: Any, path: str) -> dict:
+    if not isinstance(value, dict):
+        _fail(path, f"expected an object, got {type(value).__name__}")
+    return value
+
+
+def _str(value: Any, path: str, *, allow_empty: bool = True, default: str | None = None) -> str:
+    if value is None and default is not None:
+        return default
+    if not isinstance(value, str):
+        _fail(path, f"expected a string, got {type(value).__name__}")
+    if not allow_empty and not value.strip():
+        _fail(path, "must not be empty")
+    return value
+
+
+def _num(value: Any, path: str, *, default: float | None = None,
+         minimum: float | None = None, maximum: float | None = None) -> float:
+    if value is None and default is not None:
+        return float(default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        _fail(path, f"expected a number, got {type(value).__name__}")
+    value = float(value)
+    if minimum is not None and value < minimum:
+        _fail(path, f"must be >= {minimum:g}, got {value:g}")
+    if maximum is not None and value > maximum:
+        _fail(path, f"must be <= {maximum:g}, got {value:g}")
+    return value
+
+
+def _bool(value: Any, path: str, *, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        _fail(path, f"expected true/false, got {type(value).__name__}")
+    return value
+
+
+def _color(value: Any, path: str, *, default: str = "000000") -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        _fail(path, "expected a colour such as '#1a2b3c'")
+    m = _HEX_COLOR_RE.match(value.strip())
+    if not m:
+        _fail(path, f"invalid colour {value!r}; use '#RGB' or '#RRGGBB'")
+    hexpart = m.group(1)
+    if len(hexpart) == 3:
+        hexpart = "".join(c * 2 for c in hexpart)
+    return hexpart.lower()
+
+
+def _choice(value: Any, path: str, choices: set[str], *, default: str | None = None) -> str:
+    if value is None:
+        if default is None:
+            _fail(path, f"required (one of {sorted(choices)})")
+        return default
+    if not isinstance(value, str) or value.lower() not in choices:
+        _fail(path, f"expected one of {sorted(choices)}, got {value!r}")
+    return value.lower()
+
+
+_LIST_FORMAT_LOOKUP = {
+    name.lower(): name for name in LIST_NUMBER_FORMATS
+}
+
+
+def _list_format(value: Any, path: str, *, default: str = "decimal") -> str:
+    """Validate a list number format (OOXML ``w:numFmt`` name, case-insensitive)."""
+    if value is None:
+        return default
+    if isinstance(value, str):
+        key = value.lower().replace("_", "").replace("-", "")
+        if key in _LIST_FORMAT_LOOKUP:
+            return _LIST_FORMAT_LOOKUP[key]
+    _fail(path, f"expected one of {sorted(LIST_NUMBER_FORMATS)}, got {value!r}")
+    return default  # pragma: no cover - _fail raises
+
+
+# ---------------------------------------------------------------------------
+# Data classes
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Run:
+    text: str
+    bold: bool = False
+    italic: bool = False
+    underline: bool = False
+    strike: bool = False
+    code: bool = False
+    color: str | None = None
+    size_pt: float | None = None
+    font: str | None = None
+    link: str | None = None
+    superscript: bool = False
+    subscript: bool = False
+
+
+@dataclass
+class Block:
+    kind: str
+
+
+@dataclass
+class TextBlock(Block):
+    """A paragraph, heading, quote or code block."""
+
+    text: str = ""
+    runs: list[Run] = field(default_factory=list)
+    kind: str = "paragraph"
+    level: int = 0
+    align: str = "auto"
+    direction: str = "auto"
+    font: str | None = None
+    size_pt: float | None = None
+    color: str | None = None
+    bold: bool = False
+    italic: bool = False
+    underline: bool = False
+    line_spacing: float | None = None
+    space_before_pt: float | None = None
+    space_after_pt: float | None = None
+    indent_first_mm: float = 0.0
+    indent_left_mm: float = 0.0
+    indent_right_mm: float = 0.0
+    keep_with_next: bool = False
+    page_break_before: bool = False
+    list_kind: str | None = None      # "bullet" | "number"
+    list_level: int = 0
+    list_start: int = 1
+    list_index: int = 0               # filled by the list expansion
+    list_format: str = "decimal"      # w:numFmt name for numbered lists
+    #: True on the first item of a list block: numbering restarts here.  Items
+    #: read back from a DOCX carry it only where a new list starts, so a
+    #: sequence of list paragraphs is one list, as in Word.
+    list_first: bool = False
+    background: str | None = None
+    border: bool = False
+
+    @property
+    def is_heading(self) -> bool:
+        return self.kind == "heading"
+
+
+@dataclass
+class TableBlock(Block):
+    rows: list[list[str]] = field(default_factory=list)
+    header: bool = True
+    widths_pct: list[float] | None = None
+    align: str = "auto"
+    direction: str = "auto"
+    size_pt: float | None = None
+    font: str | None = None
+    header_bg: str = "F2F2F2"
+    header_bold: bool = True
+    borders: bool = True
+    cell_padding_pt: float = 4.0
+    kind: str = "table"
+
+
+@dataclass
+class ImageBlock(Block):
+    path: str | None = None
+    data: bytes | None = None
+    width_mm: float | None = None
+    height_mm: float | None = None
+    align: str = "center"
+    caption: str | None = None
+    kind: str = "image"
+
+
+@dataclass
+class PageBreakBlock(Block):
+    kind: str = "page_break"
+
+
+@dataclass
+class SpacerBlock(Block):
+    height_pt: float = 12.0
+    kind: str = "spacer"
+
+
+@dataclass
+class DividerBlock(Block):
+    color: str = "CCCCCC"
+    width_pt: float = 0.75
+    kind: str = "divider"
+
+
+@dataclass
+class Margins:
+    top: float = 25.0
+    bottom: float = 25.0
+    left: float = 25.0
+    right: float = 25.0
+
+
+@dataclass
+class PageSpec:
+    width_mm: float = 210.0
+    height_mm: float = 297.0
+    margins: Margins = field(default_factory=Margins)
+    rtl: bool = False
+    page_break_before: bool = False
+
+
+@dataclass
+class Defaults:
+    font: str = DEFAULT_FONT
+    latin_font: str = DEFAULT_LATIN_FONT
+    size_pt: float = DEFAULT_SIZE_PT
+    color: str = "000000"
+    line_spacing: float = 1.4
+    direction: str = "auto"       # "auto" | "rtl" | "ltr"
+    align: str = "auto"
+    #: ``literal`` writes the bullet/number glyph into the paragraph (DOCX and
+    #: PDF look identical); ``native`` emits real ``w:numbering`` definitions.
+    list_numbering: str = "literal"
+
+
+@dataclass
+class HeaderFooterLine:
+    """One line of a header or footer."""
+
+    text: str = ""
+    runs: list[Run] = field(default_factory=list)
+    align: str | None = None          # None -> use the parent's align
+    direction: str = "auto"
+    size_pt: float | None = None      # None -> use the parent's size
+    color: str | None = None          # None -> use the parent's colour
+
+
+@dataclass
+class HeaderFooter:
+    text: str = ""
+    runs: list[Run] = field(default_factory=list)
+    align: str = "center"
+    direction: str = "auto"
+    size_pt: float = 9.0
+    color: str = "666666"
+    distance_mm: float = 12.0
+    show_on_first_page: bool = True
+    lines: list[HeaderFooterLine] = field(default_factory=list)
+
+    def resolved_lines(self) -> list[HeaderFooterLine]:
+        """Return explicit lines, or synthesise them from ``text``/``runs``.
+
+        A newline in ``text`` means a new line, so documents read back from
+        Word keep their stacked header/footer paragraphs.
+        """
+        if self.lines:
+            return self.lines
+        plain_single_run = (not self.runs
+                            or (len(self.runs) == 1
+                                and self.runs[0].text == self.text))
+        if self.text and "\n" in self.text and plain_single_run:
+            return [HeaderFooterLine(text=chunk)
+                    for chunk in self.text.split("\n")]
+        if self.runs and self.text:
+            return [HeaderFooterLine(text=self.text, runs=self.runs)]
+        if self.text:
+            return [HeaderFooterLine(text=self.text)]
+        if self.runs:
+            return [HeaderFooterLine(text="".join(r.text for r in self.runs),
+                                     runs=self.runs)]
+        return []
+
+
+@dataclass
+class PageNumbers:
+    enabled: bool = False
+    position: str = "footer"       # "footer" | "header"
+    align: str = "center"
+    direction: str = "auto"        # "auto" | "rtl" | "ltr"
+    format: str = "{page} / {total}"
+    digits: str = "fa"             # "fa" | "en"
+    size_pt: float = 9.0
+    color: str = "666666"
+    distance_mm: float = 10.0
+    show_on_first_page: bool = True
+
+
+@dataclass
+class Normalization:
+    arabic_letters: bool = True
+    tatweel: bool = True
+    digits: str | None = None      # None | "fa" | "en"
+    #: Convert straight ``"``/``'`` to « » / “ ” (opt-in).
+    quotes: bool = False
+
+
+@dataclass
+class DocumentSpec:
+    blocks: list[Block] = field(default_factory=list)
+    page: PageSpec = field(default_factory=PageSpec)
+    defaults: Defaults = field(default_factory=Defaults)
+    meta: dict[str, str] = field(default_factory=dict)
+    header: HeaderFooter | None = None
+    footer: HeaderFooter | None = None
+    page_numbers: PageNumbers | None = None
+    normalization: Normalization = field(default_factory=Normalization)
+    source_dir: str = ""
+    raw: dict = field(default_factory=dict)
+
+    # -- convenience -------------------------------------------------------
+    def all_text(self) -> str:
+        parts: list[str] = []
+        for b in self.blocks:
+            if isinstance(b, TextBlock):
+                parts.append(b.text or "".join(r.text for r in b.runs))
+            elif isinstance(b, TableBlock):
+                for row in b.rows:
+                    parts.extend(row)
+        return "\n".join(parts)
+
+    def is_rtl_document(self) -> bool:
+        return self.page.rtl
+
+
+# ---------------------------------------------------------------------------
+# Spec parsing
+# ---------------------------------------------------------------------------
+
+
+def _normalize(text: str, norm: Normalization, path: str) -> str:
+    if not text:
+        return text
+    try:
+        text = normalize_persian(
+            text,
+            digits=norm.digits,
+            arabic_letters=norm.arabic_letters,
+            tatweel=norm.tatweel,
+        )
+    except ValueError as exc:  # pragma: no cover - guarded by parser
+        _fail(path, str(exc))
+        return text
+    if norm.quotes:
+        text = smart_quotes(text)
+    return text
+
+
+def _parse_run(raw: Any, path: str, norm: Normalization) -> Run:
+    if isinstance(raw, str):
+        return Run(text=_normalize(raw, norm, path))
+    d = _as_dict(raw, path)
+    text = _str(d.get("text"), f"{path}.text")
+    run = Run(
+        text=_normalize(text, norm, f"{path}.text"),
+        bold=_bool(d.get("bold"), f"{path}.bold"),
+        italic=_bool(d.get("italic"), f"{path}.italic"),
+        underline=_bool(d.get("underline"), f"{path}.underline"),
+        strike=_bool(d.get("strike"), f"{path}.strike"),
+        code=_bool(d.get("code"), f"{path}.code"),
+        color=_color(d["color"], f"{path}.color") if d.get("color") else None,
+        size_pt=_num(d["size_pt"], f"{path}.size_pt", minimum=2, maximum=300)
+        if d.get("size_pt") is not None else None,
+        font=_str(d["font"], f"{path}.font", allow_empty=False) if d.get("font") else None,
+        link=_str(d["link"], f"{path}.link", allow_empty=False) if d.get("link") else None,
+        superscript=_bool(d.get("superscript"), f"{path}.superscript"),
+        subscript=_bool(d.get("subscript"), f"{path}.subscript"),
+    )
+    if run.superscript and run.subscript:
+        _fail(path, "a run cannot be both superscript and subscript")
+    return run
+
+
+def _parse_runs(d: dict, path: str, norm: Normalization) -> tuple[str, list[Run]]:
+    runs_raw = d.get("runs")
+    if runs_raw is not None:
+        if not isinstance(runs_raw, list):
+            _fail(f"{path}.runs", "expected an array of runs")
+        runs = [_parse_run(r, f"{path}.runs[{i}]", norm) for i, r in enumerate(runs_raw)]
+        return "".join(r.text for r in runs), runs
+    text_raw = d.get("text", "")
+    text = _str(text_raw, f"{path}.text") if text_raw is not None else ""
+    text = _normalize(text, norm, f"{path}.text")
+    return text, ([Run(text=text)] if text else [])
+
+
+def _parse_text_block(raw: dict, path: str, norm: Normalization) -> TextBlock:
+    kind = _choice(raw.get("type"), f"{path}.type",
+                   {"paragraph", "heading", "quote", "code", "title"},
+                   default="paragraph")
+    text, runs = _parse_runs(raw, path, norm)
+    b = TextBlock(kind=kind, text=text, runs=runs)
+    b.align = _choice(raw.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
+    b.direction = _choice(raw.get("direction"), f"{path}.direction",
+                          {"auto", "rtl", "ltr"}, default="auto")
+    b.font = _str(raw["font"], f"{path}.font", allow_empty=False) if raw.get("font") else None
+    b.size_pt = _num(raw["size_pt"], f"{path}.size_pt", minimum=2, maximum=300) \
+        if raw.get("size_pt") is not None else None
+    b.color = _color(raw["color"], f"{path}.color") if raw.get("color") else None
+    b.bold = _bool(raw.get("bold"), f"{path}.bold")
+    b.italic = _bool(raw.get("italic"), f"{path}.italic")
+    b.underline = _bool(raw.get("underline"), f"{path}.underline")
+    b.line_spacing = _num(raw["line_spacing"], f"{path}.line_spacing", minimum=0.5, maximum=5) \
+        if raw.get("line_spacing") is not None else None
+    b.space_before_pt = _num(raw["space_before_pt"], f"{path}.space_before_pt", minimum=0, maximum=500) \
+        if raw.get("space_before_pt") is not None else None
+    b.space_after_pt = _num(raw["space_after_pt"], f"{path}.space_after_pt", minimum=0, maximum=500) \
+        if raw.get("space_after_pt") is not None else None
+    b.indent_first_mm = _num(raw.get("indent_first_mm"), f"{path}.indent_first_mm", default=0, minimum=-200, maximum=200)
+    # ``indent_left_mm``/``indent_right_mm`` are *logical* start/end indents
+    # (in a right-to-left block the start is the right-hand edge), which is
+    # how Word, the HTML renderer and CSS margin-inline treat them.  The
+    # ``_start_``/``_end_`` spellings say so explicitly and take precedence.
+    for alias, name in (("indent_start_mm", "indent_left_mm"),
+                        ("indent_end_mm", "indent_right_mm")):
+        if raw.get(alias) is not None:
+            if raw.get(name) is not None:
+                _fail(f"{path}.{alias}", f"set either {name} or {alias}, not both")
+            raw = dict(raw)
+            raw[name] = raw[alias]
+    b.indent_left_mm = _num(raw.get("indent_left_mm"), f"{path}.indent_left_mm", default=0, minimum=0, maximum=200)
+    b.indent_right_mm = _num(raw.get("indent_right_mm"), f"{path}.indent_right_mm", default=0, minimum=0, maximum=200)
+    b.keep_with_next = _bool(raw.get("keep_with_next"), f"{path}.keep_with_next")
+    b.page_break_before = _bool(raw.get("page_break_before"), f"{path}.page_break_before")
+    b.background = _color(raw["background"], f"{path}.background") if raw.get("background") else None
+    b.border = _bool(raw.get("border"), f"{path}.border")
+
+    if kind == "heading":
+        b.level = int(_num(raw.get("level"), f"{path}.level", default=1, minimum=1, maximum=6))
+    elif kind == "title":
+        b.level = 1
+    if kind == "code":
+        b.font = b.font or "Consolas"
+        b.direction = b.direction if b.direction != "auto" else "ltr"
+
+    lst = raw.get("list")
+    if lst is not None:
+        ld = _as_dict(lst, f"{path}.list")
+        b.list_kind = _choice(ld.get("kind"), f"{path}.list.kind",
+                              {"bullet", "number"}, default="bullet")
+        b.list_level = int(_num(ld.get("level"), f"{path}.list.level", default=0, minimum=0, maximum=8))
+        b.list_start = int(_num(ld.get("start"), f"{path}.list.start", default=1, minimum=0, maximum=10**6))
+        b.list_format = _list_format(ld.get("format"), f"{path}.list.format")
+        b.list_first = _bool(ld.get("first"), f"{path}.list.first")
+    return b
+
+
+def _parse_table(raw: dict, path: str, norm: Normalization) -> TableBlock:
+    rows_raw = raw.get("rows")
+    if not isinstance(rows_raw, list) or not rows_raw:
+        _fail(f"{path}.rows", "expected a non-empty array of rows")
+    rows: list[list[str]] = []
+    width = None
+    for ri, row in enumerate(rows_raw):
+        if not isinstance(row, list):
+            _fail(f"{path}.rows[{ri}]", "expected an array of cells")
+        cells: list[str] = []
+        for ci, cell in enumerate(row):
+            if isinstance(cell, dict):
+                cell = cell.get("text", "")
+            cells.append(_normalize(_str(cell, f"{path}.rows[{ri}][{ci}]"), norm,
+                                    f"{path}.rows[{ri}][{ci}]"))
+        if width is None:
+            width = len(cells)
+        elif len(cells) != width:
+            _fail(f"{path}.rows[{ri}]", f"expected {width} cells, got {len(cells)}")
+        rows.append(cells)
+    if width == 0:
+        _fail(f"{path}.rows", "rows must contain at least one cell")
+
+    t = TableBlock(rows=rows)
+    t.header = _bool(raw.get("header"), f"{path}.header", default=True)
+    t.align = _choice(raw.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
+    t.direction = _choice(raw.get("direction"), f"{path}.direction",
+                          {"auto", "rtl", "ltr"}, default="auto")
+    t.borders = _bool(raw.get("borders"), f"{path}.borders", default=True)
+    t.header_bold = _bool(raw.get("header_bold"), f"{path}.header_bold", default=True)
+    t.header_bg = _color(raw["header_bg"], f"{path}.header_bg", default="F2F2F2") \
+        if raw.get("header_bg") is not None else "F2F2F2"
+    t.cell_padding_pt = _num(raw.get("cell_padding_pt"), f"{path}.cell_padding_pt",
+                             default=4, minimum=0, maximum=40)
+    if raw.get("size_pt") is not None:
+        t.size_pt = _num(raw["size_pt"], f"{path}.size_pt", minimum=2, maximum=300)
+    if raw.get("font"):
+        t.font = _str(raw["font"], f"{path}.font", allow_empty=False)
+    widths = raw.get("widths_pct")
+    if widths is not None:
+        if not isinstance(widths, list) or len(widths) != width:
+            _fail(f"{path}.widths_pct", f"expected {width} numbers")
+        parsed = [_num(w, f"{path}.widths_pct[{i}]", minimum=1) for i, w in enumerate(widths)]
+        total = sum(parsed)
+        if total <= 0:
+            _fail(f"{path}.widths_pct", "widths must sum to a positive value")
+        t.widths_pct = [w * 100.0 / total for w in parsed]
+    return t
+
+
+def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> ImageBlock:
+    img = ImageBlock()
+    img.align = _choice(raw.get("align"), f"{path}.align", ALIGNMENTS, default="center")
+    if raw.get("width_mm") is not None:
+        img.width_mm = _num(raw["width_mm"], f"{path}.width_mm", minimum=1, maximum=2000)
+    if raw.get("height_mm") is not None:
+        img.height_mm = _num(raw["height_mm"], f"{path}.height_mm", minimum=1, maximum=2000)
+    if raw.get("caption"):
+        img.caption = _normalize(_str(raw["caption"], f"{path}.caption"), norm, f"{path}.caption")
+    data = raw.get("data")
+    if data is not None:
+        if not isinstance(data, str):
+            _fail(f"{path}.data", "expected a base64 string")
+        try:
+            import base64
+            img.data = base64.b64decode(data, validate=True)
+        except Exception:
+            _fail(f"{path}.data", "invalid base64 data")
+    elif raw.get("path"):
+        p = _str(raw["path"], f"{path}.path", allow_empty=False)
+        if not os.path.isabs(p):
+            p = os.path.join(source_dir or os.getcwd(), p)
+        if not os.path.exists(p):
+            _fail(f"{path}.path", f"file not found: {p}")
+        img.path = os.path.abspath(p)
+    else:
+        _fail(path, "image needs 'path' or 'data'")
+    return img
+
+
+def _parse_list_block(raw: dict, path: str, norm: Normalization, kind: str) -> list[TextBlock]:
+    items = raw.get("items")
+    if not isinstance(items, list) or not items:
+        _fail(f"{path}.items", "expected a non-empty array of strings")
+    level = int(_num(raw.get("level"), f"{path}.level", default=0, minimum=0, maximum=8))
+    start = int(_num(raw.get("start"), f"{path}.start", default=1, minimum=0, maximum=10**6))
+    block_direction = _choice(raw.get("direction"), f"{path}.direction",
+                              {"auto", "rtl", "ltr"}, default="auto")
+    number_format = _list_format(raw.get("format"), f"{path}.format")
+    out: list[TextBlock] = []
+    for i, item in enumerate(items):
+        p = f"{path}.items[{i}]"
+        if isinstance(item, dict):
+            text, runs = _parse_runs(item, p, norm)
+            b = TextBlock(text=text, runs=runs)
+            b.bold = _bool(item.get("bold"), f"{p}.bold")
+            b.italic = _bool(item.get("italic"), f"{p}.italic")
+            b.direction = _choice(item.get("direction"), f"{p}.direction",
+                                  {"auto", "rtl", "ltr"}, default="auto")
+        else:
+            text = _normalize(_str(item, p), norm, p)
+            b = TextBlock(text=text, runs=[Run(text=text)], direction="auto")
+        b.list_kind = kind
+        b.list_level = level
+        b.list_start = start
+        b.list_index = i
+        b.list_format = number_format
+        b.list_first = i == 0
+        out.append(b)
+    if block_direction == "auto":
+        # A list has one direction; detect it from all items together so that
+        # an English item inside a Persian list does not flip to the left.
+        from .text import detect_direction
+        block_direction = detect_direction(" ".join(b.text for b in out), default="ltr")
+    for b in out:
+        if b.direction == "auto":
+            b.direction = block_direction
+    return out
+
+
+def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str) -> list[Block]:
+    if isinstance(raw, str):
+        text = _normalize(raw, norm, path)
+        return [TextBlock(text=text, runs=[Run(text=text)])]
+    d = _as_dict(raw, path)
+    btype = _choice(d.get("type"), f"{path}.type",
+                    {"paragraph", "heading", "quote", "code", "title", "table",
+                     "image", "page_break", "spacer", "divider", "bullets",
+                     "numbers", "ordered_list", "bullet_list"},
+                    default="paragraph")
+    if btype in ("paragraph", "heading", "quote", "code", "title"):
+        return [_parse_text_block(d, path, norm)]
+    if btype == "table":
+        return [_parse_table(d, path, norm)]
+    if btype == "image":
+        return [_parse_image(d, path, norm, source_dir)]
+    if btype == "page_break":
+        return [PageBreakBlock()]
+    if btype == "spacer":
+        return [SpacerBlock(height_pt=_num(d.get("height_pt"), f"{path}.height_pt",
+                                           default=12, minimum=0, maximum=2000))]
+    if btype == "divider":
+        return [DividerBlock(color=_color(d.get("color"), f"{path}.color", default="CCCCCC"),
+                             width_pt=_num(d.get("width_pt"), f"{path}.width_pt",
+                                           default=0.75, minimum=0.1, maximum=12))]
+    if btype in ("bullets", "bullet_list"):
+        return _parse_list_block(d, path, norm, "bullet")
+    return _parse_list_block(d, path, norm, "number")
+
+
+def _text_flags(d: dict, path: str) -> dict:
+    """bold/italic/underline/strike set on a header, footer or line object."""
+    flags = {key: _bool(d.get(key), f"{path}.{key}")
+             for key in ("bold", "italic", "underline", "strike")}
+    return {key: value for key, value in flags.items() if value}
+
+
+def _parse_header_footer(raw: Any, path: str, norm: Normalization) -> HeaderFooter | None:
+    if raw is None:
+        return None
+    d = _as_dict(raw, path)
+    hf = HeaderFooter()
+    flags = _text_flags(d, path)
+    if "runs" in d:
+        hf.text, hf.runs = _parse_runs(d, path, norm)
+        for run in hf.runs:          # the flags apply to every run
+            for key, value in flags.items():
+                setattr(run, key, value)
+    else:
+        hf.text = _normalize(_str(d.get("text", ""), f"{path}.text"), norm, f"{path}.text")
+        hf.runs = [Run(text=hf.text, **flags)] if hf.text else []
+    hf.align = _choice(d.get("align"), f"{path}.align", ALIGNMENTS, default="center")
+    hf.direction = _choice(d.get("direction"), f"{path}.direction",
+                           {"auto", "rtl", "ltr"}, default="auto")
+    hf.size_pt = _num(d.get("size_pt"), f"{path}.size_pt", default=9, minimum=4, maximum=72)
+    hf.color = _color(d.get("color"), f"{path}.color", default="666666")
+    hf.distance_mm = _num(d.get("distance_mm"), f"{path}.distance_mm", default=12, minimum=0, maximum=80)
+    hf.show_on_first_page = _bool(d.get("show_on_first_page"), f"{path}.show_on_first_page", default=True)
+
+    lines_raw = d.get("lines")
+    if lines_raw is not None:
+        if not isinstance(lines_raw, list) or not lines_raw:
+            _fail(f"{path}.lines", "expected a non-empty array of lines")
+        for i, line in enumerate(lines_raw):
+            lp = f"{path}.lines[{i}]"
+            if isinstance(line, str):
+                text = _normalize(line, norm, lp)
+                hf.lines.append(HeaderFooterLine(text=text,
+                                                 runs=[Run(text=text)] if text else []))
+                continue
+            ld = _as_dict(line, lp)
+            text, runs = _parse_runs(ld, lp, norm)
+            flags = _text_flags(ld, lp)
+            if flags and runs:
+                for run in runs:
+                    for key, value in flags.items():
+                        setattr(run, key, value)
+            hf.lines.append(HeaderFooterLine(
+                text=text,
+                runs=runs,
+                align=_choice(ld["align"], f"{lp}.align", ALIGNMENTS, default="auto")
+                if ld.get("align") is not None else None,
+                direction=_choice(ld.get("direction"), f"{lp}.direction",
+                                  {"auto", "rtl", "ltr"}, default="auto"),
+                size_pt=_num(ld["size_pt"], f"{lp}.size_pt", minimum=4, maximum=72)
+                if ld.get("size_pt") is not None else None,
+                color=_color(ld["color"], f"{lp}.color") if ld.get("color") else None,
+            ))
+        if hf.lines:
+            # Keep ``text`` meaningful for callers that only look at it.
+            hf.text = "\n".join(line.text for line in hf.lines)
+    return hf
+
+
+def _parse_page(raw: Any, path: str) -> PageSpec:
+    page = PageSpec()
+    if raw is None:
+        return page
+    d = _as_dict(raw, path)
+    size = d.get("size")
+    if size is not None:
+        if isinstance(size, str) and size.lower() in PAGE_SIZES_MM:
+            page.width_mm, page.height_mm = PAGE_SIZES_MM[size.lower()]
+        elif (isinstance(size, (list, tuple)) and len(size) == 2
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                        for v in size)):
+            page.width_mm, page.height_mm = float(size[0]), float(size[1])
+        else:
+            _fail(f"{path}.size",
+                  f"expected one of {sorted(PAGE_SIZES_MM)} or a [width_mm, height_mm] pair")
+    if d.get("width_mm") is not None:
+        page.width_mm = _num(d["width_mm"], f"{path}.width_mm", minimum=20, maximum=2000)
+    if d.get("height_mm") is not None:
+        page.height_mm = _num(d["height_mm"], f"{path}.height_mm", minimum=20, maximum=2000)
+    orientation = _choice(d.get("orientation"), f"{path}.orientation",
+                          {"portrait", "landscape"}, default="portrait")
+    if orientation == "landscape" and page.height_mm > page.width_mm:
+        page.width_mm, page.height_mm = page.height_mm, page.width_mm
+    elif orientation == "portrait" and page.width_mm > page.height_mm:
+        page.width_mm, page.height_mm = page.height_mm, page.width_mm
+
+    margins = d.get("margins_mm")
+    if margins is not None:
+        if isinstance(margins, (int, float)):
+            m = _num(margins, f"{path}.margins_mm", minimum=0, maximum=100)
+            page.margins = Margins(m, m, m, m)
+        else:
+            md = _as_dict(margins, f"{path}.margins_mm")
+            page.margins = Margins(
+                top=_num(md.get("top"), f"{path}.margins_mm.top", default=25, minimum=0, maximum=200),
+                bottom=_num(md.get("bottom"), f"{path}.margins_mm.bottom", default=25, minimum=0, maximum=200),
+                left=_num(md.get("left"), f"{path}.margins_mm.left", default=25, minimum=0, maximum=200),
+                right=_num(md.get("right"), f"{path}.margins_mm.right", default=25, minimum=0, maximum=200),
+            )
+    page.rtl = _bool(d.get("rtl"), f"{path}.rtl", default=False)
+    return page
+
+
+def _parse_page_numbers(raw: Any, path: str) -> PageNumbers | None:
+    if raw is None:
+        return None
+    pn = PageNumbers(enabled=True)
+    if isinstance(raw, bool):
+        pn.enabled = raw
+        return pn
+    d = _as_dict(raw, path)
+    pn.enabled = _bool(d.get("enabled"), f"{path}.enabled", default=True)
+    pn.position = _choice(d.get("position"), f"{path}.position", {"footer", "header"}, default="footer")
+    pn.align = _choice(d.get("align"), f"{path}.align", ALIGNMENTS, default="center")
+    if pn.align == "auto":
+        pn.align = "center"
+    pn.direction = _choice(d.get("direction"), f"{path}.direction",
+                           {"auto", "rtl", "ltr"}, default="auto")
+    pn.format = _str(d.get("format"), f"{path}.format", default="{page} / {total}")
+    if "{page}" not in pn.format:
+        _fail(f"{path}.format", "must contain the {page} placeholder")
+    pn.digits = _choice(d.get("digits"), f"{path}.digits", {"fa", "en"}, default="fa")
+    pn.size_pt = _num(d.get("size_pt"), f"{path}.size_pt", default=9, minimum=4, maximum=72)
+    pn.color = _color(d.get("color"), f"{path}.color", default="666666")
+    pn.distance_mm = _num(d.get("distance_mm"), f"{path}.distance_mm", default=10, minimum=0, maximum=80)
+    pn.show_on_first_page = _bool(d.get("show_on_first_page"), f"{path}.show_on_first_page", default=True)
+    return pn
+
+
+def _parse_defaults(raw: Any, path: str) -> Defaults:
+    d = Defaults()
+    if raw is None:
+        return d
+    rd = _as_dict(raw, path)
+    d.font = _str(rd.get("font"), f"{path}.font", default=DEFAULT_FONT, allow_empty=False)
+    d.latin_font = _str(rd.get("latin_font"), f"{path}.latin_font", default=d.font, allow_empty=False)
+    d.size_pt = _num(rd.get("size_pt"), f"{path}.size_pt", default=DEFAULT_SIZE_PT, minimum=4, maximum=200)
+    d.color = _color(rd.get("color"), f"{path}.color", default="000000")
+    d.line_spacing = _num(rd.get("line_spacing"), f"{path}.line_spacing", default=1.4, minimum=0.5, maximum=5)
+    d.direction = _choice(rd.get("direction"), f"{path}.direction", {"auto", "rtl", "ltr"}, default="auto")
+    d.align = _choice(rd.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
+    d.list_numbering = _choice(rd.get("list_numbering"), f"{path}.list_numbering",
+                               {"literal", "native"}, default="literal")
+    return d
+
+
+def _parse_meta(raw: Any, path: str) -> dict[str, str]:
+    if raw is None:
+        return {}
+    d = _as_dict(raw, path)
+    out: dict[str, str] = {}
+    for k in ("title", "subject", "author", "keywords", "creator", "description", "language"):
+        if d.get(k) is not None:
+            out[k] = _str(d[k], f"{path}.{k}")
+    return out
+
+
+def _parse_normalization(raw: Any, path: str) -> Normalization:
+    n = Normalization()
+    if raw is None:
+        return n
+    if isinstance(raw, bool):
+        if not raw:
+            n.arabic_letters = False
+            n.tatweel = False
+        return n
+    d = _as_dict(raw, path)
+    n.arabic_letters = _bool(d.get("arabic_letters"), f"{path}.arabic_letters", default=True)
+    n.tatweel = _bool(d.get("tatweel"), f"{path}.tatweel", default=True)
+    n.quotes = _bool(d.get("quotes"), f"{path}.quotes", default=False)
+    digits = d.get("digits")
+    if digits is not None:
+        n.digits = _choice(digits, f"{path}.digits", {"fa", "en"}, default=None)  # type: ignore[arg-type]
+    return n
+
+
+def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None) -> DocumentSpec:
+    """Validate *raw* and return a :class:`DocumentSpec`."""
+    if not isinstance(raw, dict):
+        raise SpecError(f"document spec must be a JSON object, got {type(raw).__name__}")
+
+    norm = _parse_normalization(raw.get("normalize"), "normalize")
+    base_dir = os.path.abspath(os.fspath(source_dir)) if source_dir else os.getcwd()
+
+    blocks_raw = raw.get("blocks")
+    if blocks_raw is None:
+        raise SpecError("missing required property 'blocks' (an array of content blocks)", "blocks")
+    if not isinstance(blocks_raw, list):
+        raise SpecError(f"expected an array of blocks, got {type(blocks_raw).__name__}", "blocks")
+
+    blocks: list[Block] = []
+    for i, b in enumerate(blocks_raw):
+        blocks.extend(_parse_block(b, f"blocks[{i}]", norm, base_dir))
+
+    spec = DocumentSpec(
+        blocks=blocks,
+        page=_parse_page(raw.get("page"), "page"),
+        defaults=_parse_defaults(raw.get("defaults"), "defaults"),
+        meta=_parse_meta(raw.get("meta"), "meta"),
+        header=_parse_header_footer(raw.get("header"), "header", norm),
+        footer=_parse_header_footer(raw.get("footer"), "footer", norm),
+        page_numbers=_parse_page_numbers(raw.get("page_numbers"), "page_numbers"),
+        normalization=norm,
+        source_dir=base_dir,
+        raw=copy.deepcopy(raw),
+    )
+    if not blocks:
+        # An empty document is valid (blank page) but almost always a mistake.
+        raise SpecError("document has no content blocks", "blocks")
+    return spec
+
+
+def load_spec(path: str | os.PathLike) -> DocumentSpec:
+    """Load and validate a spec from a JSON file."""
+    path = os.fspath(path)
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            raw = json.load(fh)
+    except FileNotFoundError:
+        raise SpecError(f"no such file: {path}", "spec") from None
+    except json.JSONDecodeError as exc:
+        raise SpecError(f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}", "spec") from None
+    return parse_spec(raw, source_dir=os.path.dirname(os.path.abspath(path)))
+
+
+#: Backwards-friendly alias.
+validate_spec = load_spec

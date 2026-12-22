@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+.idea/
+.vscode/
+build_check/
+examples/output/
+
+# Local development notes and agent helpers: kept on the machine, never pushed
+HANDOFF.md
+AGENTS.md
+.opencode/
+test_proto.*

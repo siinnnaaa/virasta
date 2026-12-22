@@ -1,0 +1,76 @@
+# virasta — JSON document spec
+
+A spec is one JSON object; only `blocks` is required. Build it with
+`virasta build spec.json -o out.docx -o out.pdf`, get one from an existing file
+with `virasta read in.docx -o spec.json`, or convert Markdown with
+`virasta build doc.md --save-spec spec.json`. For ordinary documents write
+Markdown instead (`virasta guide md`).
+
+## Top level
+
+| Key | Fields |
+|---|---|
+| `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl` |
+| `defaults` | `font` (complex-script family), `latin_font`, `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align`, `list_numbering` (`literal`/`native`) |
+| `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
+| `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
+| `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
+| `meta` | `title`, `subject`, `author`, `keywords`, `creator`, `description`, `language` |
+| `blocks` | array, see below |
+
+Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected
+with the exact path of the problem.
+
+## Blocks
+
+| `type` | Fields |
+|---|---|
+| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`; `heading` has `level` 1–6 |
+| `bullets` / `numbers` | `items` (strings or `{text|runs, bold, italic}`), `level` 0–8, `start`, `format` (`decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman`), `direction` |
+| `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt` |
+| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption` |
+| `page_break`, `spacer` (`height_pt`), `divider` (`color`, `width_pt`) | |
+
+A block that is a plain string is a paragraph. A run object accepts `text`,
+`bold`, `italic`, `underline`, `strike`, `code`, `color`, `size_pt`, `font`,
+`link`, `superscript`, `subscript`. A `\n` in paragraph text is a line break.
+
+A paragraph may carry a `list` object (`{kind: bullet|number, level, start,
+format, first}`) to become one list item; `bullets`/`numbers` blocks are the
+convenient form.
+
+## Example
+
+```json
+{
+  "page": {"size": "A4", "rtl": true, "margins_mm": {"top": 25, "bottom": 25, "left": 22, "right": 22}},
+  "defaults": {"font": "Vazirmatn", "latin_font": "Times New Roman", "size_pt": 13, "line_spacing": 1.5},
+  "header": {"text": "گزارش نمونه — نسخه ۱", "size_pt": 9, "color": "#777777"},
+  "page_numbers": {"enabled": true, "format": "صفحه {page} از {total}", "digits": "fa"},
+  "blocks": [
+    {"type": "title", "text": "گزارش نمونه", "align": "center"},
+    {"type": "paragraph", "align": "justify",
+     "runs": [{"text": "متن "}, {"text": "پررنگ", "bold": true}, {"text": " و "}, {"text": "رنگی", "color": "#b00020"}]},
+    {"type": "heading", "level": 2, "text": "فهرست نکات"},
+    {"type": "bullets", "items": ["نکتهٔ اول", "Second point"]},
+    {"type": "numbers", "items": ["مرحلهٔ اول", "Second step"]},
+    {"type": "table", "widths_pct": [34, 22, 44],
+     "rows": [["نام", "سن", "شهر"], ["علی رضایی", "۳۲", "تهران"], ["Sara Smith", "28", "Shiraz"]]},
+    {"type": "image", "path": "assets/sample.png", "width_mm": 120, "caption": "تصویر نمونه"},
+    {"type": "quote", "text": "«زبان فارسی شیرین است»"},
+    {"type": "divider"},
+    {"type": "page_break"}
+  ]
+}
+```
+
+## Python (only when the CLI is not enough)
+
+```python
+from virasta import parse_spec, load_markdown, build_docx, build_pdf, read_docx, pdf_tools
+from virasta.docx_edit import apply_ops
+
+spec, warnings = load_markdown("doc.md")
+build_docx(spec, "out.docx")                 # or build_pdf(spec, "out.pdf")
+apply_ops("in.docx", "out.docx", [{"replace": {"find": "a", "with": "b"}}])
+```
