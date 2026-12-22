@@ -7,9 +7,11 @@
 **Persian Word (.docx) & PDF toolkit for AI agents — Markdown in, DOCX + PDF out.**
 
 [![CI](https://github.com/siinnnaaa/virasta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/siinnnaaa/virasta/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/virasta?color=blue)](https://pypi.org/project/virasta/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-6b7280)](#-requirements)
+[![Ruff](https://img.shields.io/badge/lint-ruff-261230)](https://github.com/astral-sh/ruff)
 [![AI-first](https://img.shields.io/badge/AI--first-agent%20ready-8b5cf6)](virasta/AGENT_GUIDE.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-10b981)](#-contributing)
 
@@ -449,7 +451,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.4.1",
+  "version": "1.4.2",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -764,7 +766,7 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.4.1 (2026-12-22).**
+**Status: 1.4.2 (2026-12-23).**
 
 Done:
 
@@ -787,9 +789,11 @@ Done:
   DOCX → PDF, and `build --engine auto|native|lite` (a browser-free `lite`
   engine covers sandboxes without Chrome).
 * A pytest suite in `tests/` and GitHub Actions workflows: `.github/workflows/ci.yml`
-  runs it on Windows and Ubuntu; `.github/workflows/publish.yml` publishes a
-  GitHub Release to PyPI with Trusted Publishing (enable the `pypi`
-  environment and trusted publisher on PyPI first).
+  runs ruff and the tests on Windows, Ubuntu and macOS; `.github/workflows/publish.yml`
+  publishes a GitHub Release to PyPI with Trusted Publishing (enable the `pypi`
+  environment and trusted publisher on PyPI first).  Issue/PR templates,
+  Dependabot, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
+  `.pre-commit-config.yaml`, `py.typed` and `CITATION.cff` are in place.
 
 Next:
 
@@ -837,10 +841,22 @@ Known limits:
 ## 🤝 Contributing
 
 Friends and strangers welcome!  Open an issue or a pull request at
-<https://github.com/siinnnaaa/virasta/issues>.  The short version: read the
-code map above, run the fast suite, add a test with every change, and keep
-the AI-first rules (one JSON line per command, results in files, errors say
-what to change).  If you just want to use it: `virasta guide`.
+<https://github.com/siinnnaaa/virasta/issues>; the full guide is
+[`CONTRIBUTING.md`](CONTRIBUTING.md) (setup, tests, ruff, design rules).
+Please follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md); security
+problems go through the private channel in [`SECURITY.md`](SECURITY.md).
+The short version: read the code map above, run the fast suite
+(`python -m pytest -m "not slow"`), `python -m ruff check virasta tests`, add
+a test with every change, and keep the AI-first rules (one JSON line per
+command, results in files, errors say what to change).  If you just want to
+use it: `virasta guide`.
+
+## 📚 Citing Virasta
+
+If you use Virasta in a paper, thesis or report, cite it using
+[`CITATION.cff`](CITATION.cff) (GitHub's "Cite this repository" button reads
+it directly).  After the Zenodo DOI is registered it will be added here and
+to `CITATION.cff`.
 
 ## 📄 Licence
 

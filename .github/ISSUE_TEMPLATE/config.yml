@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Agent guide
+    url: https://github.com/siinnnaaa/virasta/blob/main/virasta/AGENT_GUIDE.md
+    about: Rules, Markdown syntax and every command (also `virasta guide`).
+  - name: 💬 Questions and ideas
+    url: https://github.com/siinnnaaa/virasta/discussions
+    about: Ask a question or share a document you built with Virasta.

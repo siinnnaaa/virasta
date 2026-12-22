@@ -22,16 +22,14 @@ from .model import (
     DividerBlock,
     DocumentSpec,
     EquationBlock,
-    HeaderFooter,
     ImageBlock,
     PageBreakBlock,
-    PageNumbers,
     SpacerBlock,
     TableBlock,
     TextBlock,
     TocBlock,
 )
-from .refs import caption_text, labels_for, localize_digits
+from .refs import caption_text, localize_digits
 from .text import (
     detect_direction,
     format_list_number,
@@ -364,9 +362,7 @@ def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
 def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     sample = " ".join(" ".join(row) for row in block.rows[:3])
     direction = ctx.of(sample, block.direction)
-    rtl = direction == "rtl"
     n_cols = len(block.rows[0])
-    colors = ["#f2f2f2"]
     widths = block.widths_pct or [100.0 / n_cols] * n_cols
     size = block.size_pt or ctx.spec.defaults.size_pt
     prefix = ""
@@ -492,7 +488,6 @@ def _equation_html(block: EquationBlock, spec: DocumentSpec) -> str:
 
 
 def _toc_html(block: TocBlock, ctx: _Direction, spec: DocumentSpec) -> str:
-    labels = labels_for(spec)
     rtl = spec.page.rtl or spec.defaults.direction == "rtl"
     direction = "rtl" if rtl else "ltr"
     title_size = max(spec.defaults.size_pt + 3, 15.0)

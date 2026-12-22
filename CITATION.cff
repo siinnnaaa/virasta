@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Virasta in a paper, thesis or report, please cite it as below."
+type: software
+title: "Virasta: Persian/RTL Word and PDF toolkit for AI agents"
+abstract: >-
+  AI-first command-line toolkit that turns Markdown or a JSON spec into
+  right-to-left Word (.docx) and PDF files and edits them in place.  Includes
+  bundled Persian fonts (Vazirmatn, Sahel, Samim), a browser-free PDF engine,
+  automatic figure/table/equation captions and numbering, cross references,
+  table of contents, LaTeX equations, BibTeX citations and PDF tools.
+authors:
+  - family-names: Effati
+    given-names: Sina
+version: 1.4.2
+license: MIT
+repository-code: "https://github.com/siinnnaaa/virasta"
+url: "https://github.com/siinnnaaa/virasta"
+keywords:
+  - persian
+  - rtl
+  - docx
+  - pdf
+  - ai-agents
+  - academic-writing

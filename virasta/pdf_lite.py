@@ -58,7 +58,7 @@ from .model import (
 )
 from .pdf_writer import (RenderError, _font_warnings, apply_outline,
                          fill_toc_pages)
-from .refs import caption_text, labels_for, localize_digits
+from .refs import caption_text, localize_digits
 from .text import segment_runs, to_persian_digits
 from .version import __version__
 
@@ -549,7 +549,6 @@ def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
 def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:
     spec = ctx.spec
     rtl = spec.page.rtl or spec.defaults.direction == "rtl"
-    direction = "rtl" if rtl else "ltr"
     number = localize_digits(spec, f"({block.number})") if block.number is not None else ""
     widths = [12, 76, 12]
     cols = list(widths)[::-1] if rtl else list(widths)

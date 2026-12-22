@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .docx_reader import read_docx
 from .docx_writer import build_docx
-from .model import load_spec, parse_spec
+from .model import parse_spec
 from .pdf_lite import build_pdf_lite
 from .pdf_writer import build_pdf
 

@@ -29,7 +29,7 @@ from pathlib import Path
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.enum.table import WD_ALIGN_VERTICAL
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_LINE_SPACING
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -38,7 +38,6 @@ from docx.shared import Mm, Pt, RGBColor
 from . import fonts as fontlib
 from .docx_embed import embed_fonts
 from .model import (
-    Block,
     DividerBlock,
     DocumentSpec,
     EquationBlock,
@@ -50,11 +49,10 @@ from .model import (
     TableBlock,
     TextBlock,
     TocBlock,
-    TocEntry,
     load_spec,
     parse_spec,
 )
-from .refs import caption_label, caption_text, labels_for, localize_digits
+from .refs import caption_text, labels_for, localize_digits
 from .text import (
     detect_direction,
     format_list_number,

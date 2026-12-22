@@ -1,0 +1,44 @@
+name: 🐞 Bug report
+description: Something went wrong while building, editing or reading a file.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting!  Please include the command you ran and the JSON line it printed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did virasta do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command / Markdown / spec
+      description: The exact command (or a small Markdown/spec sample that reproduces the problem).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: JSON output / error message
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: virasta version
+      description: Output of `virasta --version`
+    validations:
+      required: true
+  - type: input
+    id: doctor
+    attributes:
+      label: Environment
+      description: OS, Python version and the relevant part of `virasta doctor` (browser/Word/fonts)
+    validations:
+      required: true

@@ -30,6 +30,8 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
     "Topic :: Office/Business :: Office Suites",
     "Topic :: Text Processing",
 ]
@@ -41,7 +43,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6"]
 word = ["pywin32>=306; sys_platform == 'win32'"]
 math = ["matplotlib>=3.5"]
 
@@ -60,7 +62,15 @@ packages = ["virasta"]
 version = { attr = "virasta.version.__version__" }
 
 [tool.setuptools.package-data]
-virasta = ["fonts/*.ttf", "fonts/OFL.txt", "fonts/LICENSES/*.txt", "*.md"]
+virasta = ["fonts/*.ttf", "fonts/OFL.txt", "fonts/LICENSES/*.txt", "*.md", "py.typed"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501", "E741", "E402"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

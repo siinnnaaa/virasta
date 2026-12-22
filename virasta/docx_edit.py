@@ -1128,7 +1128,7 @@ def _op_insert(doc, items, props: dict, action: str, op_no: int) -> dict:
         for el in elements:
             first.addprevious(el)
     else:
-        anchor = _item(items, props["after"], f"after block")["el"]
+        anchor = _item(items, props["after"], "after block")["el"]
         for el in elements:
             anchor.addnext(el)
             anchor = el

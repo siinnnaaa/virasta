@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here.
 
+## 1.4.2 — 2026-12-23
+
+Project maturity: community files, linting and cross-platform CI.
+
+### Added
+
+* `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting),
+  `CODE_OF_CONDUCT.md`, `CITATION.cff`, issue forms and a pull-request
+  template, and Dependabot for pip and GitHub Actions.
+* Ruff configuration in `pyproject.toml` (`python -m ruff check virasta tests`),
+  a pre-commit config, and ruff in the CI fast suite.
+* `virasta/py.typed` (PEP 561 marker) and the `Typing :: Typed` classifier.
+* macOS job in CI (fast suite on Python 3.12) alongside Windows and Ubuntu.
+* PyPI and Ruff badges in the README; a "Citing Virasta" section.
+
+### Fixed
+
+* Removed unused imports/variables flagged by ruff (no behaviour change).
+
 ## 1.4.1 — 2026-12-22
 
 ### Added

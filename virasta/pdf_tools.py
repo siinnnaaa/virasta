@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pymupdf
 
-from .model import PageSpec, Margins, PageNumbers, DocumentSpec, parse_spec
+from .model import parse_spec
 from .html_render import WATERMARK_POSITIONS, render_watermark_html
 from .pdf_writer import _composite_chrome, find_browser, html_to_pdf
 from .text import (
@@ -30,7 +30,6 @@ from .text import (
     to_persian_digits,
     visual_clusters,
     visual_lines,
-    visual_to_logical,
 )
 
 MM_TO_PT = 72.0 / 25.4

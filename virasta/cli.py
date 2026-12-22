@@ -29,7 +29,7 @@ from . import docx_edit
 from .convert import ConversionError, convert_file, word_available
 from .docx_reader import read_docx
 from .docx_writer import build_docx
-from .model import DocumentSpec, SpecError, load_spec, parse_spec
+from .model import DocumentSpec, SpecError, parse_spec
 from .pdf_lite import build_pdf_lite
 from .pdf_writer import BrowserNotFound, RenderError, build_pdf, find_browser
 
@@ -270,7 +270,7 @@ def cmd_build(args) -> dict:
     outputs: list[str] = []
     reports: list[dict] = []
     skipped: list[dict] = []
-    blocks = pages = None
+    blocks = None
     for record in records:
         if not isinstance(record, dict):
             raise ValueError("--data records must be JSON objects")
@@ -301,8 +301,6 @@ def cmd_build(args) -> dict:
             _warn(warnings, report.get("warnings"))
             outputs.append(str(out))
             reports.append(report)
-            if report.get("format") == "pdf":
-                pages = report.get("pages")
     if not outputs:
         raise BrowserNotFound(
             f"{skipped[0]['reason']} You asked for --engine native, which needs "

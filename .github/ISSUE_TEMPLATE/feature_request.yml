@@ -1,0 +1,30 @@
+name: ✨ Feature request
+description: Suggest a new capability or an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to produce or edit, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: A command, syntax or option you have in mind (optional).
+  - type: textarea
+    id: example
+    attributes:
+      label: Example document or use case
+      description: A small Markdown/spec sample or a description of the real file.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Please check
+      options:
+        - label: This keeps the AI-first rules (one JSON line per command, results in files)
+          required: false
+        - label: I searched existing issues first
+          required: false

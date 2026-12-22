@@ -32,7 +32,6 @@ def _picture(tmp_path) -> str:
 
 
 def _spec(tmp_path, text: str, **options):
-    source = tmp_path / "doc.md"
     spec_dict, warnings = markdown_to_spec(text, source_dir=tmp_path)
     spec_dict.update(options)
     spec = parse_spec(spec_dict, source_dir=tmp_path)
@@ -40,8 +39,8 @@ def _spec(tmp_path, text: str, **options):
 
 
 def test_captions_numbers_labels_and_refs(tmp_path):
-    image = _picture(tmp_path)
-    md = f"""---
+    _picture(tmp_path)
+    md = """---
 rtl: true
 ---
 
@@ -49,14 +48,14 @@ rtl: true
 
 مطابق @fig-1 و @tbl-1 و @nope.
 
-![شبکهٔ آزمایش](pic.png){{width=40mm #fig-1}}
+![شبکهٔ آزمایش](pic.png){width=40mm #fig-1}
 
 | نام | مقدار |
 |---|---|
 | الف | ۱ |
-: نتایج اندازه‌گیری {{#tbl-1}}
+: نتایج اندازه‌گیری {#tbl-1}
 
-![بدون شماره](pic.png){{width=30mm numbered=false}}
+![بدون شماره](pic.png){width=30mm numbered=false}
 """
     spec, _ = _spec(tmp_path, md)
     images = [b for b in spec.blocks if isinstance(b, ImageBlock)]
