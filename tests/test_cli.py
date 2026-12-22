@@ -410,6 +410,17 @@ def test_guide_and_skill(capsys, tmp_path):
     assert (target / "SKILL.md").read_text(encoding="utf-8") == skill
 
 
+def test_prompt_command(capsys):
+    code = main(["prompt"])
+    en = capsys.readouterr().out
+    assert code == 0 and "virasta guide" in en and "pip install" in en
+    assert "github.com/siinnnaaa/virasta" in en
+    assert not en.lstrip().startswith("{")               # plain text, not JSON
+    code = main(["prompt", "--lang", "fa"])
+    fa = capsys.readouterr().out
+    assert code == 0 and "ویراستا" in fa and "virasta guide" in fa
+
+
 def test_project_skill_copy_matches_the_package():
     """When the local project skill exists, it must not drift from the package.
 

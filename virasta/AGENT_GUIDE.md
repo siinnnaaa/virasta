@@ -21,6 +21,9 @@ writing python-docx, PyMuPDF, openpyxl-style or ReportLab code.
   the PDF is listed under `skipped`).
 - `warnings` in a result = the file was produced, but something was substituted
   (fallback font, scaled stamp text, unfilled placeholder). Tell the user.
+- In a browser chat with a Python sandbox (no skill file): `virasta prompt`
+  prints the copy-paste bootstrap (install, `virasta guide`, build with
+  `--engine lite`, return the files); `virasta prompt --lang fa` is Persian.
 - Inline JSON in an argument loses its quotes under Windows PowerShell. Pass
   JSON through stdin (`--ops -`, `--data -`) or a file, or use
   `key=value,key=value` for `--data` / `--fill`.

@@ -662,6 +662,15 @@ def cmd_skill(args) -> dict:
     return {"installed": written}
 
 
+def _prompt_text(lang: str = "en") -> str:
+    name = "CHAT_PROMPT.fa.md" if lang == "fa" else "CHAT_PROMPT.md"
+    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+def cmd_prompt(args) -> None:
+    sys.stdout.write(_prompt_text(args.lang))
+
+
 # ---------------------------------------------------------------------------
 # Parser
 # ---------------------------------------------------------------------------
@@ -763,6 +772,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dir", default=None,
                    help="install into this folder instead (e.g. .opencode/skills/virasta)")
     s.set_defaults(func=cmd_skill)
+
+    pr = sub.add_parser("prompt",
+                        help="print a copy-paste prompt for a chat model with a Python sandbox")
+    pr.add_argument("--lang", choices=("en", "fa"), default="en",
+                    help="prompt language (default: en)")
+    pr.set_defaults(func=cmd_prompt)
 
     pdf = sub.add_parser("pdf", help="PDF operations")
     psub = pdf.add_subparsers(dest="pdf_command", required=True)

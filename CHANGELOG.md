@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## 1.4.1 — 2026-12-22
+
+### Added
+
+* `virasta prompt` (and `virasta prompt --lang fa`): prints a copy-paste
+  instruction for a browser chat model with a Python sandbox — install,
+  `virasta guide`, build with `--engine lite`, fix warnings, return the files.
+* `llms.txt` at the repository root: the compact public map for LLM crawlers
+  (install, guide links, quick flow) and an "AI agents" block at the top of
+  the README, so giving the GitHub link alone is enough for an agent that can
+  run code.
+* `.github/workflows/publish.yml`: build the sdist/wheel and upload to PyPI
+  with Trusted Publishing on a GitHub Release (needs the `pypi` environment
+  and trusted-publisher entry on PyPI).
+
 ## 1.4.0 — 2026-12-22
 
 Academic-report layer on top of the same spec and writers.
