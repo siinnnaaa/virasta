@@ -2,6 +2,53 @@
 
 All notable changes to this project are documented here.
 
+## 1.4.0 — 2026-12-22
+
+Academic-report layer on top of the same spec and writers.
+
+### Added
+
+* **Automatic captions and numbering.**  Figure captions
+  (`![text](img.png){#fig1}`) are numbered in the document language
+  («شکل ۱: text» / «Figure 1: text»; `numbered=false` turns it off); a
+  Pandoc-style `: caption {#tbl1}` line directly below a table captions it
+  above the table.  `labels` / `figure_label`, `table_label`,
+  `equation_label` change the templates.
+* **Cross references and labels.**  `@fig1`, `@tbl1`, `@eq1` (or
+  `{"ref": "fig1"}` in a spec run) become «شکل ۱» etc.; labels default to
+  `fig-N`, `tbl-N`, `eq-N`; duplicate labels are renamed and unknown labels
+  produce warnings.
+* **Heading numbering, TOC and lists.**  `heading_numbers: true`
+  (`1`, `1-1`, `1-1-1`; `heading_number_depth`), `toc: true` (or a depth /
+  title), `list_of_figures`, `list_of_tables`.  The TOC and lists have
+  clickable entries with page numbers: Chrome PDFs use a second print pass
+  (anchor links are read back from the PDF), DOCX writes hyperlinks with
+  `PAGEREF` fields and asks Word to refresh fields, the lite engine resolves
+  its own links.  `bookmarks: true` adds a PDF outline (automatic with `toc`).
+* **Equations.**  `$$ … $$` display equations with `(1)` numbers and
+  `$…$` inline math, typeset with matplotlib mathtext (optional dependency:
+  `pip install "virasta[math]"`; without it the source is written as text
+  with a warning).  Equation blocks are `{"type": "equation", "latex": …}`
+  in the JSON spec.
+* **Citations and bibliography.**  `refs: refs.bib` (a built-in BibTeX
+  parser) plus `[@key]` / `[@a; @b]` citations; `citation_style: numeric`
+  (`[1]`) or `author-year` (`(Knuth, 1984)`).  The references section is
+  generated at the end (IEEE-like formatting, hanging indent, RTL aware).
+  JSON specs can carry `references` directly.  Missing keys / refs files
+  produce clear warnings.
+* **`examples/lab_report.md` + `examples/refs.bib`**: a complete Persian lab
+  report using every feature above.
+* New resolver module `virasta/refs.py` shared by the DOCX, Chrome and lite
+  writers; `tests/test_refs.py` (12 fast + 1 Chrome) covers resolution,
+  DOCX fields/bookmarks, lite TOC page numbers and the PDF outline.
+
+### Changed
+
+* DOCX captions are bold-labeled at the caption size; image and caption stay
+  together and table captions keep with their table.
+* `build` reports resolver warnings (unknown references, missing citation
+  keys, equations without matplotlib, duplicate labels) in `warnings`.
+
 ## 1.3.0 — 2026-12-22
 
 First public release, published as **Virasta** (formerly `wordpdf`) at

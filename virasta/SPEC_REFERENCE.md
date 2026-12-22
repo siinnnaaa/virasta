@@ -16,6 +16,7 @@ Markdown instead (`virasta guide md`).
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
 | `meta` | `title`, `subject`, `author`, `keywords`, `creator`, `description`, `language` |
+| generated parts | `toc` (bool), `toc_levels` (1–6, default 3), `heading_numbers` (bool), `heading_number_depth` (default 3), `bookmarks` (bool, PDF outline), `list_of_figures`, `list_of_tables` (bool), `labels` (`figure`/`table`/`equation`/`toc`/`list_of_figures`/`list_of_tables`/`references` templates with `{n}`), `citation_style` (`numeric`/`author-year`), `references` (`{key: {type, author, title, journal, year, ...}}` or an array with `key`) |
 | `blocks` | array, see below |
 
 Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected
@@ -25,15 +26,23 @@ with the exact path of the problem.
 
 | `type` | Fields |
 |---|---|
-| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`; `heading` has `level` 1–6 |
+| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`, `label` (anchor id), `unnumbered`; `heading` has `level` 1–6 |
 | `bullets` / `numbers` | `items` (strings or `{text|runs, bold, italic}`), `level` 0–8, `start`, `format` (`decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman`), `direction` |
-| `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt` |
-| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption` |
+| `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
+| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `label`, `numbered` |
+| `equation` | `latex` (LaTeX mathtext source), `label`, `numbered` (default true), optional `path` (pre-rendered PNG), `width_mm`, `height_mm` |
 | `page_break`, `spacer` (`height_pt`), `divider` (`color`, `width_pt`) | |
 
 A block that is a plain string is a paragraph. A run object accepts `text`,
 `bold`, `italic`, `underline`, `strike`, `code`, `color`, `size_pt`, `font`,
-`link`, `superscript`, `subscript`. A `\n` in paragraph text is a line break.
+`link`, `superscript`, `subscript`, and the resolver inputs `ref` (`@label`
+cross reference — `text` may be omitted), `cite` (`@key; @key2` citation) or
+`math` (inline LaTeX). A `\n` in paragraph text is a line break.
+
+Captions are numbered automatically (`number` is filled by the resolver:
+`figure`/`table`/`equation`), labels default to `fig-N`, `tbl-N`, `eq-N`;
+`toc`/`list_of_figures`/`list_of_tables` insert their blocks after the title.
+Reference headings and citations become text before the writers run.
 
 A paragraph may carry a `list` object (`{kind: bullet|number, level, start,
 format, first}`) to become one list item; `bullets`/`numbers` blocks are the

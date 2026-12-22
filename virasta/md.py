@@ -57,6 +57,39 @@ _RE_PAGEBREAK = re.compile(
 _RE_DELIM_CELL = re.compile(r"^:?-+:?$")
 _RE_PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.\-]*)\s*\}\}")
 _RE_BLOCK_INDEX = re.compile(r"blocks\[(\d+)\]")
+_RE_HEADING_LABEL = re.compile(r"\s*\{#([A-Za-z_][A-Za-z0-9_\-.:]*)\}\s*$")
+_RE_CAPTION = re.compile(r"^[ \t]*:[ \t]+(.+?)[ \t]*$")
+_RE_REF_INLINE = re.compile(r"@([A-Za-z_][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)*:?)")
+_RE_CITE_INLINE = re.compile(r"\[@([^\]]+)\]")
+_RE_ATTR = re.compile(
+    r"(?:#([A-Za-z_][A-Za-z0-9_\-.:]*)|([A-Za-z_]+)\s*=\s*(?:\"([^\"]*)\"|([^\s}]+))|"
+    r"([A-Za-z_]+))")
+
+
+def _parse_attrs(text: str) -> dict[str, Any]:
+    """Parse ``width=80mm height=4cm #fig1 numbered=false`` style attributes."""
+    out: dict[str, Any] = {}
+    for match in _RE_ATTR.finditer(text or ""):
+        if match.group(1):
+            out["label"] = match.group(1)
+            continue
+        name = (match.group(2) or match.group(5) or "").lower()
+        if not name:
+            continue
+        raw = match.group(3) if match.group(3) is not None else (
+            match.group(4) if match.group(4) is not None else None)
+        if raw is None:
+            if name in ("no-number", "unnumbered", "no_number"):
+                out["numbered"] = False
+            continue
+        if name in ("numbered", "number", "numbered_"):
+            low = str(raw).strip().lower()
+            out["numbered"] = low not in ("false", "no", "off", "0")
+        elif name == "label":
+            out["label"] = raw.strip()
+        else:
+            out[name] = raw.strip()
+    return out
 
 
 def _is_blank(line: str) -> bool:
@@ -88,7 +121,8 @@ def _starts_block(line: str) -> bool:
     return bool(_RE_HEADING.match(line) or _RE_FENCE.match(line)
                 or _RE_HR.match(line) or _RE_QUOTE.match(line)
                 or _RE_LIST.match(line) or _RE_IMAGE.match(line)
-                or _RE_PAGEBREAK.match(line) or line.lstrip().startswith("<!--"))
+                or _RE_PAGEBREAK.match(line) or line.lstrip().startswith("<!--")
+                or line.lstrip().startswith("$$"))
 
 
 def _join(lines: list[str]) -> str:
@@ -212,7 +246,30 @@ def _scan(text: str, state: dict, runs: list) -> None:
                 buf.append(m.group(0))
                 i = m.end()
                 continue
+        if ch == "@" and not (prev and (prev.isalnum() or prev in "._-/")):
+            m = _RE_REF_INLINE.match(text, i)
+            if m:
+                flush()
+                runs.append(("", {**state, "ref": m.group(1)}))
+                i = m.end()
+                continue
+        if ch == "$" and not text.startswith("$$", i):
+            j = text.find("$", i + 1)
+            if j > i + 1:
+                body = text[i + 1:j]
+                if (body and not body[0].isspace() and not body[-1].isspace()
+                        and not (i > 0 and text[i - 1] == "\\")):
+                    flush()
+                    runs.append(("", {**state, "math": body}))
+                    i = j + 1
+                    continue
         if ch == "[":
+            m = _RE_CITE_INLINE.match(text, i)
+            if m:
+                flush()
+                runs.append(("", {**state, "cite": m.group(1).strip()}))
+                i = m.end()
+                continue
             m = _RE_LINK.match(text, i)
             if m:
                 flush()
@@ -250,7 +307,8 @@ def inline_runs(text: str) -> list[dict]:
     _scan(text, {}, pieces)
     merged: list[tuple[str, dict]] = []
     for chunk, style in pieces:
-        if merged and merged[-1][1] == style:
+        special = any(k in style for k in ("ref", "cite", "math"))
+        if merged and merged[-1][1] == style and not special:
             merged[-1] = (merged[-1][0] + chunk, style)
         else:
             merged.append((chunk, style))
@@ -360,6 +418,24 @@ def _read_table(lines: list[str], i: int) -> tuple[dict, int]:
                       else "left" if left else None)
     if all(aligns) and len(set(aligns)) == 1:
         block["align"] = aligns[0]
+    # Optional Pandoc-style caption line directly below the table:
+    #   : توضیح جدول {#tbl1}
+    if i < len(lines):
+        m = _RE_CAPTION.match(lines[i])
+        if m and not lines[i].lstrip().startswith("::"):
+            raw = m.group(1).strip()
+            attrs: dict[str, Any] = {}
+            am = re.search(r"\s*\{([^}]*)\}\s*$", raw)
+            if am:
+                attrs = _parse_attrs(am.group(1))
+                raw = raw[:am.start()].strip()
+            if raw:
+                block["caption"] = inline(raw)[0]
+            if attrs.get("label"):
+                block["label"] = attrs["label"]
+            if attrs.get("numbered") is False:
+                block["numbered"] = False
+            i += 1
     return block, i
 
 
@@ -455,18 +531,71 @@ def _read_image(m: re.Match) -> dict:
     caption = m.group(1).strip()
     if caption:
         block["caption"] = inline(caption)[0]
-    attrs = m.group(4) or ""
-    for match in re.finditer(r"([A-Za-z_]+)\s*=\s*(?:\"([^\"]*)\"|([^\s}]+))", attrs):
-        name = match.group(1).lower()
-        value = _length_mm(match.group(2) or match.group(3) or "")
-        if name in ("width", "height") and value is not None:
-            block[f"{name}_mm"] = value
+    attrs_raw = m.group(4) or ""
+    attrs_text = attrs_raw.strip()
+    if attrs_text.startswith("{") and attrs_text.endswith("}"):
+        attrs_text = attrs_text[1:-1]
+    parsed = _parse_attrs(attrs_text)
+    for name in ("width", "height"):
+        if name in parsed:
+            value = _length_mm(str(parsed[name]))
+            if value is not None:
+                block[f"{name}_mm"] = value
+    if parsed.get("label"):
+        block["label"] = parsed["label"]
+    if parsed.get("numbered") is False:
+        block["numbered"] = False
     if "width_mm" not in block and "height_mm" not in block:
         bare = re.fullmatch(r"\{\s*([0-9]*\.?[0-9]+\s*(?:mm|cm|px|pt)?)\s*\}",
-                            attrs.strip())
+                            attrs_raw.strip())
         if bare:
             block["width_mm"] = _length_mm(bare.group(1))
     return block
+
+
+def _read_equation(lines: list[str], i: int) -> tuple[dict, int]:
+    """Read ``$$ ... $$`` (one or several lines), optional ``{#label}``."""
+    start = i
+    first = lines[i].strip()
+    attrs_text = ""
+    if first.startswith("$$") and not first.startswith("$$$"):
+        rest = first[2:]
+        end = rest.rfind("$$")
+        if end != -1:
+            latex = rest[:end]
+            attrs_text = rest[end + 2:].strip()
+            i += 1
+        else:
+            parts = [rest]
+            i += 1
+            while i < len(lines):
+                end = lines[i].rfind("$$")
+                if end != -1:
+                    parts.append(lines[i][:end])
+                    attrs_text = lines[i][end + 2:].strip()
+                    i += 1
+                    break
+                parts.append(lines[i])
+                i += 1
+            else:
+                raise SpecError(f"equation starting at line {start + 1} is not "
+                                "closed with '$$'", "equation")
+            latex = "\n".join(parts)
+    else:  # pragma: no cover - called only for lines starting with $$
+        raise SpecError("equation must start with '$$'", "equation")
+    latex = latex.strip()
+    if not latex:
+        raise SpecError(f"equation at line {start + 1} is empty", "equation")
+    block: dict = {"type": "equation", "latex": latex, "line": start + 1}
+    if attrs_text:
+        if attrs_text.startswith("{") and attrs_text.endswith("}"):
+            attrs_text = attrs_text[1:-1]
+        attrs = _parse_attrs(attrs_text)
+        if attrs.get("label"):
+            block["label"] = attrs["label"]
+        if attrs.get("numbered") is False:
+            block["numbered"] = False
+    return block, i
 
 
 def _read_body(lines: list[str]) -> list[dict]:
@@ -492,11 +621,22 @@ def _read_body(lines: list[str]) -> list[dict]:
         m = _RE_HEADING.match(line)
         if m:
             text = re.sub(r"[ \t]+#+[ \t]*$", "", m.group(2).rstrip())
+            label = None
+            lm = _RE_HEADING_LABEL.search(text)
+            if lm:
+                label = lm.group(1)
+                text = text[:lm.start()].rstrip()
             block = _content(text, i + 1)
             block["type"] = "heading"
             block["level"] = len(m.group(1))
+            if label:
+                block["label"] = label
             blocks.append(block)
             i += 1
+            continue
+        if line.lstrip().startswith("$$"):
+            block, i = _read_equation(lines, i)
+            blocks.append(block)
             continue
         if _RE_FENCE.match(line):
             block, i = _read_code(lines, i)
@@ -641,14 +781,16 @@ def _text(value: Any) -> str:
     return str(value)
 
 
-def apply_options(spec: dict, options: dict) -> None:
+def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> None:
     """Fold front-matter options into the spec dict (modified in place)."""
     page: dict = {}
     defaults: dict = {}
     meta: dict = {}
     normalize: dict = {}
+    labels: dict = {}
     page_numbers: dict | None = None
     digits: str | None = None
+    references: dict | None = None
 
     for key, value in options.items():
         if key in ("title", "subject", "author", "keywords", "description",
@@ -685,6 +827,52 @@ def apply_options(spec: dict, options: dict) -> None:
             normalize["digits"] = digits
         elif key == "quotes":
             normalize["quotes"] = True
+        elif key == "toc":
+            if isinstance(value, bool):
+                spec["toc"] = value
+            elif isinstance(value, int):
+                spec["toc"] = True
+                spec["toc_levels"] = value
+            elif value:
+                spec["toc"] = True
+                labels["toc"] = _text(value)
+        elif key == "toc_levels":
+            spec["toc_levels"] = int(value)
+        elif key == "toc_title":
+            labels["toc"] = _text(value)
+        elif key == "heading_numbers":
+            if isinstance(value, int) and not isinstance(value, bool):
+                spec["heading_numbers"] = value > 0
+                spec["heading_number_depth"] = int(value)
+            else:
+                spec["heading_numbers"] = bool(value)
+        elif key == "heading_number_depth":
+            spec["heading_number_depth"] = int(value)
+        elif key == "bookmarks":
+            spec["bookmarks"] = bool(value)
+        elif key in ("list_of_figures", "list_of_tables"):
+            if isinstance(value, str) and value.strip().lower() not in (
+                    "true", "yes", "on", "false", "no", "off"):
+                spec[key] = True
+                labels[key] = value.strip()
+            else:
+                spec[key] = bool(value)
+        elif key in ("figure_label", "table_label", "equation_label",
+                     "references_title"):
+            target = {"figure_label": "figure", "table_label": "table",
+                      "equation_label": "equation",
+                      "references_title": "references"}[key]
+            labels[target] = _text(value)
+        elif key == "citation_style":
+            spec["citation_style"] = _text(value).lower()
+        elif key == "refs":
+            path = Path(_text(value))
+            if not path.is_absolute():
+                path = Path(source_dir or os.getcwd()) / path
+            if not path.exists():
+                raise SpecError(f"refs file not found: {path}", "front matter")
+            from .refs import parse_bibtex
+            references = parse_bibtex(path.read_text(encoding="utf-8-sig"))
         elif key in ("header", "footer"):
             text = _text(value)
             if "{page}" in text:
@@ -721,13 +909,21 @@ def apply_options(spec: dict, options: dict) -> None:
         spec["meta"] = {**spec.get("meta", {}), **meta}
     if page:
         spec["page"] = {**spec.get("page", {}), **page}
+    if labels:
+        spec["labels"] = {**spec.get("labels", {}), **labels}
+    if references is not None:
+        spec["references"] = references
 
 
 OPTION_KEYS = (
-    "align", "author", "color", "creator", "description", "digits", "font",
-    "font_size", "footer", "header", "keywords", "lang", "language", "landscape",
-    "latin_font", "line_spacing", "lists", "margin", "margins", "page_numbers",
-    "quotes", "rtl", "size", "size_pt", "spec", "subject", "title",
+    "align", "author", "bookmarks", "citation_style", "color", "creator",
+    "description", "digits", "equation_label", "figure_label", "font",
+    "font_size", "footer", "header", "heading_number_depth", "heading_numbers",
+    "keywords", "lang", "language", "landscape", "latin_font", "line_spacing",
+    "list_of_figures", "list_of_tables", "lists", "margin", "margins",
+    "page_numbers", "quotes", "references_title", "refs", "rtl", "size",
+    "size_pt", "spec", "subject", "table_label", "title", "toc", "toc_levels",
+    "toc_title",
 )
 
 
@@ -796,8 +992,9 @@ def markdown_to_spec(text: str, *, source_dir: str | os.PathLike | None = None,
         raise SpecError("the Markdown has no content", "markdown")
     line_of = [b.pop("line") + body_start for b in blocks]
 
+    base_dir = os.path.abspath(os.fspath(source_dir)) if source_dir else os.getcwd()
     spec: dict = {"blocks": blocks}
-    apply_options(spec, options)
+    apply_options(spec, options, base_dir)
 
     title = spec.get("meta", {}).get("title", "").strip()
     first = blocks[0] if blocks else {}
@@ -816,9 +1013,8 @@ def markdown_to_spec(text: str, *, source_dir: str | os.PathLike | None = None,
     if numbers and "digits" not in numbers:
         numbers["digits"] = "fa" if page["rtl"] else "en"
 
-    base_dir = os.path.abspath(os.fspath(source_dir)) if source_dir else os.getcwd()
     try:
-        parse_spec(spec, source_dir=base_dir)
+        parse_spec(spec, source_dir=base_dir, resolve=False)
     except SpecError as exc:
         message = exc.args[0]
         if exc.path and message.startswith(exc.path + ": "):

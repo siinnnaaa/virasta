@@ -46,15 +46,19 @@ from .html_render import (
 from .model import (
     DividerBlock,
     DocumentSpec,
+    EquationBlock,
     ImageBlock,
     PageBreakBlock,
     SpacerBlock,
     TableBlock,
     TextBlock,
+    TocBlock,
     load_spec,
     parse_spec,
 )
-from .pdf_writer import RenderError, _font_warnings
+from .pdf_writer import (RenderError, _font_warnings, apply_outline,
+                         fill_toc_pages)
+from .refs import caption_text, labels_for, localize_digits
 from .text import segment_runs, to_persian_digits
 from .version import __version__
 
@@ -233,12 +237,21 @@ def _sniff_ext(data: bytes) -> str:
 
 
 def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
-               preserve_newlines: bool = False) -> str:
+               preserve_newlines: bool = False,
+               image_names: dict[str, str] | None = None) -> str:
     spec = ctx.spec
     out: list[str] = []
     default_cs = block.font or spec.defaults.font
     default_latin = spec.defaults.latin_font or default_cs
     for run in block.runs:
+        if run.image:
+            entry = (image_names or {}).get(run.image)
+            if entry:
+                dims = f"height:{run.height_mm:g}mm" if run.height_mm else ""
+                out.append(f'<img src="{entry}" style="{dims};vertical-align:middle">')
+            else:
+                out.append(_esc(run.image))
+            continue
         styles: list[str] = []
         if run.bold and not block.bold:
             styles.append("font-weight:bold")
@@ -389,7 +402,8 @@ def _code_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
             + "<br>".join(lines) + "</div>")
 
 
-def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
+def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str,
+                     image_names: dict[str, str] | None = None) -> str:
     text = block.text or "".join(r.text for r in block.runs)
     direction = ctx.of(text, block.direction)
     align = ctx.align(block.align, direction)
@@ -413,17 +427,18 @@ def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> st
     if block.indent_first_mm:
         styles.append(f"text-indent:{block.indent_first_mm:g}mm")
     style_attr = f' style="{";".join(styles)}"'
-    body = _runs_html(block, ctx, direction)
+    body = _runs_html(block, ctx, direction, image_names=image_names)
     if block.is_heading or block.kind == "title":
         level = min(max(block.level or 1, 1), 6) if block.is_heading else 1
-        return f'<h{level} dir="{direction}"{style_attr}>{body}</h{level}>'
+        id_attr = (f' id="{_esc(block.label)}"' if block.label else "")
+        return f'<h{level}{id_attr} dir="{direction}"{style_attr}>{body}</h{level}>'
     if block.kind == "quote":
         return f'<blockquote dir="{direction}"{style_attr}>{body}</blockquote>'
     return f'<p dir="{direction}"{style_attr}>{body}</p>'
 
 
 def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
-                    number: int) -> str:
+                    number: int, image_names: dict[str, str] | None = None) -> str:
     direction = ctx.of(block.text or "".join(r.text for r in block.runs),
                        block.direction)
     align = ctx.align("auto", direction)
@@ -439,12 +454,13 @@ def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
     else:
         styles.append(f"margin:0 0 2pt {indent:g}pt")
     styles.append(f"text-align:{align}")
-    body = _runs_html(block, ctx, direction)
+    body = _runs_html(block, ctx, direction, image_names=image_names)
     return (f'<div dir="{direction}" style="{";".join(styles)}">'
             f'{_esc(marker)} {body}</div>')
 
 
-def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
+def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
+                spec: DocumentSpec | None = None) -> str:
     sample = " ".join(" ".join(row) for row in block.rows[:3])
     direction = ctx.of(sample, block.direction)
     rtl = direction == "rtl"
@@ -454,13 +470,26 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     cs_family = _css_family(block.font or section_font)
     cs_name = block.font or section_font
     latin_name = block.font or ctx.spec.defaults.latin_font or section_font
+    prefix = ""
+    if block.caption:
+        label, body = caption_text(ctx.spec, "table", block.number, block.caption)
+        cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
+        cap_dir = ctx.of(f"{label} {body}")
+        id_attr = (f' id="{_esc(block.label)}"' if block.label else "")
+        label_html = (f'<b><span style="font-family:{cs_family}">'
+                      f'{_esc(label)}</span></b>') if label else ""
+        sep = ": " if label and body else ""
+        prefix = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
+                  f'font-size:{cap_size:.1f}pt;color:#444444;margin:8pt 0 2pt 0;'
+                  f'font-family:{cs_family}">{label_html}{sep}{_esc(body)}</div>')
 
     # MuPDF lays tables out left-to-right only, so for an RTL table the cells
     # (and widths) are reversed here; each cell still carries dir="rtl".
     cols = list(widths)[::-1] if rtl else list(widths)
     parts = [
+        prefix,
         "<table style=\"width:100%;border-collapse:collapse;margin:6pt 0 10pt 0;"
-        f"font-size:{size:.1f}pt;font-family:{cs_family}\">"
+        f"font-size:{size:.1f}pt;font-family:{cs_family};page-break-inside:avoid\">"
     ]
     parts.append("<colgroup>")
     for w in cols:
@@ -494,6 +523,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
 
 
 def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
+    spec = ctx.spec
     dims: list[str] = []
     if block.width_mm:
         dims.append(f"width:{block.width_mm:g}mm")
@@ -502,11 +532,86 @@ def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
     style = ";".join(dims)
     align = "center" if block.align in ("auto", "center") else block.align
     img = f'<img src="{entry}"' + (f' style="{style}"' if style else "") + ">"
-    out = f'<div style="text-align:{align};margin:6pt 0">{img}</div>'
+    id_attr = f' id="{_esc(block.label)}"' if block.label else ""
+    out = f'<div{id_attr} style="text-align:{align};margin:6pt 0 2pt 0">{img}</div>'
     if block.caption:
-        out += ('<div style="text-align:center;font-size:9pt;color:#666666;'
-                f'margin-top:2pt">{_esc(block.caption)}</div>')
+        label, body = caption_text(spec, "figure", block.number, block.caption)
+        size = max(7.0, spec.defaults.size_pt - 1.5)
+        cs_family = _css_family(spec.defaults.font)
+        label_html = f"<b>{_esc(label)}</b>" if label else ""
+        sep = ": " if label and body else ""
+        out += (f'<div dir="{ctx.of(f"{label} {body}")}" style="text-align:center;'
+                f'font-size:{size:.1f}pt;color:#444444;margin:1pt 0 10pt 0;'
+                f'font-family:{cs_family}">{label_html}{sep}{_esc(body)}</div>')
     return out
+
+
+def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:
+    spec = ctx.spec
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    direction = "rtl" if rtl else "ltr"
+    number = localize_digits(spec, f"({block.number})") if block.number is not None else ""
+    widths = [12, 76, 12]
+    cols = list(widths)[::-1] if rtl else list(widths)
+    parts = ['<table style="width:100%;border-collapse:collapse;margin:6pt 0">',
+             "<colgroup>"]
+    for w in cols:
+        parts.append(f'<col style="width:{w}%">')
+    parts.append("</colgroup><tr>")
+    spacer_td = '<td style="width:12%"></td>'
+    img_td = ('<td style="text-align:center;vertical-align:middle">'
+              + (f'<img src="{entry}" style="'
+                 + (f"width:{block.width_mm:g}mm;" if block.width_mm else "")
+                 + 'max-width:100%">' if entry else _esc(block.latex))
+              + "</td>")
+    num_td = (f'<td dir="ltr" style="text-align:center;vertical-align:middle;'
+              f'font-size:{spec.defaults.size_pt:g}pt;'
+              f'font-family:{_css_family(spec.defaults.font)}">'
+              f'{_esc(number)}</td>') if block.number is not None else spacer_td
+    # MuPDF lays a table out left-to-right only, so RTL reverses the cells.
+    row_cells = [num_td, img_td, spacer_td] if rtl else [spacer_td, img_td, num_td]
+    parts.append("".join(row_cells))
+    parts.append("</tr></table>")
+    return "".join(parts)
+
+
+def _toc_html(block: TocBlock, ctx: _Direction, spec: DocumentSpec) -> str:
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    direction = "rtl" if rtl else "ltr"
+    cs_family = _css_family(spec.defaults.font)
+    title_size = max(spec.defaults.size_pt + 3, 15.0)
+    title = (f'<div dir="{direction}" style="font-size:{title_size:.1f}pt;'
+             f'font-weight:bold;margin:14pt 0 8pt 0;font-family:{cs_family}">'
+             f'{_esc(block.title)}</div>')
+    if not block.entries:
+        return title
+    size = max(spec.defaults.size_pt - 0.5, 8.0)
+    widths = [90, 10]
+    cols = list(widths)[::-1] if rtl else list(widths)
+    parts = [title, f'<table style="width:100%;border-collapse:collapse;'
+             f'font-size:{size:g}pt;font-family:{cs_family};margin:0 0 8pt 0">',
+             "<colgroup>"]
+    for w in cols:
+        parts.append(f'<col style="width:{w}%">')
+    parts.append("</colgroup>")
+    for entry in block.entries:
+        indent = 5.0 * max(entry.level - 1, 0) if block.kind == "toc" else 0.0
+        link = (f'<a href="#{_esc(entry.anchor)}" style="color:inherit;'
+                f'text-decoration:none">{_esc(entry.title)}</a>'
+                if entry.anchor else _esc(entry.title))
+        page = "" if entry.page is None else _esc(localize_digits(spec, str(entry.page)))
+        title_td = (f'<td dir="{direction}" style="padding:1.5pt 0;'
+                    f'text-align:{"right" if rtl else "left"}'
+                    + (f';padding-{"right" if rtl else "left"}:{indent:g}mm' if indent else "")
+                    + f'">{link}</td>')
+        page_td = (f'<td dir="ltr" style="padding:1.5pt 0;'
+                   f'text-align:{"left" if rtl else "right"}">{page}</td>')
+        # MuPDF lays a table out left-to-right only: reverse for RTL so the
+        # title stays on the right and the page number on the left.
+        cells = [page_td, title_td] if rtl else [title_td, page_td]
+        parts.append("<tr>" + "".join(cells) + "</tr>")
+    parts.append("</table>")
+    return "".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -691,15 +796,28 @@ def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
         fonts.add_family(family)
 
     images: dict[int, str] = {}
+    counter = 0
     for index, block in enumerate(spec.blocks):
         if isinstance(block, ImageBlock):
             if block.data is not None:
                 data = block.data
             else:
                 data = Path(block.path).read_bytes()
-            name = f"img{len(images) + 1}{_sniff_ext(data)}"
+            counter += 1
+            name = f"img{counter}{_sniff_ext(data)}"
             fonts.add_image(data, name)
             images[index] = name
+
+    inline_images: dict[str, str] = {}
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            for run in block.runs:
+                if run.image and run.image not in inline_images:
+                    data = Path(run.image).read_bytes()
+                    counter += 1
+                    name = f"img{counter}{_sniff_ext(data)}"
+                    fonts.add_image(data, name)
+                    inline_images[run.image] = name
 
     ctx = _Direction(spec)
     section_font = spec.defaults.font
@@ -709,15 +827,29 @@ def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
     for index, block in enumerate(spec.blocks):
         if isinstance(block, TextBlock) and block.list_kind:
             body.append(_list_item_html(block, ctx, section_font,
-                                        numbers.number(block)))
+                                        numbers.number(block), inline_images))
             continue
         numbers.break_()
         if isinstance(block, TextBlock):
-            body.append(_text_block_html(block, ctx, section_font))
+            body.append(_text_block_html(block, ctx, section_font, inline_images))
         elif isinstance(block, TableBlock):
             body.append(_table_html(block, ctx, section_font))
         elif isinstance(block, ImageBlock):
             body.append(_image_html(block, images[index], ctx))
+        elif isinstance(block, EquationBlock):
+            eq_name = inline_images.get(block.path or "")
+            if eq_name is None and block.path:
+                try:
+                    data = Path(block.path).read_bytes()
+                    counter += 1
+                    eq_name = f"img{counter}{_sniff_ext(data)}"
+                    fonts.add_image(data, eq_name)
+                    inline_images[block.path] = eq_name
+                except OSError:
+                    eq_name = None
+            body.append(_equation_html(block, eq_name, ctx))
+        elif isinstance(block, TocBlock):
+            body.append(_toc_html(block, ctx, spec))
         elif isinstance(block, PageBreakBlock):
             body.append('<div style="page-break-before:always"></div>')
         elif isinstance(block, SpacerBlock):
@@ -763,10 +895,6 @@ def build_pdf_lite(spec, out_path: str | Path, *,
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    document, fonts = render_lite_html(spec)
-    if keep_html:
-        Path(keep_html).write_text(document, encoding="utf-8")
-
     page = spec.page
     margins = page.margins
     page_rect = pymupdf.Rect(0, 0, page.width_mm * MM_TO_PT, page.height_mm * MM_TO_PT)
@@ -778,19 +906,30 @@ def build_pdf_lite(spec, out_path: str | Path, *,
     )
     if content.is_empty:
         raise RenderError("the page margins leave no room for content")
-
-    story = pymupdf.Story(html=document, archive=fonts.archive)
     matrix = pymupdf.Matrix(1, 0, 0, 1, 0, 0)
 
     def rectfn(_rect_num: int, _filled):
         return page_rect, content, matrix
 
-    doc = story.write_with_links(rectfn)
-    page_count = doc.page_count
-    if page_count == 0:
-        doc.close()
-        raise RenderError("the rendered PDF has no pages")
+    document = ""
+    fonts = None
+    doc = None
+    for _attempt in range(4):
+        if doc is not None:
+            doc.close()
+        document, fonts = render_lite_html(spec)
+        story = pymupdf.Story(html=document, archive=fonts.archive)
+        doc = story.write_with_links(rectfn)
+        if doc.page_count == 0:
+            doc.close()
+            raise RenderError("the rendered PDF has no pages")
+        changed = fill_toc_pages(doc, spec, lite=True)
+        if not changed:
+            break
+    if keep_html:
+        Path(keep_html).write_text(document, encoding="utf-8")
 
+    page_count = doc.page_count
     _draw_header_footer(doc, spec, fonts, page_count)
 
     if metadata:
@@ -802,6 +941,10 @@ def build_pdf_lite(spec, out_path: str | Path, *,
             "creator": spec.meta.get("creator") or f"virasta {__version__}",
             "producer": f"virasta {__version__} (lite engine, MuPDF Story)",
         })
+    known = {entry.anchor: entry.page for block in spec.blocks
+             if isinstance(block, TocBlock) for entry in block.entries
+             if entry.page is not None}
+    apply_outline(doc, spec, known)
     doc.save(str(out_path), garbage=3, deflate=True)
     doc.close()
 
@@ -811,6 +954,6 @@ def build_pdf_lite(spec, out_path: str | Path, *,
         "pages": page_count,
         "blocks": len(spec.blocks),
         "engine": "lite",
-        "warnings": _font_warnings(spec),
+        "warnings": _font_warnings(spec) + list(spec.warnings),
         "size_bytes": out_path.stat().st_size,
     }

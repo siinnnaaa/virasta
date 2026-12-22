@@ -1,0 +1,693 @@
+"""Resolve captions, cross references, citations, TOC entries and equations.
+
+Everything that needs to see the whole document at once lives here.  The
+pass runs once at the end of :func:`virasta.model.parse_spec` and rewrites
+the document in place:
+
+* figures, tables and equations get sequential numbers, caption labels and
+  an anchor id (``fig-1``, ``tbl-1``, ``eq-1`` unless the author named one);
+* ``@label`` cross references and ``[@key]`` citations become text;
+* ``$...$`` / ``$$...$$`` LaTeX becomes small cached PNG images;
+* headings are numbered, given anchors, and the table of contents / list of
+  figures / list of tables / bibliography blocks are inserted.
+
+The writers (DOCX, HTML/Chrome and the browser-free lite engine) only see the
+resolved spec, so all three outputs agree on every number.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from .model import (
+    DocumentSpec,
+    EquationBlock,
+    ImageBlock,
+    Run,
+    TableBlock,
+    TextBlock,
+    TocBlock,
+    TocEntry,
+)
+from .text import to_persian_digits
+
+_PERSIAN_RE = re.compile(r"[\u0600-\u06FF]")
+
+
+# ---------------------------------------------------------------------------
+# Labels and digit policy
+# ---------------------------------------------------------------------------
+
+
+def labels_for(spec: DocumentSpec) -> dict[str, str]:
+    """Caption templates with language defaults filled in."""
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    defaults = {
+        "figure": "شکل {n}" if rtl else "Figure {n}",
+        "table": "جدول {n}" if rtl else "Table {n}",
+        "equation": "معادله {n}" if rtl else "Equation {n}",
+        "toc": "فهرست مطالب" if rtl else "Contents",
+        "list_of_figures": "فهرست شکل‌ها" if rtl else "List of Figures",
+        "list_of_tables": "فهرست جدول‌ها" if rtl else "List of Tables",
+        "references": "مراجع" if rtl else "References",
+    }
+    for key, value in spec.labels.items():
+        if value:
+            defaults[key] = value
+    return defaults
+
+
+def localize_digits(spec: DocumentSpec, text: str) -> str:
+    """Apply the document digit policy (``digits: fa|en|auto``)."""
+    mode = spec.normalization.digits
+    if mode == "en":
+        return text
+    if mode == "fa" or (mode is None and spec.page.rtl):
+        return to_persian_digits(text)
+    return text
+
+
+def caption_label(spec: DocumentSpec, kind: str, number: int | None,
+                  labels: dict[str, str] | None = None) -> str:
+    """``شکل ۱`` / ``Figure 1`` for a figure, table or equation number."""
+    if number is None:
+        return ""
+    labels = labels or labels_for(spec)
+    template = labels.get(kind, "{n}")
+    return template.replace("{n}", localize_digits(spec, str(number)))
+
+
+def caption_text(spec: DocumentSpec, kind: str, number: int | None,
+                 caption: str | None, labels: dict[str, str] | None = None):
+    """``(label, caption)``: the rendered bold label and the caption body."""
+    label = caption_label(spec, kind, number, labels)
+    return label, (caption or "").strip()
+
+
+# ---------------------------------------------------------------------------
+# LaTeX -> PNG via matplotlib (an optional dependency)
+# ---------------------------------------------------------------------------
+
+
+def _eq_dir() -> Path:
+    directory = Path(tempfile.gettempdir()) / "virasta-eq"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def render_latex_png(latex: str, fontsize: float = 14.0,
+                     dpi: int = 300) -> tuple[str, float, float]:
+    """Render *latex* with matplotlib mathtext; return ``(path, w_mm, h_mm)``.
+
+    Raises ``ImportError`` when matplotlib is not installed and ``ValueError``
+    when mathtext rejects the source; callers degrade to plain text with a
+    warning.  Results are cached by content in the system temp folder.
+    """
+    source = latex.strip()
+    if source.startswith("$$") and source.endswith("$$") and len(source) > 4:
+        source = source[2:-2].strip()
+    if source.startswith("$") and source.endswith("$") and len(source) > 2:
+        source = source[1:-1].strip()
+    key = hashlib.sha256(
+        f"{dpi}|{fontsize}|{source}".encode("utf-8")).hexdigest()[:24]
+    out = _eq_dir() / f"eq-{key}.png"
+    if not out.exists():
+        import matplotlib
+        matplotlib.use("Agg", force=False)
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+
+        fig = Figure(figsize=(0.1, 0.1))
+        FigureCanvasAgg(fig)
+        fig.patch.set_facecolor("white")
+        fig.text(0, 0, f"${source}$", fontsize=fontsize, color="black")
+        tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp.png")
+        try:
+            fig.savefig(str(tmp), dpi=dpi, bbox_inches="tight",
+                        pad_inches=0.03, facecolor="white")
+            os.replace(tmp, out)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+    from PIL import Image
+
+    with Image.open(out) as im:
+        width_px, height_px = im.size
+        dpi_x = im.info.get("dpi", (dpi, dpi))[0] or dpi
+    return str(out), width_px / float(dpi_x) * 25.4, height_px / float(dpi_x) * 25.4
+
+
+# ---------------------------------------------------------------------------
+# BibTeX (the subset that academic reports use)
+# ---------------------------------------------------------------------------
+
+
+def parse_bibtex(text: str) -> dict[str, dict[str, str]]:
+    """Parse ``@type{key, field = {value}, ...}`` entries into a dict.
+
+    Handles braced, quoted and bare values, nested braces and ``@comment`` /
+    ``@string`` / ``@preamble`` blocks (ignored).  A malformed entry is skipped
+    rather than failing the whole document.
+    """
+    entries: dict[str, dict[str, str]] = {}
+    i, n = 0, len(text)
+    while True:
+        at = text.find("@", i)
+        if at < 0:
+            break
+        j = at + 1
+        while j < n and (text[j].isalnum() or text[j] in "_-"):
+            j += 1
+        etype = text[at + 1:j].strip().lower()
+        while j < n and text[j].isspace():
+            j += 1
+        if j >= n or text[j] not in "{(":
+            i = j + 1
+            continue
+        opener = text[j]
+        closer = "}" if opener == "{" else ")"
+        if etype in ("comment", "string", "preamble"):
+            depth, j = 1, j + 1
+            while j < n and depth:
+                if text[j] == opener:
+                    depth += 1
+                elif text[j] == closer:
+                    depth -= 1
+                j += 1
+            i = j
+            continue
+        j += 1
+        comma = text.find(",", j)
+        if comma < 0:
+            break
+        key = text[j:comma].strip()
+        j = comma + 1
+        fields: dict[str, str] = {}
+        while j < n:
+            while j < n and (text[j].isspace() or text[j] == ","):
+                j += 1
+            if j >= n:
+                break
+            if text[j] == closer:
+                j += 1
+                break
+            k = j
+            while j < n and (text[j].isalnum() or text[j] in "_-:"):
+                j += 1
+            name = text[k:j].strip().lower()
+            while j < n and text[j].isspace():
+                j += 1
+            if j >= n or text[j] != "=":
+                if j < n and text[j] in ",{}":
+                    j += 1
+                else:
+                    j += 1
+                continue
+            j += 1
+            while j < n and text[j].isspace():
+                j += 1
+            if j < n and text[j] == "{":
+                depth, start = 1, j + 1
+                j += 1
+                while j < n and depth:
+                    if text[j] == "{":
+                        depth += 1
+                    elif text[j] == "}":
+                        depth -= 1
+                    j += 1
+                value = text[start:j - 1]
+            elif j < n and text[j] == '"':
+                start = j + 1
+                j += 1
+                while j < n and text[j] != '"':
+                    j += 1
+                value = text[start:j]
+                j += 1
+            else:
+                start = j
+                while j < n and text[j] not in ",}" + closer:
+                    j += 1
+                value = text[start:j]
+            value = re.sub(r"\s+", " ", value.replace("{", "").replace("}", "")).strip()
+            if name:
+                fields[name] = value
+        if (key and etype not in ("comment", "string", "preamble")
+                and fields):
+            fields.setdefault("type", etype)
+            entries[key] = fields
+        i = j
+    return entries
+
+
+def _is_persian(text: str) -> bool:
+    return bool(_PERSIAN_RE.search(text or ""))
+
+
+def _author_list(entry: dict[str, str]) -> list[str]:
+    raw = entry.get("author") or entry.get("editor") or ""
+    return [part.strip() for part in re.split(r"\s+and\s+", raw) if part.strip()]
+
+
+def _format_author(name: str) -> str:
+    name = name.strip()
+    if not name:
+        return ""
+    if _is_persian(name):
+        return name
+    if "," in name:
+        last, first = [p.strip() for p in name.split(",", 1)]
+    else:
+        parts = name.split()
+        if len(parts) == 1:
+            return name
+        last, first = parts[-1], " ".join(parts[:-1])
+    initials = " ".join(token[0].upper() + "." for token in re.split(r"[\s\-]+", first)
+                        if token)
+    return f"{initials} {last}".strip()
+
+
+def _format_authors(entry: dict[str, str]) -> str:
+    authors = [_format_author(a) for a in _author_list(entry)]
+    authors = [a for a in authors if a]
+    if not authors:
+        return ""
+    if len(authors) == 1:
+        return authors[0]
+    if len(authors) == 2:
+        joiner = " و " if _is_persian(authors[0]) else " and "
+        return joiner.join(authors)
+    joiner = "، " if _is_persian(authors[0]) else ", "
+    tail = " و " if _is_persian(authors[0]) else ", and "
+    return joiner.join(authors[:-1]) + tail + authors[-1]
+
+
+def _surname(name: str) -> str:
+    name = name.strip()
+    if not name:
+        return ""
+    if _is_persian(name):
+        if "،" in name:
+            return name.split("،", 1)[0].strip()
+        return name.split()[-1]
+    if "," in name:
+        return name.split(",", 1)[0].strip()
+    return name.split()[-1]
+
+
+def format_reference(entry: dict[str, str], number: int | None = None,
+                     digits=None) -> str:
+    """One bibliography entry in a compact IEEE-like style."""
+    etype = (entry.get("type") or "misc").lower()
+    authors = _format_authors(entry)
+    title = entry.get("title", "").strip()
+    year = entry.get("year", "").strip()
+    pages = entry.get("pages", "").strip().replace("--", "–")
+    volume = entry.get("volume", "").strip()
+    issue = entry.get("number", "").strip()
+    publisher = entry.get("publisher", entry.get("institution", "")).strip()
+    journal = entry.get("journal", entry.get("journaltitle", "")).strip()
+    booktitle = entry.get("booktitle", "").strip()
+    url = entry.get("url", entry.get("doi", "")).strip()
+    edition = entry.get("edition", "").strip()
+
+    parts: list[str] = []
+    if authors:
+        parts.append(authors)
+    if etype in ("article",):
+        if title:
+            parts.append(f'"{title}"')
+        if journal:
+            parts.append(journal)
+        if volume:
+            parts.append(f"vol. {volume}")
+        if issue:
+            parts.append(f"no. {issue}")
+        if pages:
+            parts.append(f"pp. {pages}")
+    elif etype in ("inproceedings", "conference", "incollection"):
+        if title:
+            parts.append(f'"{title}"')
+        parts.append("in " + (booktitle or "Proceedings"))
+        if pages:
+            parts.append(f"pp. {pages}")
+    elif etype in ("book", "booklet", "manual"):
+        if title:
+            text = title if _is_persian(title) else f"{title}"
+            if edition:
+                text += f", {edition}"
+            parts.append(text)
+        if publisher:
+            parts.append(publisher)
+    elif etype in ("phdthesis", "mastersthesis", "thesis"):
+        if title:
+            parts.append(f'"{title}"')
+        parts.append(entry.get("type", "thesis") + " thesis")
+        school = entry.get("school", "").strip()
+        if school:
+            parts.append(school)
+    elif etype in ("techreport", "report"):
+        if title:
+            parts.append(f'"{title}"')
+        if publisher:
+            parts.append(publisher)
+    else:
+        if title:
+            parts.append(f'"{title}"')
+        if publisher:
+            parts.append(publisher)
+        if url and etype in ("online", "electronic", "website", "misc"):
+            parts.append(f"[Online]. Available: {url}")
+    if year:
+        # The year is normally the last item; for online sources a URL may
+        # follow it, so keep the order readable.
+        if url and etype in ("online", "electronic", "website", "misc"):
+            parts.insert(len(parts) - (1 if parts and parts[-1].startswith("[Online]") else 0), year)
+        else:
+            parts.append(year)
+    if url and etype not in ("online", "electronic", "website", "misc"):
+        parts.append(url)
+    text = ", ".join(p for p in parts if p)
+    if text and not text.endswith((".", "?", "!")):
+        text += "."
+    if number is not None:
+        num = str(number)
+        if digits is not None:
+            num = digits(num)
+        text = f"[{num}] {text}"
+    return text
+
+
+def _cite_author_year(key: str, entry: dict[str, str]) -> str:
+    authors = _author_list(entry)
+    if not authors:
+        name = _surname(entry.get("title", "") or key) or key
+    elif len(authors) == 1:
+        name = _surname(authors[0])
+    elif len(authors) == 2:
+        sep = " و " if _is_persian(authors[0]) else " & "
+        name = _surname(authors[0]) + sep + _surname(authors[1])
+    else:
+        tail = " و همکاران" if _is_persian(authors[0]) else " et al."
+        name = _surname(authors[0]) + tail
+    year = entry.get("year", "n.d.").strip() or "n.d."
+    return f"{name}، {year}" if _is_persian(name) else f"{name}, {year}"
+
+
+# ---------------------------------------------------------------------------
+# The resolver
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class _Target:
+    kind: str
+    number: int | None
+    title: str
+
+
+def _parse_cite(raw: str) -> list[tuple[str, str | None, str]]:
+    """``"@a; @b, p. 3"`` -> ``[(key, locator, original_piece), ...]``."""
+    out = []
+    for piece in raw.split(";"):
+        piece = piece.strip()
+        if not piece:
+            continue
+        body = piece[1:] if piece.startswith("@") else piece
+        key, sep, loc = body.partition(",")
+        out.append((key.strip(), loc.strip() if sep and loc.strip() else None,
+                    piece))
+    return out
+
+
+def resolve_document(spec: DocumentSpec) -> list[str]:
+    """Number captions, resolve references/citations and insert generated
+    blocks.  Returns warnings and modifies *spec* in place."""
+    warnings: list[str] = []
+    labels = labels_for(spec)
+
+    targets: dict[str, _Target] = {}
+    used_ids: set[str] = set()
+
+    def unique_id(preferred: str) -> str:
+        candidate = preferred
+        suffix = 2
+        while candidate in used_ids:
+            candidate = f"{preferred}-{suffix}"
+            suffix += 1
+        used_ids.add(candidate)
+        return candidate
+
+    def register(block, preferred: str, info: _Target) -> str:
+        if preferred in targets or preferred in used_ids:
+            fixed = unique_id(preferred)
+            warnings.append(
+                f"duplicate label '{preferred}'; the later {info.kind} uses "
+                f"'{fixed}' instead")
+            block.label = fixed
+            shared = fixed
+        else:
+            shared = unique_id(preferred)
+            block.label = shared
+        targets[shared] = info
+        return shared
+
+    # -- 1. number figures, tables and equations ---------------------------
+    fig_no = tbl_no = eq_no = 0
+    figures: list[tuple[str, str]] = []
+    tables: list[tuple[str, str]] = []
+    new_blocks = []
+    eq_failed = False
+    for block in spec.blocks:
+        if isinstance(block, ImageBlock):
+            if block.caption and block.numbered:
+                fig_no += 1
+                block.number = fig_no
+                label = register(block, block.label or f"fig-{fig_no}",
+                                 _Target("figure", fig_no, block.caption))
+                figures.append((label, f"{caption_label(spec, 'figure', fig_no, labels)}: {block.caption}"))
+            elif block.label:
+                block.label = unique_id(block.label)
+            new_blocks.append(block)
+        elif isinstance(block, TableBlock):
+            if block.caption and block.numbered:
+                tbl_no += 1
+                block.number = tbl_no
+                label = register(block, block.label or f"tbl-{tbl_no}",
+                                 _Target("table", tbl_no, block.caption))
+                tables.append((label, f"{caption_label(spec, 'table', tbl_no, labels)}: {block.caption}"))
+            elif block.label:
+                block.label = unique_id(block.label)
+            new_blocks.append(block)
+        elif isinstance(block, EquationBlock):
+            if block.numbered:
+                eq_no += 1
+                block.number = eq_no
+                register(block, block.label or f"eq-{eq_no}",
+                         _Target("equation", eq_no, block.latex))
+            elif block.label:
+                block.label = unique_id(block.label)
+            if block.path is None:
+                try:
+                    path, width, height = render_latex_png(block.latex, fontsize=14.0)
+                    block.path = path
+                    block.width_mm = width
+                    block.height_mm = height
+                except ImportError:
+                    if not eq_failed:
+                        warnings.append(
+                            "equations were written as plain text: install "
+                            "matplotlib for typeset formulas (pip install "
+                            "\"virasta[math]\")")
+                    eq_failed = True
+                    new_blocks.append(TextBlock(
+                        kind="paragraph", text=block.latex,
+                        runs=[Run(text=block.latex)], align="center",
+                        direction="ltr"))
+                    continue
+                except Exception as exc:
+                    warnings.append(
+                        f"equation could not be typeset ({exc}); written as "
+                        f"plain text: {block.latex[:60]}")
+                    new_blocks.append(TextBlock(
+                        kind="paragraph", text=block.latex,
+                        runs=[Run(text=block.latex)], align="center",
+                        direction="ltr"))
+                    continue
+            new_blocks.append(block)
+        else:
+            new_blocks.append(block)
+    spec.blocks = new_blocks
+
+    # -- 2. references, citations and inline math --------------------------
+    cited_order: list[str] = []
+    cite_numbers: dict[str, int] = {}
+    warned_refs: set[str] = set()
+    warned_cites: set[str] = set()
+    citations_seen = False
+    math_failed = False
+
+    def resolve_runs(runs: list[Run]) -> None:
+        nonlocal citations_seen, math_failed
+        for run in runs:
+            if run.math:
+                try:
+                    path, width, height = render_latex_png(run.math, fontsize=11.0)
+                    run.image = path
+                    run.width_mm = width
+                    run.height_mm = height
+                    run.text = ""
+                    run.math = None
+                except Exception as exc:
+                    if not math_failed:
+                        warnings.append(
+                            "inline equations could not be typeset "
+                            f"({exc}); they are shown as text")
+                    math_failed = True
+                    run.text = f"${run.math}$"
+                    run.math = None
+            if run.ref:
+                target = targets.get(run.ref)
+                if target is None:
+                    if run.ref not in warned_refs:
+                        warned_refs.add(run.ref)
+                        warnings.append(
+                            f"unknown reference '@{run.ref}': no figure, table "
+                            "or equation has that label")
+                    run.text = "@" + run.ref
+                else:
+                    run.text = caption_label(spec, target.kind, target.number, labels)
+                run.ref = None
+            if run.cite:
+                citations_seen = True
+                raw = run.cite.strip()
+                if not spec.references:
+                    warnings.append(
+                        f"citation [@{raw.lstrip('@').split(';')[0].strip()}] has no "
+                        "references; add 'refs: refs.bib' to the front matter or "
+                        "a \"references\" object to the spec")
+                    run.text = "[@" + raw + "]"
+                    run.cite = None
+                    continue
+                items = _parse_cite(raw)
+                valid: list[tuple[str, str | None]] = []
+                for key, locator, _piece in items:
+                    if key in spec.references:
+                        valid.append((key, locator))
+                    elif key not in warned_cites:
+                        warned_cites.add(key)
+                        warnings.append(
+                            f"citation key '{key}' is not in the references")
+                if not valid:
+                    run.text = "[@" + raw + "]"
+                    run.cite = None
+                    continue
+                if spec.citation_style == "author-year":
+                    pieces = []
+                    for key, locator in valid:
+                        text = _cite_author_year(key, spec.references[key])
+                        if locator:
+                            text += (("، " if _is_persian(text) else ", ") + locator)
+                        pieces.append(text)
+                    rendered = "(" + "؛ ".join(pieces) + ")"
+                    run.text = localize_digits(spec, rendered)
+                else:
+                    nums = []
+                    for key, locator in valid:
+                        if key not in cite_numbers:
+                            cite_numbers[key] = len(cite_numbers) + 1
+                            cited_order.append(key)
+                        n = cite_numbers[key]
+                        nums.append(f"{n} {locator}" if locator else str(n))
+                    run.text = "[" + localize_digits(spec, ", ".join(nums)) + "]"
+                run.cite = None
+
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            resolve_runs(block.runs)
+
+    # -- 3. bibliography ---------------------------------------------------
+    if spec.references:
+        keys = list(spec.references)
+        if spec.citation_style == "numeric":
+            order = [k for k in cited_order if k in spec.references]
+            order += sorted(k for k in keys if k not in cite_numbers)
+        else:
+            order = sorted(keys, key=lambda k: (
+                _surname((_author_list(spec.references[k]) or [""])[0]),
+                spec.references[k].get("year", ""), k))
+        title = labels["references"]
+        spec.blocks.append(TextBlock(
+            kind="heading", level=1, text=title, runs=[Run(text=title)],
+            unnumbered=True))
+        digit_fn = (lambda t: localize_digits(spec, t)) if spec.citation_style == "numeric" else None
+        for index, key in enumerate(order, 1):
+            entry = spec.references[key]
+            number = index if spec.citation_style == "numeric" else None
+            text = format_reference(entry, number=number, digits=digit_fn)
+            spec.blocks.append(TextBlock(
+                kind="paragraph", text=text, runs=[Run(text=text)],
+                indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))
+
+    # -- 4. headings: numbering, anchors, TOC source -----------------------
+    counters = [0] * 7
+    headings: list[tuple[int, str, str]] = []
+    heading_index = 0
+    for block in spec.blocks:
+        if not (isinstance(block, TextBlock) and block.kind == "heading"):
+            continue
+        level = min(max(block.level or 1, 1), 6)
+        if (spec.heading_numbers and level <= spec.heading_number_depth
+                and not block.unnumbered):
+            counters[level] += 1
+            for deeper in range(level + 1, 7):
+                counters[deeper] = 0
+            number = localize_digits(
+                spec, "-".join(str(counters[i] or 1) for i in range(1, level + 1)))
+            block.number = number
+            prefix = Run(text=number + " ")
+            if block.runs:
+                block.runs.insert(0, prefix)
+            else:
+                block.runs = [prefix]
+            block.text = number + " " + (block.text or "")
+        heading_index += 1
+        preferred = block.label or f"sec-{heading_index}"
+        block.label = unique_id(preferred)
+        title = block.text or "".join(r.text for r in block.runs)
+        headings.append((level, title, block.label))
+
+    # -- 5. insert TOC / lists of figures and tables -----------------------
+    generated: list = []
+    if spec.toc:
+        entries = [TocEntry(level=min(level, spec.toc_levels), title=title, anchor=anchor)
+                   for level, title, anchor in headings
+                   if level <= spec.toc_levels]
+        if entries:
+            generated.append(TocBlock(entries=entries, title=labels["toc"], kind="toc"))
+    if spec.list_of_figures and figures:
+        generated.append(TocBlock(
+            entries=[TocEntry(level=0, title=text, anchor=anchor)
+                     for anchor, text in figures],
+            title=labels["list_of_figures"], kind="figures"))
+    if spec.list_of_tables and tables:
+        generated.append(TocBlock(
+            entries=[TocEntry(level=0, title=text, anchor=anchor)
+                     for anchor, text in tables],
+            title=labels["list_of_tables"], kind="tables"))
+    if generated:
+        position = 0
+        while (position < len(spec.blocks)
+               and isinstance(spec.blocks[position], TextBlock)
+               and spec.blocks[position].kind == "title"):
+            position += 1
+        spec.blocks[position:position] = generated
+
+    return warnings

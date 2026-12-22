@@ -17,6 +17,7 @@ shaped and selectable as well.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -26,9 +27,169 @@ import pymupdf
 
 from .version import __version__
 from .html_render import render_chrome_html, render_html
-from .model import DocumentSpec, load_spec, parse_spec
+from .model import DocumentSpec, TextBlock, TocBlock, load_spec, parse_spec
 
 MM_TO_PT = 72.0 / 25.4
+
+
+# ---------------------------------------------------------------------------
+# Table of contents / outline helpers (shared with the lite engine)
+# ---------------------------------------------------------------------------
+
+
+def toc_entries(spec: DocumentSpec):
+    out = []
+    for block in spec.blocks:
+        if isinstance(block, TocBlock):
+            out.extend(block.entries)
+    return out
+
+
+def heading_list(spec: DocumentSpec):
+    """``[(level, title, anchor), ...]`` for PDF bookmarks."""
+    out = []
+    for block in spec.blocks:
+        if isinstance(block, TextBlock) and block.kind == "heading" and block.label:
+            title = block.text or "".join(r.text for r in block.runs)
+            out.append((min(max(block.level or 1, 1), 6), title, block.label))
+    return out
+
+
+def fill_toc_pages(doc, spec: DocumentSpec, *, lite: bool = False) -> bool:
+    """(Re)read the generated PDF and fill TOC page numbers by anchor links.
+
+    Chrome/Chrome-like printers record the anchor id as ``nameddest``; MuPDF
+    Story numbers links in document order, so its targets are grouped by
+    ``(page, to-point)``.  Returns True when any entry changed.
+    """
+    entries = toc_entries(spec)
+    if not entries:
+        return False
+    anchors = [e.anchor for e in entries]
+    pages: dict[str, int] = {}
+    if lite:
+        groups: list[tuple[tuple, int]] = []
+        for page in doc:
+            for link in page.get_links():
+                if link.get("kind") not in (1, 4):
+                    continue
+                target = link.get("page")
+                if target is None or target < 0:
+                    continue
+                to = link.get("to")
+                key = (target,
+                       round(to.y, 1) if to is not None else None,
+                       round(to.x, 1) if to is not None else None)
+                if groups and groups[-1][0] == key:
+                    continue
+                groups.append((key, target + 1))
+        if len(groups) == len(anchors):
+            pages = {anchor: page for anchor, (_, page) in zip(anchors, groups)}
+    else:
+        for page in doc:
+            for link in page.get_links():
+                name = link.get("nameddest")
+                target = link.get("page")
+                if name and target is not None and target >= 0 and name not in pages:
+                    pages[name] = target + 1
+    changed = False
+    for entry in entries:
+        page = pages.get(entry.anchor)
+        if page is not None and entry.page != page:
+            entry.page = page
+            changed = True
+    return changed
+
+
+def heading_pages(doc, spec: DocumentSpec, known: dict[str, int] | None = None
+                  ) -> dict[str, int]:
+    """Page number of every heading: from links when known, else text search."""
+    pages = dict(known or {})
+    headings = heading_list(spec)
+    missing = [h for h in headings if h[2] not in pages]
+    if not missing:
+        return pages
+    toc_pages: set[int] = set()
+    for index, page in enumerate(doc):
+        try:
+            if any(l.get("kind") in (1, 4) for l in page.get_links()):
+                toc_pages.add(index)
+        except Exception:
+            pass
+    flat_pages = []
+    for page in doc:
+        try:
+            text = page.get_text()
+        except Exception:
+            text = ""
+        flat_pages.append(re.sub(r"[\s\u200c]+", "", text))
+    start = 0
+    for level, title, anchor in headings:
+        if anchor in pages:
+            continue
+        needle = re.sub(r"[\s\u200c]+", "", title)
+        if not needle:
+            continue
+        found = None
+        for candidate in (needle, needle[:60], needle[:30]):
+            if not candidate:
+                continue
+            for index in range(start, len(flat_pages)):
+                if index in toc_pages:
+                    continue
+                if candidate in flat_pages[index]:
+                    found = index + 1
+                    break
+            if found:
+                break
+        if found:
+            pages[anchor] = found
+            start = found - 1
+    return pages
+
+
+def apply_outline(doc, spec: DocumentSpec, known: dict[str, int] | None = None) -> None:
+    """Write PDF bookmarks from the headings when requested."""
+    if not (spec.bookmarks or spec.toc):
+        return
+    headings = heading_list(spec)
+    if not headings:
+        return
+    pages = heading_pages(doc, spec, known)
+    outline = []
+    for level, title, anchor in headings:
+        page = pages.get(anchor)
+        if page and 1 <= page <= doc.page_count:
+            outline.append([level, title, page])
+    if not outline:
+        return
+    # PyMuPDF requires the first outline entry to be level 1 and no jumps > 1;
+    # clamp the levels so a document starting at "##" still gets a bookmark.
+    cleaned = []
+    previous = 0
+    for level, title, page in outline:
+        level = max(1, min(level, previous + 1)) if previous else 1
+        cleaned.append([level, title, page])
+        previous = level
+    try:
+        doc.set_toc(cleaned)
+    except Exception:
+        pass
+
+
+def _save_replace(doc, out_path: Path) -> None:
+    tmp = out_path.with_suffix(".saved.pdf")
+    doc.save(str(tmp), garbage=3, deflate=True)
+    doc.close()
+    for attempt in range(10):
+        try:
+            os.replace(tmp, out_path)
+            break
+        except PermissionError:
+            if attempt == 9:
+                raise
+            import time
+            time.sleep(0.3)
 
 _CHROME_CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -250,13 +411,35 @@ def build_pdf(spec, out_path: str | Path, *, browser: str | None = None,
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    html = render_html(spec)
+    warnings = _font_warnings(spec)
+    warnings.extend(spec.warnings)
+    exe = find_browser(browser)
+    html = ""
+    pages_map: dict[str, int] = {}
+    # A TOC needs page numbers, which only exist after a first print: render,
+    # read the anchor links back, fill the numbers and render again (at most a
+    # few times, until the numbers are stable).
+    for _attempt in range(4):
+        html = render_html(spec)
+        html_to_pdf(html, out_path, browser=exe)
+        doc = pymupdf.open(str(out_path))
+        if doc.page_count == 0:
+            doc.close()
+            raise RenderError("the rendered PDF has no pages")
+        named: dict[str, int] = {}
+        for page in doc:
+            for link in page.get_links():
+                name = link.get("nameddest")
+                target = link.get("page")
+                if name and target is not None and target >= 0 and name not in named:
+                    named[name] = target + 1
+        pages_map = named
+        changed = fill_toc_pages(doc, spec, lite=False)
+        doc.close()
+        if not changed:
+            break
     if keep_html:
         Path(keep_html).write_text(html, encoding="utf-8")
-
-    warnings = _font_warnings(spec)
-    exe = find_browser(browser)
-    html_to_pdf(html, out_path, browser=exe)
 
     doc = pymupdf.open(str(out_path))
     page_count = doc.page_count
@@ -277,8 +460,8 @@ def build_pdf(spec, out_path: str | Path, *, browser: str | None = None,
             "producer": f"virasta {__version__} (Chrome print engine)",
         }
         doc.set_metadata(meta)
-    doc.saveIncr()
-    doc.close()
+    apply_outline(doc, spec, pages_map)
+    _save_replace(doc, out_path)
 
     return {
         "path": str(out_path),

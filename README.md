@@ -174,6 +174,12 @@ writes to, so the saved spec builds from where it is.
 | `digits` | `fa` / `en` for the digits in the text and the page numbers |
 | `quotes` | `true` turns straight quotes into « » / “ ” |
 | `lists` | `native` writes real Word numbering instead of literal markers |
+| `heading_numbers` | `true` numbers headings (`1`, `1-1`, `1-1-1`); `heading_number_depth` sets the depth (default 3) |
+| `toc` | `true` inserts a table of contents; `toc: 2` also sets the depth; `toc_title` sets its title |
+| `list_of_figures`, `list_of_tables` | `true` inserts the list after the TOC (a string sets the title) |
+| `bookmarks` | `true` adds PDF outline bookmarks (automatic when `toc` is on) |
+| `figure_label`, `table_label`, `equation_label`, `references_title` | caption / heading templates such as `"شکل {n}"` or `"Figure {n}"` |
+| `refs`, `citation_style` | a BibTeX file relative to the Markdown, and `numeric` (`[1]`) or `author-year` (`(Knuth, 1984)`) |
 | `spec` | an object whose keys are merged into the JSON spec (escape hatch) |
 
 An unknown key is an error (exit `2`) that lists the valid keys.
@@ -186,9 +192,24 @@ An unknown key is an error (exit `2`) that lists the valid keys.
 bullets and `1.` / `1)` numbers (Persian digits work; nest with two or more
 spaces) · `> quote` · fenced code blocks · pipe tables with a `|---|` row
 (different dash counts set the column widths) · `---` rule ·
-`<!-- pagebreak -->` · `![caption](img.png){width=80mm}` on its own line.
+`<!-- pagebreak -->` ·
+`![caption](img.png){width=80mm #fig1}` on its own line.
 A text line directly below a list item continues that item, so put a blank
 line between a list and the text that follows it.
+
+**Figures, tables, equations and references.** Captions are numbered
+automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,
+`numbered=false` disables it).  A line `: کپشن جدول {#tbl1}` directly below a
+table is its caption, placed above the table.  `@topo` / `@tbl1` / `@eq1` in
+the text become cross references («شکل ۱», «جدول ۱», «معادله ۱»).  Display
+equations use `$$ E = mc^2 $$ {#eq1}`, inline math uses `$x^2$`; equations are
+typeset with matplotlib (`pip install "virasta[math]"`, without it they are
+written as text with a warning).  Citations `[@key]` or `[@a; @b]` read a
+BibTeX file named by `refs:` and a references section is generated at the end
+(`citation_style: numeric` or `author-year`).  Headings, the TOC, lists of
+figures/tables and PDF bookmarks are covered by the front matter keys above.
+`examples/lab_report.md` (with `examples/refs.bib`) is a complete lab report
+using all of them.
 
 ### Placeholders and `--data`
 
@@ -418,7 +439,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -549,10 +570,11 @@ A spec is a JSON object.  Only `blocks` is required.
 
 | `type` | Key fields |
 |---|---|
-| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`, `align`, `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm`, `indent_right_mm`, `background`, `border`, `keep_with_next`, `page_break_before`; `heading` adds `level` (1–6) |
+| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`, `align`, `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm`, `indent_right_mm`, `background`, `border`, `keep_with_next`, `page_break_before`, `label`, `unnumbered`; `heading` adds `level` (1–6) |
 | `bullets` (`bullet_list`) / `numbers` (`ordered_list`) | `items` (strings or run objects), `level`, `start`, `format`, `direction` |
-| `table` | `rows` (non-empty 2-D array), `header`, `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt` |
-| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption` |
+| `table` | `rows` (non-empty 2-D array), `header`, `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
+| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `label`, `numbered` |
+| `equation` | `latex` (mathtext source), `label`, `numbered`, optional `path`/`width_mm`/`height_mm` |
 | `page_break` | — |
 | `spacer` | `height_pt` |
 | `divider` | `color`, `width_pt` |
@@ -732,13 +754,18 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.3.0 (2026-12-22).**
+**Status: 1.4.0 (2026-12-22).**
 
 Done:
 
 * Three bundled Persian families (Vazirmatn, Sahel, Samim) and the
   browser-free `lite` PDF engine (`build --engine auto|native|lite`).
 * MIT licence (`LICENSE`).
+* Academic writing layer: automatic figure/table/equation captions and
+  numbering, `@label` cross references, heading numbering, table of contents
+  and lists of figures/tables, PDF outline bookmarks, LaTeX equations
+  (`pip install "virasta[math]"`), BibTeX citations in numeric or author-year
+  style with a generated bibliography — all three writers agree.
 * Markdown → DOCX + PDF (`build`) with front matter, `{{placeholder}}`
   templates and `--data` batches.
 * In-place DOCX editing: `docx outline` and `docx edit` with a JSON patch
@@ -754,9 +781,8 @@ Done:
 
 Next:
 
-* **Academic article editing standards** — journal style templates (page,
-  margins, fonts, heading numbering, captions, references and citations) on
-  top of the same spec and DOCX edit engine.
+* **Journal style presets** on top of the academic layer: ready templates
+  (page, margins, fonts, caption/citation style) per journal.
 * `pdf edit`: several PDF operations in one command, without intermediate
   files.
 * An MCP server wrapper around the CLI.

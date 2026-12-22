@@ -1,6 +1,6 @@
 # Examples
 
-Three documents and one image.  Run the commands from the project root;
+Four documents, one BibTeX file and one image.  Run the commands from the project root;
 `examples/output/` is ignored by git, so it is a convenient place for the files
 you build.
 
@@ -9,6 +9,7 @@ you build.
 | `fa_report.md` | Markdown with front matter (`title`, `rtl`, `header`, `footer`, `font_size`, `margin`, `keywords`, `author`): headings, bold / italic / code / strike-through / link / underline, mixed Persian–English text, a nested bullet list, a numbered list, a quote, a pipe table whose separator row sets the column widths, a fenced code block, a page break (`<!-- pagebreak -->`), a hard line break (two trailing spaces), an image, a rule, and the two placeholders `{{name}}` and `{{date}}` |
 | `fa_report.json` | The same kind of report as a JSON spec: a `direction: ltr` paragraph, a paragraph built from coloured `runs`, bullets, numbers, an RTL table with `widths_pct`, an image with a caption, a quote, a divider, header / footer and Persian page numbers |
 | `en_letter.json` | LTR letter on Letter-size paper, set in the bundled Vazirmatn: inline formatting, a Persian phrase inside an English sentence, bullets, a table, a quote, a small grey note, English page numbers |
+| `lab_report.md` + `refs.bib` | A complete Persian lab report: numbered headings, TOC, list of figures/tables, figure and table captions (`شکل ۱: …`, `جدول ۱: …`), `@fig-ber`/`@tbl-results`/`@eq-snr` cross references, display `$$…$$` and inline `$…$` equations, BibTeX citations (`[@proakis2008]`) and a generated bibliography, PDF bookmarks and page numbers |
 | `assets/sample.png` | The 600 × 220 image used by both reports (`assets/sample.png`, relative to the document file) |
 | `README.md` | This file |
 
@@ -23,6 +24,7 @@ fully portable.
 virasta build examples/fa_report.md   -o examples/output/fa_report.docx   -o examples/output/fa_report.pdf
 virasta build examples/fa_report.json -o examples/output/fa_report_json.docx -o examples/output/fa_report_json.pdf
 virasta build examples/en_letter.json -o examples/output/en_letter.docx   -o examples/output/en_letter.pdf
+virasta build examples/lab_report.md  -o examples/output/lab_report.docx  -o examples/output/lab_report.pdf
 ```
 
 Each command prints one JSON line with the output paths, the number of blocks

@@ -130,6 +130,17 @@ _LIST_FORMAT_LOOKUP = {
 }
 
 
+_LABEL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_\-.:]*$")
+
+
+def _label(value: Any, path: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _LABEL_RE.match(value.strip()):
+        _fail(path, f"label must start with a letter or '_' and use letters, digits, '-', '_', '.' or ':', got {value!r}")
+    return value.strip()
+
+
 def _list_format(value: Any, path: str, *, default: str = "decimal") -> str:
     """Validate a list number format (OOXML ``w:numFmt`` name, case-insensitive)."""
     if value is None:
@@ -161,6 +172,15 @@ class Run:
     link: str | None = None
     superscript: bool = False
     subscript: bool = False
+    #: ``@label`` cross-reference, ``[@key]`` citation or ``$...$`` inline math
+    #: before :mod:`virasta.refs` turns them into text / an image.
+    ref: str | None = None
+    cite: str | None = None
+    math: str | None = None
+    #: Set on a run by the resolver: a rendered inline equation image.
+    image: str | None = None
+    width_mm: float | None = None
+    height_mm: float | None = None
 
 
 @dataclass
@@ -203,6 +223,12 @@ class TextBlock(Block):
     list_first: bool = False
     background: str | None = None
     border: bool = False
+    #: Cross-reference label / anchor id (``{#sec-intro}`` in Markdown).
+    label: str | None = None
+    #: Generated headings (references) stay out of heading numbering.
+    unnumbered: bool = False
+    #: Sequential chapter number assigned to a heading, when numbered.
+    number: str | None = None
 
     @property
     def is_heading(self) -> bool:
@@ -222,6 +248,10 @@ class TableBlock(Block):
     header_bold: bool = True
     borders: bool = True
     cell_padding_pt: float = 4.0
+    caption: str | None = None
+    label: str | None = None
+    number: int | None = None
+    numbered: bool = True
     kind: str = "table"
 
 
@@ -233,7 +263,41 @@ class ImageBlock(Block):
     height_mm: float | None = None
     align: str = "center"
     caption: str | None = None
+    label: str | None = None
+    number: int | None = None
+    numbered: bool = True
     kind: str = "image"
+
+
+@dataclass
+class EquationBlock(Block):
+    """A display equation (LaTeX source rendered to an image)."""
+
+    latex: str = ""
+    label: str | None = None
+    number: int | None = None
+    numbered: bool = True
+    path: str | None = None           # rendered PNG, or a user-supplied image
+    width_mm: float | None = None
+    height_mm: float | None = None
+    kind: str = "equation"
+
+
+@dataclass
+class TocEntry:
+    level: int
+    title: str
+    anchor: str
+    page: int | None = None
+
+
+@dataclass
+class TocBlock(Block):
+    """Table of contents / list of figures / list of tables."""
+
+    entries: list[TocEntry] = field(default_factory=list)
+    title: str = ""
+    kind: str = "toc"
 
 
 @dataclass
@@ -368,6 +432,20 @@ class DocumentSpec:
     normalization: Normalization = field(default_factory=Normalization)
     source_dir: str = ""
     raw: dict = field(default_factory=dict)
+    # -- generated document parts (see refs.resolve_document) ---------------
+    toc: bool = False
+    toc_levels: int = 3
+    heading_numbers: bool = False
+    heading_number_depth: int = 3
+    bookmarks: bool = False
+    list_of_figures: bool = False
+    list_of_tables: bool = False
+    #: Caption / title templates: figure, table, equation, toc,
+    #: list_of_figures, list_of_tables, references.
+    labels: dict[str, str] = field(default_factory=dict)
+    citation_style: str = "numeric"
+    references: dict[str, dict[str, str]] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
     def all_text(self) -> str:
@@ -411,7 +489,8 @@ def _parse_run(raw: Any, path: str, norm: Normalization) -> Run:
     if isinstance(raw, str):
         return Run(text=_normalize(raw, norm, path))
     d = _as_dict(raw, path)
-    text = _str(d.get("text"), f"{path}.text")
+    text_raw = d.get("text", "")
+    text = _str(text_raw, f"{path}.text") if text_raw is not None else ""
     run = Run(
         text=_normalize(text, norm, f"{path}.text"),
         bold=_bool(d.get("bold"), f"{path}.bold"),
@@ -426,9 +505,14 @@ def _parse_run(raw: Any, path: str, norm: Normalization) -> Run:
         link=_str(d["link"], f"{path}.link", allow_empty=False) if d.get("link") else None,
         superscript=_bool(d.get("superscript"), f"{path}.superscript"),
         subscript=_bool(d.get("subscript"), f"{path}.subscript"),
+        ref=_str(d["ref"], f"{path}.ref", allow_empty=False) if d.get("ref") else None,
+        cite=_str(d["cite"], f"{path}.cite", allow_empty=False) if d.get("cite") else None,
+        math=_str(d["math"], f"{path}.math", allow_empty=False) if d.get("math") else None,
     )
     if run.superscript and run.subscript:
         _fail(path, "a run cannot be both superscript and subscript")
+    if sum(1 for value in (run.ref, run.cite, run.math) if value) > 1:
+        _fail(path, "a run can carry only one of 'ref', 'cite' or 'math'")
     return run
 
 
@@ -485,6 +569,8 @@ def _parse_text_block(raw: dict, path: str, norm: Normalization) -> TextBlock:
     b.page_break_before = _bool(raw.get("page_break_before"), f"{path}.page_break_before")
     b.background = _color(raw["background"], f"{path}.background") if raw.get("background") else None
     b.border = _bool(raw.get("border"), f"{path}.border")
+    b.label = _label(raw.get("label"), f"{path}.label")
+    b.unnumbered = _bool(raw.get("unnumbered"), f"{path}.unnumbered")
 
     if kind == "heading":
         b.level = int(_num(raw.get("level"), f"{path}.level", default=1, minimum=1, maximum=6))
@@ -544,6 +630,10 @@ def _parse_table(raw: dict, path: str, norm: Normalization) -> TableBlock:
         t.size_pt = _num(raw["size_pt"], f"{path}.size_pt", minimum=2, maximum=300)
     if raw.get("font"):
         t.font = _str(raw["font"], f"{path}.font", allow_empty=False)
+    if raw.get("caption"):
+        t.caption = _normalize(_str(raw["caption"], f"{path}.caption"), norm, f"{path}.caption")
+    t.label = _label(raw.get("label"), f"{path}.label")
+    t.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
     widths = raw.get("widths_pct")
     if widths is not None:
         if not isinstance(widths, list) or len(widths) != width:
@@ -565,6 +655,8 @@ def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> 
         img.height_mm = _num(raw["height_mm"], f"{path}.height_mm", minimum=1, maximum=2000)
     if raw.get("caption"):
         img.caption = _normalize(_str(raw["caption"], f"{path}.caption"), norm, f"{path}.caption")
+    img.label = _label(raw.get("label"), f"{path}.label")
+    img.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
     data = raw.get("data")
     if data is not None:
         if not isinstance(data, str):
@@ -584,6 +676,28 @@ def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> 
     else:
         _fail(path, "image needs 'path' or 'data'")
     return img
+
+
+def _parse_equation(raw: dict, path: str, norm: Normalization, source_dir: str) -> EquationBlock:
+    eq = EquationBlock()
+    latex = raw.get("latex", raw.get("text"))
+    if not isinstance(latex, str) or not latex.strip():
+        _fail(f"{path}.latex", "expected the equation source (LaTeX)")
+    eq.latex = latex.strip()
+    eq.label = _label(raw.get("label"), f"{path}.label")
+    eq.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
+    if raw.get("width_mm") is not None:
+        eq.width_mm = _num(raw["width_mm"], f"{path}.width_mm", minimum=1, maximum=2000)
+    if raw.get("height_mm") is not None:
+        eq.height_mm = _num(raw["height_mm"], f"{path}.height_mm", minimum=1, maximum=2000)
+    if raw.get("path"):
+        p = _str(raw["path"], f"{path}.path", allow_empty=False)
+        if not os.path.isabs(p):
+            p = os.path.join(source_dir or os.getcwd(), p)
+        if not os.path.exists(p):
+            _fail(f"{path}.path", f"file not found: {p}")
+        eq.path = os.path.abspath(p)
+    return eq
 
 
 def _parse_list_block(raw: dict, path: str, norm: Normalization, kind: str) -> list[TextBlock]:
@@ -633,8 +747,8 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str) -> l
     d = _as_dict(raw, path)
     btype = _choice(d.get("type"), f"{path}.type",
                     {"paragraph", "heading", "quote", "code", "title", "table",
-                     "image", "page_break", "spacer", "divider", "bullets",
-                     "numbers", "ordered_list", "bullet_list"},
+                     "image", "equation", "page_break", "spacer", "divider",
+                     "bullets", "numbers", "ordered_list", "bullet_list"},
                     default="paragraph")
     if btype in ("paragraph", "heading", "quote", "code", "title"):
         return [_parse_text_block(d, path, norm)]
@@ -642,6 +756,8 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str) -> l
         return [_parse_table(d, path, norm)]
     if btype == "image":
         return [_parse_image(d, path, norm, source_dir)]
+    if btype == "equation":
+        return [_parse_equation(d, path, norm, source_dir)]
     if btype == "page_break":
         return [PageBreakBlock()]
     if btype == "spacer":
@@ -837,7 +953,61 @@ def _parse_normalization(raw: Any, path: str) -> Normalization:
     return n
 
 
-def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None) -> DocumentSpec:
+_LABEL_KEYS = ("figure", "table", "equation", "toc", "list_of_figures",
+               "list_of_tables", "references")
+
+
+def _parse_labels(raw: Any, path: str) -> dict[str, str]:
+    if raw is None:
+        return {}
+    d = _as_dict(raw, path)
+    out: dict[str, str] = {}
+    for key, value in d.items():
+        if key not in _LABEL_KEYS:
+            _fail(f"{path}.{key}", f"unknown key; valid keys: {', '.join(_LABEL_KEYS)}")
+        text = _str(value, f"{path}.{key}", allow_empty=False)
+        try:
+            text.format(n=1)
+        except (KeyError, IndexError, ValueError):
+            _fail(f"{path}.{key}", "a caption template may only use the {n} placeholder")
+        out[key] = text
+    return out
+
+
+def _parse_references(raw: Any, path: str) -> dict[str, dict[str, str]]:
+    """References as ``{key: {field: value}}`` or ``[{key: ..., ...}]``."""
+    if raw is None:
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    items: list[tuple[str | None, Any]] = []
+    if isinstance(raw, dict):
+        items = list(raw.items())
+    elif isinstance(raw, list):
+        items = [(None, item) for item in raw]
+    else:
+        _fail(path, "expected an object keyed by citation key or an array of entries")
+    for i, (key, entry) in enumerate(items):
+        p = f"{path}.{key}" if key is not None else f"{path}[{i}]"
+        d = _as_dict(entry, p)
+        if key is None:
+            key = _str(d.get("key", d.get("id")), f"{p}.key", allow_empty=False)
+        if not isinstance(key, str) or not key.strip():
+            _fail(p, "a reference needs a non-empty citation key")
+        fields: dict[str, str] = {}
+        for name, value in d.items():
+            if name in ("key", "id"):
+                continue
+            if value is None:
+                continue
+            if isinstance(value, list):
+                value = ", ".join(str(v) for v in value)
+            fields[str(name).lower()] = str(value)
+        out.setdefault(key.strip(), fields)
+    return out
+
+
+def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
+               resolve: bool = True) -> DocumentSpec:
     """Validate *raw* and return a :class:`DocumentSpec`."""
     if not isinstance(raw, dict):
         raise SpecError(f"document spec must be a JSON object, got {type(raw).__name__}")
@@ -855,6 +1025,8 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None) -> Docu
     for i, b in enumerate(blocks_raw):
         blocks.extend(_parse_block(b, f"blocks[{i}]", norm, base_dir))
 
+    citation_style = _choice(raw.get("citation_style"), "citation_style",
+                             {"numeric", "author-year"}, default="numeric")
     spec = DocumentSpec(
         blocks=blocks,
         page=_parse_page(raw.get("page"), "page"),
@@ -866,10 +1038,24 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None) -> Docu
         normalization=norm,
         source_dir=base_dir,
         raw=copy.deepcopy(raw),
+        toc=_bool(raw.get("toc"), "toc"),
+        toc_levels=int(_num(raw.get("toc_levels"), "toc_levels", default=3, minimum=1, maximum=6)),
+        heading_numbers=_bool(raw.get("heading_numbers"), "heading_numbers"),
+        heading_number_depth=int(_num(raw.get("heading_number_depth"),
+                                      "heading_number_depth", default=3, minimum=1, maximum=6)),
+        bookmarks=_bool(raw.get("bookmarks"), "bookmarks"),
+        list_of_figures=_bool(raw.get("list_of_figures"), "list_of_figures"),
+        list_of_tables=_bool(raw.get("list_of_tables"), "list_of_tables"),
+        labels=_parse_labels(raw.get("labels"), "labels"),
+        citation_style=citation_style,
+        references=_parse_references(raw.get("references"), "references"),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.
         raise SpecError("document has no content blocks", "blocks")
+    if resolve:
+        from .refs import resolve_document
+        spec.warnings.extend(resolve_document(spec))
     return spec
 
 

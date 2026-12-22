@@ -41,6 +41,7 @@ from .model import (
     Block,
     DividerBlock,
     DocumentSpec,
+    EquationBlock,
     HeaderFooter,
     ImageBlock,
     PageBreakBlock,
@@ -48,9 +49,12 @@ from .model import (
     SpacerBlock,
     TableBlock,
     TextBlock,
+    TocBlock,
+    TocEntry,
     load_spec,
     parse_spec,
 )
+from .refs import caption_label, caption_text, labels_for, localize_digits
 from .text import (
     detect_direction,
     format_list_number,
@@ -180,6 +184,11 @@ class _Ctx:
         self.numbering: _NativeNumbering | None = None
         self.current_num_id: int | None = None
         self.list_group_key: tuple[str, str] | None = None
+        self.bookmark_id = 0
+
+    def next_bookmark(self) -> int:
+        self.bookmark_id += 1
+        return self.bookmark_id
 
     def _default_direction(self) -> str:
         d = self.spec.defaults.direction
@@ -405,6 +414,67 @@ def _add_hyperlink(paragraph, url: str, text: str, fmt: dict) -> None:
     format_run(run, **fmt)
     hyperlink.append(run._r)
     paragraph._p.append(hyperlink)
+
+
+def _bookmark_name(anchor: str) -> str:
+    """Word bookmark name for an anchor (Word allows 40 chars, no leading digit)."""
+    clean = re.sub(r"[^A-Za-z0-9_]", "_", anchor or "anchor")
+    name = "_v_" + clean
+    return name[:40]
+
+
+def _wrap_bookmark(paragraph, ctx: _Ctx, anchor: str | None) -> None:
+    if not anchor:
+        return
+    bid = str(ctx.next_bookmark())
+    start = _make("w:bookmarkStart", **{"w:id": bid, "w:name": _bookmark_name(anchor)})
+    end = _make("w:bookmarkEnd", **{"w:id": bid})
+    p = paragraph._p
+    pPr = p.find(qn("w:pPr"))
+    if pPr is not None:
+        pPr.addnext(start)
+    else:
+        p.insert(0, start)
+    p.append(end)
+
+
+def _add_internal_link(paragraph, anchor: str, text: str, fmt: dict) -> None:
+    hyperlink = _make("w:hyperlink")
+    hyperlink.set(qn("w:anchor"), _bookmark_name(anchor))
+    run = paragraph.add_run(text)
+    fmt = dict(fmt)
+    fmt["underline"] = False
+    format_run(run, **fmt)
+    hyperlink.append(run._r)
+    paragraph._p.append(hyperlink)
+
+
+def _add_complex_field(paragraph, instr: str, cached: str, fmt_func=None) -> None:
+    """Insert a complex field (e.g. ``PAGEREF _v_sec_1 \\h``)."""
+
+    def fld(kind: str, child_tag: str | None = None, attrs: dict | None = None,
+            text: str | None = None):
+        run = paragraph.add_run()
+        if fmt_func:
+            fmt_func(run)
+        if kind == "begin" or kind == "separate" or kind == "end":
+            el = _make("w:fldChar", **{"w:fldCharType": kind})
+            run._r.append(el)
+        elif kind == "instr":
+            el = _make(child_tag, **attrs)
+            el.text = text
+            run._r.append(el)
+        elif kind == "text":
+            t = _make("w:t")
+            t.set(qn("xml:space"), "preserve")
+            t.text = text
+            run._r.append(t)
+
+    fld("begin")
+    fld("instr", "w:instrText", {"xml:space": "preserve"}, f" {instr} ")
+    fld("separate")
+    fld("text", text=cached)
+    fld("end")
 
 
 # ---------------------------------------------------------------------------
@@ -655,6 +725,10 @@ def add_text_block(doc, block: TextBlock, ctx: _Ctx, container=None) -> None:
         ctx.current_num_id = None
 
     _add_runs(p, block, ctx, direction, force_italic=block.kind == "quote")
+    if block.is_heading and block.label:
+        _wrap_bookmark(p, ctx, block.label)
+    if block.keep_with_next:
+        p.paragraph_format.keep_with_next = True
 
 
 # ---------------------------------------------------------------------------
@@ -673,7 +747,46 @@ def _table_borders(borders: bool, color: str = "BFBFBF") -> OxmlElement:
     return el
 
 
+def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
+                       keep_with_next: bool = False, anchor: str | None = None):
+    """Centred caption paragraph with a bold generated label (``شکل ۱:``)."""
+    labels = labels_for(ctx.spec)
+    label, body = caption_text(ctx.spec, kind, block.number, block.caption, labels)
+    cp = container.add_paragraph()
+    cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    cp.paragraph_format.space_before = Pt(2)
+    cp.paragraph_format.space_after = Pt(4 if keep_with_next else 10)
+    cp.paragraph_format.keep_with_next = bool(keep_with_next)
+    sample = f"{label} {body}".strip()
+    direction = ctx.direction(sample or body or label)
+    if direction == "rtl":
+        _ensure(cp._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+    latin_family = fontlib.canonical_family(ctx.spec.defaults.latin_font)
+    cs_family = fontlib.canonical_family(ctx.spec.defaults.font)
+    size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
+    color = getattr(ctx.spec, "caption_color", None) or "444444"
+
+    def fmt(bold: bool):
+        return dict(
+            latin_font=latin_family, cs_font=cs_family, size_pt=size,
+            color=color, bold=bold, italic=False, underline=False,
+            strike=False, rtl=direction == "rtl", vertical=None)
+
+    if label:
+        r = cp.add_run(label + (": " if body else ""))
+        format_run(r, **fmt(True))
+    if body:
+        r = cp.add_run(body)
+        format_run(r, **fmt(False))
+    if anchor:
+        _wrap_bookmark(cp, ctx, anchor)
+    return cp
+
+
 def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
+    if block.caption:
+        _caption_paragraph(doc, block, ctx, "table", keep_with_next=True,
+                           anchor=block.label)
     n_cols = len(block.rows[0])
     table = doc.add_table(rows=len(block.rows), cols=n_cols)
     table.autofit = False
@@ -818,19 +931,10 @@ def add_image(doc, block: ImageBlock, ctx: _Ctx) -> None:
             stream.close()
 
     if block.caption:
-        cp = doc.add_paragraph()
-        cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        cp.paragraph_format.space_before = Pt(2)
-        cp.paragraph_format.space_after = Pt(10)
-        direction = ctx.direction(block.caption)
-        if direction == "rtl":
-            _ensure(cp._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
-        r = cp.add_run(block.caption)
-        format_run(r, latin_font=fontlib.canonical_family(ctx.spec.defaults.latin_font),
-                   cs_font=fontlib.canonical_family(ctx.spec.defaults.font),
-                   size_pt=max(7.0, ctx.spec.defaults.size_pt - 2),
-                   color="666666", bold=False, italic=True, underline=False,
-                   strike=False, rtl=direction == "rtl", vertical=None)
+        p.paragraph_format.keep_with_next = True
+        p.paragraph_format.space_after = Pt(2)
+        _caption_paragraph(doc, block, ctx, "figure", keep_with_next=False,
+                           anchor=block.label)
 
 
 def add_spacer(doc, block: SpacerBlock) -> None:
@@ -852,6 +956,156 @@ def add_divider(doc, block: DividerBlock) -> None:
     pBdr.append(_make("w:bottom", **{"w:val": "single",
                                      "w:sz": str(int(round(block.width_pt * 8))),
                                      "w:space": "1", "w:color": block.color.upper()}))
+
+
+def _plain_table(doc, rows: int, cols: int, widths_mm: list[float],
+                 ctx: _Ctx, rtl: bool):
+    table = doc.add_table(rows=rows, cols=cols)
+    table.autofit = False
+    tbl = table._tbl
+    tblPr = tbl.tblPr
+    if rtl:
+        _insert_ordered(tblPr, _make("w:bidiVisual"), TBLPR_ORDER)
+    existing = tblPr.find(qn("w:tblBorders"))
+    if existing is not None:
+        tblPr.remove(existing)
+    _insert_ordered(tblPr, _table_borders(False), TBLPR_ORDER)
+    existing_mar = tblPr.find(qn("w:tblCellMar"))
+    if existing_mar is not None:
+        tblPr.remove(existing_mar)
+    mar = _make("w:tblCellMar")
+    for side in ("top", "left", "bottom", "right"):
+        mar.append(_make(f"w:{side}", **{"w:w": "20", "w:type": "dxa"}))
+    _insert_ordered(tblPr, mar, TBLPR_ORDER)
+    layout = _ensure(tblPr, "w:tblLayout", TBLPR_ORDER)
+    layout.set(qn("w:type"), "fixed")
+    total = int(round(sum(widths_mm) * TWIPS_PER_MM))
+    width_el = _ensure(tblPr, "w:tblW", TBLPR_ORDER)
+    width_el.set(qn("w:w"), str(total))
+    width_el.set(qn("w:type"), "dxa")
+    grid = tbl.find(qn("w:tblGrid"))
+    if grid is not None:
+        for gc, w in zip(grid.findall(qn("w:gridCol")), widths_mm):
+            gc.set(qn("w:w"), str(int(round(w * TWIPS_PER_MM))))
+    for row in table.rows:
+        trPr = row._tr.get_or_add_trPr()
+        trPr.append(_make("w:cantSplit"))
+        for idx, cell in enumerate(row.cells):
+            cell.width = Mm(widths_mm[idx])
+            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    return table
+
+
+def add_equation(doc, block: EquationBlock, ctx: _Ctx) -> None:
+    spec = ctx.spec
+    image_path = block.path
+    width, height = block.width_mm, block.height_mm
+    if not image_path or not Path(image_path).exists():
+        from .refs import render_latex_png
+        try:
+            image_path, width, height = render_latex_png(block.latex, fontsize=14.0)
+        except Exception:
+            text = block.latex
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r = p.add_run(text)
+            format_run(r, latin_font=fontlib.canonical_family(spec.defaults.latin_font),
+                       cs_font=fontlib.canonical_family(spec.defaults.font),
+                       size_pt=spec.defaults.size_pt, color=spec.defaults.color,
+                       bold=False, italic=False, underline=False, strike=False,
+                       rtl=False, vertical=None)
+            return
+    available = (spec.page.width_mm - spec.page.margins.left
+                 - spec.page.margins.right)
+    widths = [available * 0.12, available * 0.76, available * 0.12]
+    rtl = spec.page.rtl or ctx.default_direction == "rtl"
+    table = _plain_table(doc, 1, 3, widths, ctx, rtl)
+    row = table.rows[0]
+    # Column order in OOXML is logical: with bidiVisual the number ends up on
+    # the outer edge (left for RTL, right for LTR).
+    img_p = row.cells[1].paragraphs[0]
+    img_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    img_p.paragraph_format.space_before = Pt(4)
+    img_p.paragraph_format.space_after = Pt(4)
+    max_w = available * 0.74
+    add_w = min(width or max_w, max_w)
+    add_h = (height * add_w / width) if (width and height and width > 0) else None
+    run = img_p.add_run()
+    kwargs = {"width": Mm(add_w)}
+    if add_h:
+        kwargs["height"] = Mm(add_h)
+    run.add_picture(image_path, **kwargs)
+
+    num_p = row.cells[2].paragraphs[0]
+    num_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if block.number is not None:
+        text = localize_digits(spec, f"({block.number})")
+        r = num_p.add_run(text)
+        format_run(r, latin_font=fontlib.canonical_family(spec.defaults.latin_font),
+                   cs_font=fontlib.canonical_family(spec.defaults.font),
+                   size_pt=spec.defaults.size_pt, color=spec.defaults.color,
+                   bold=False, italic=False, underline=False, strike=False,
+                   rtl=False, vertical=None)
+    num_p.paragraph_format.keep_with_next = False
+    if block.label:
+        _wrap_bookmark(num_p, ctx, block.label)
+
+
+def add_toc(doc, block: TocBlock, ctx: _Ctx) -> None:
+    spec = ctx.spec
+    rtl = spec.page.rtl or ctx.default_direction == "rtl"
+    title_p = doc.add_paragraph()
+    title_p.paragraph_format.space_before = Pt(14)
+    title_p.paragraph_format.space_after = Pt(8)
+    title_p.paragraph_format.keep_with_next = True
+    if rtl:
+        _ensure(title_p._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+    title_run = title_p.add_run(block.title)
+    format_run(title_run, latin_font=fontlib.canonical_family(spec.defaults.latin_font),
+               cs_font=fontlib.canonical_family(spec.defaults.font),
+               size_pt=max(spec.defaults.size_pt + 3, 15.0),
+               color=spec.defaults.color, bold=True, italic=False,
+               underline=False, strike=False, rtl=rtl, vertical=None)
+    if not block.entries:
+        return
+    available = (spec.page.width_mm - spec.page.margins.left
+                 - spec.page.margins.right)
+    widths = [available * 0.86, available * 0.14]
+    table = _plain_table(doc, len(block.entries), 2, widths, ctx, rtl)
+    latin = fontlib.canonical_family(spec.defaults.latin_font)
+    cs = fontlib.canonical_family(spec.defaults.font)
+    size = max(8.0, spec.defaults.size_pt - 1.0)
+    for r_idx, entry in enumerate(block.entries):
+        row = table.rows[r_idx]
+        title_cell = row.cells[0].paragraphs[0]
+        if entry.level > 1:
+            title_cell.paragraph_format.left_indent = Mm(5.0 * (entry.level - 1))
+            size_here = size
+        else:
+            size_here = size + (0.5 if block.kind != "toc" else 0.0)
+        if rtl:
+            _ensure(title_cell._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+        fmt = dict(latin_font=latin, cs_font=cs, size_pt=size_here,
+                   color=spec.defaults.color, bold=False, italic=False,
+                   underline=False, strike=False, rtl=rtl, vertical=None)
+        if entry.anchor:
+            _add_internal_link(title_cell, entry.anchor, entry.title, fmt)
+        else:
+            run = title_cell.add_run(entry.title)
+            format_run(run, **fmt)
+        page_cell = row.cells[1].paragraphs[0]
+        page_cell.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if rtl:
+            _ensure(page_cell._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+        page_fmt = dict(fmt)
+        page_fmt["rtl"] = False
+
+        def apply_page(run, pf=page_fmt):
+            format_run(run, **pf)
+
+        cached = str(entry.page) if entry.page is not None else "1"
+        bookmark = _bookmark_name(entry.anchor)
+        _add_complex_field(page_cell, f"PAGEREF {bookmark} \\h", cached, apply_page)
 
 
 # ---------------------------------------------------------------------------
@@ -1185,6 +1439,16 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
 
     add_blocks(doc, spec, ctx)
 
+    if any(isinstance(b, TocBlock) for b in spec.blocks):
+        # Ask Word to refresh PAGEREF fields (TOC / lists page numbers) on open.
+        try:
+            settings = doc.settings.element
+            if settings.find(qn("w:updateFields")) is None:
+                el = _make("w:updateFields", **{"w:val": "true"})
+                settings.append(el)
+        except Exception:
+            pass
+
     _apply_metadata(doc, spec)
     doc.save(str(out_path))
 
@@ -1205,13 +1469,16 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
             report = embed_fonts(out_path, font_map)
             embedded = report["embedded"]
 
-    return {
+    report = {
         "path": str(out_path),
         "format": "docx",
         "blocks": len(spec.blocks),
         "fonts_embedded": embedded,
         "size_bytes": out_path.stat().st_size,
     }
+    if spec.warnings:
+        report["warnings"] = list(spec.warnings)
+    return report
 
 
 def add_blocks(doc, spec: DocumentSpec, ctx: _Ctx | None = None) -> None:
@@ -1227,6 +1494,12 @@ def add_blocks(doc, spec: DocumentSpec, ctx: _Ctx | None = None) -> None:
         elif isinstance(block, ImageBlock):
             ctx.in_list = False
             add_image(doc, block, ctx)
+        elif isinstance(block, EquationBlock):
+            ctx.in_list = False
+            add_equation(doc, block, ctx)
+        elif isinstance(block, TocBlock):
+            ctx.in_list = False
+            add_toc(doc, block, ctx)
         elif isinstance(block, PageBreakBlock):
             ctx.in_list = False
             doc.add_page_break()

@@ -21,6 +21,7 @@ from . import fonts as fontlib
 from .model import (
     DividerBlock,
     DocumentSpec,
+    EquationBlock,
     HeaderFooter,
     ImageBlock,
     PageBreakBlock,
@@ -28,7 +29,9 @@ from .model import (
     SpacerBlock,
     TableBlock,
     TextBlock,
+    TocBlock,
 )
+from .refs import caption_text, labels_for, localize_digits
 from .text import (
     detect_direction,
     format_list_number,
@@ -208,6 +211,21 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
             styles.append("vertical-align:super;font-size:70%")
         if run.subscript:
             styles.append("vertical-align:sub;font-size:70%")
+        if run.image:
+            data = Path(run.image).read_bytes()
+            b64 = base64.b64encode(data).decode("ascii")
+            dims = []
+            if run.height_mm:
+                dims.append(f"height:{run.height_mm:g}mm")
+            if run.width_mm:
+                dims.append("width:auto")
+            img = (f'<img src="data:{_sniff_mime(data)};base64,{b64}" '
+                   f'style="{";".join(dims)};vertical-align:middle">')
+            if run.link:
+                out.append(f'<a href="{html.escape(run.link, quote=True)}">{img}</a>')
+            else:
+                out.append(img)
+            continue
 
         cs_stack = _font_stack(run.font or default_cs)
         latin_stack = _font_stack(run.font or default_latin)
@@ -261,9 +279,13 @@ def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> st
 
     if block.is_heading:
         level = min(max(block.level or 1, 1), 6)
-        return f'<h{level} dir="{direction}"{style_attr}>{body}</h{level}>'
+        id_attr = (f' id="{html.escape(block.label, quote=True)}"'
+                   if block.label else "")
+        return f'<h{level}{id_attr} dir="{direction}"{style_attr}>{body}</h{level}>'
     if block.kind == "title":
-        return f'<h1 dir="{direction}"{style_attr}>{body}</h1>'
+        id_attr = (f' id="{html.escape(block.label, quote=True)}"'
+                   if block.label else "")
+        return f'<h1{id_attr} dir="{direction}"{style_attr}>{body}</h1>'
     if block.kind == "code":
         return f'<pre dir="{direction}"{style_attr}>{body}</pre>'
     if block.kind == "quote":
@@ -347,8 +369,21 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     colors = ["#f2f2f2"]
     widths = block.widths_pct or [100.0 / n_cols] * n_cols
     size = block.size_pt or ctx.spec.defaults.size_pt
+    prefix = ""
+    if block.caption:
+        label, body = caption_text(ctx.spec, "table", block.number, block.caption)
+        cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
+        cap_dir = ctx.of(f"{label} {body}")
+        id_attr = (f' id="{html.escape(block.label, quote=True)}"'
+                   if block.label else "")
+        label_html = f"<b>{esc(label)}</b>" if label else ""
+        sep = ": " if label and body else ""
+        prefix = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
+                  f'font-size:{cap_size:.1f}pt;color:#444;margin:8pt 0 2pt 0;'
+                  f'break-after:avoid">{label_html}{sep}{esc(body)}</div>')
 
     parts = [
+        prefix,
         '<table dir="%s" style="width:100%%;border-collapse:collapse;'
         'margin:6pt 0 10pt 0;table-layout:fixed;font-size:%.1fpt;'
         'font-family:%s">' % (direction, size, _font_stack(block.font or section_font))
@@ -362,7 +397,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
         tag = "th" if is_header else "td"
-        parts.append("<tr>")
+        parts.append('<tr style="break-inside:avoid">')
         for value in row:
             cell_styles = [f"border:{border}", "padding:%gpt" % block.cell_padding_pt,
                            "vertical-align:middle"]
@@ -386,7 +421,7 @@ def _inline_breaks(text: str) -> str:
     return esc(text).replace("\n", "<br>")
 
 
-def _image_html(block: ImageBlock) -> str:
+def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
     if block.data is not None:
         mime = _sniff_mime(block.data)
         b64 = base64.b64encode(block.data).decode("ascii")
@@ -404,11 +439,84 @@ def _image_html(block: ImageBlock) -> str:
     align = "center" if block.align in ("auto", "center") else block.align
     margin = {"center": "6pt auto", "right": "6pt 0 6pt auto",
               "left": "6pt auto 6pt 0"}.get(align, "6pt auto")
-    html_img = f'<div style="text-align:center"><img src="{src}" style="{style};margin:{margin}"></div>'
+    id_attr = (f' id="{html.escape(block.label, quote=True)}"'
+               if block.label else "")
+    caption_html = ""
     if block.caption:
-        html_img += (f'<div style="text-align:center;font-size:9pt;color:#666;'
-                     f'margin-top:2pt">{esc(block.caption)}</div>')
-    return html_img
+        if spec is not None:
+            label, body = caption_text(spec, "figure", block.number, block.caption)
+            size = max(7.0, spec.defaults.size_pt - 1.5)
+            label_html = f"<b>{esc(label)}</b>" if label else ""
+            sep = ": " if label and body else ""
+            caption_html = (
+                f'<figcaption style="text-align:center;font-size:{size:.1f}pt;'
+                f'color:#444;margin-top:3pt">{label_html}{sep}{esc(body)}'
+                f'</figcaption>')
+        else:
+            caption_html = (f'<figcaption style="text-align:center;font-size:9pt;'
+                            f'color:#666;margin-top:2pt">{esc(block.caption)}'
+                            f'</figcaption>')
+    return (f'<figure{id_attr} style="margin:6pt 0 10pt 0;text-align:center;'
+            f'break-inside:avoid">'
+            f'<img src="{src}" style="{style};margin:{margin}">'
+            f'{caption_html}</figure>')
+
+
+def _equation_html(block: EquationBlock, spec: DocumentSpec) -> str:
+    if not block.path:
+        return (f'<p dir="ltr" style="text-align:center;font-family:monospace">'
+                f'{esc(block.latex)}</p>')
+    b64 = base64.b64encode(Path(block.path).read_bytes()).decode("ascii")
+    dims = []
+    if block.width_mm:
+        dims.append(f"width:{block.width_mm:g}mm")
+    if block.height_mm:
+        dims.append(f"height:{block.height_mm:g}mm")
+    number = ""
+    if block.number is not None:
+        number = localize_digits(spec, f"({block.number})")
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    number_cell = (f'<td style="width:12%;text-align:center;vertical-align:middle;'
+                   f'font-size:{spec.defaults.size_pt:g}pt;direction:ltr">'
+                   f'{esc(number)}</td>')
+    img_cell = (f'<td style="width:76%;text-align:center;vertical-align:middle">'
+                f'<img src="data:image/png;base64,{b64}" '
+                f'style="{";".join(dims)};max-width:100%;vertical-align:middle"></td>')
+    empty_cell = '<td style="width:12%"></td>'
+    # Logical order: spacer, equation, number.  An RTL table draws the last
+    # cell on the left, so the number sits on the end side in both languages.
+    cells = empty_cell + img_cell + number_cell
+    return (f'<table dir="{"rtl" if rtl else "ltr"}" '
+            f'style="width:100%;border-collapse:collapse;margin:6pt 0;'
+            f'break-inside:avoid"><tr>{cells}</tr></table>')
+
+
+def _toc_html(block: TocBlock, ctx: _Direction, spec: DocumentSpec) -> str:
+    labels = labels_for(spec)
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    direction = "rtl" if rtl else "ltr"
+    title_size = max(spec.defaults.size_pt + 3, 15.0)
+    title = (f'<div dir="{direction}" style="font-size:{title_size:.1f}pt;'
+             f'font-weight:700;margin:14pt 0 8pt 0;break-after:avoid">'
+             f'{esc(block.title)}</div>')
+    if not block.entries:
+        return title
+    rows = []
+    for entry in block.entries:
+        indent = 5.0 * max(entry.level - 1, 0) if block.kind == "toc" else 0.0
+        pad = f"padding-inline-start:{indent:g}mm" if indent else ""
+        link = (f'<a href="#{html.escape(entry.anchor, quote=True)}" '
+                f'style="color:inherit;text-decoration:none">{esc(entry.title)}</a>'
+                if entry.anchor else esc(entry.title))
+        page = "" if entry.page is None else localize_digits(spec, str(entry.page))
+        rows.append(
+            f'<tr style="break-inside:avoid">'
+            f'<td style="{pad};padding:1.5pt 0;text-align:{"right" if rtl else "left"}">{link}</td>'
+            f'<td style="width:10%;padding:1.5pt 0;text-align:{"left" if rtl else "right"};'
+            f'direction:ltr">{page}</td></tr>')
+    return (title + f'<table dir="{direction}" style="width:100%;border-collapse:collapse;'
+            f'font-size:{max(spec.defaults.size_pt - 0.5, 8.0):g}pt;margin:0 0 8pt 0">'
+            + "".join(rows) + "</table>")
 
 
 def _sniff_mime(data: bytes) -> str:
@@ -467,7 +575,11 @@ def render_html(spec: DocumentSpec) -> str:
         elif isinstance(block, TableBlock):
             body.append(_table_html(block, ctx, section_font))
         elif isinstance(block, ImageBlock):
-            body.append(_image_html(block))
+            body.append(_image_html(block, spec))
+        elif isinstance(block, EquationBlock):
+            body.append(_equation_html(block, spec))
+        elif isinstance(block, TocBlock):
+            body.append(_toc_html(block, ctx, spec))
         elif isinstance(block, PageBreakBlock):
             body.append('<div class="pb"></div>')
         elif isinstance(block, SpacerBlock):

@@ -51,6 +51,13 @@ font: Vazirmatn               latin_font, font_size: 12, color, line_spacing, al
 header: متن سربرگ             # footer too; containing {page}/{total} = page numbers
 page_numbers: "صفحه {page} از {total}"    # or true
 digits: fa                    # fa|en for page numbers; quotes: true; lists: native
+toc: true                     # or toc: 2 (levels) / toc: "فهرست مطالب"
+heading_numbers: true         # 1, 1-1, 1-1-1 on headings (levels 1-3)
+bookmarks: true               # PDF outline (auto when toc is on)
+list_of_figures: true         # list_of_tables too; a string sets the title
+figure_label: "شکل {n}"       # table_label, equation_label, references_title
+citation_style: numeric       # numeric [1] or author-year (Name, 2020)
+refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 ---
 ```
 
@@ -58,13 +65,27 @@ Bundled free families that need no installation: `Vazirmatn` (fallback),
 `Sahel`, `Samim` (regular + bold).  Any installed Windows font (`B Nazanin`,
 `B Yekan`, …) also works in `font:`; `virasta fonts` lists both sets.
 
-Body syntax: `#`…`######` headings · paragraphs · `**bold**` `*italic*`
-`_italic_` `~~strike~~` `` `code` `` `[text](url)` `<u>underline</u>`
-`<sup>1</sup>` `<sub>2</sub>` `<br>` · hard line break = two trailing spaces ·
-`-` `*` `+` bullets · `1.` / `1)` numbers (Persian digits work; nest with 2+
-spaces) · `> quote` · ```` ``` ```` code fences · pipe tables with a `|---|`
-row (dashes set column widths when they differ) · `---` rule ·
-`<!-- pagebreak -->` · `![caption](img.png){width=80mm}` on its own line.
+Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs ·
+`**bold**` `*italic*` `_italic_` `~~strike~~` `` `code` `` `[text](url)`
+`<u>underline</u>` `<sup>1</sup>` `<sub>2</sub>` `<br>` · hard line break =
+two trailing spaces · `-` `*` `+` bullets · `1.` / `1)` numbers (Persian
+digits work; nest with 2+ spaces) · `> quote` · ```` ``` ```` code fences ·
+pipe tables with a `|---|` row (dashes set column widths when they differ) ·
+`---` rule · `<!-- pagebreak -->` ·
+`![caption](img.png){width=80mm #fig1}` on its own line (the caption is
+numbered automatically: «شکل ۱: caption»; `numbered=false` turns that off) ·
+a line `: caption {#tbl1}` directly below a table = its caption above the
+table · `@fig1`, `@tbl1`, `@eq1` = cross references («شکل ۱») ·
+`$$ E = mc^2 $$ {#eq1}` = numbered display equation and `$x^2$` inline math
+(LaTeX via matplotlib: `pip install "virasta[math]"`; without it they are
+written as text with a warning) · `[@key]` or `[@a; @b]` = citation from
+`refs:` (the references section is generated at the end).
+
+One resolver (`virasta.refs`) numbers figures/tables/equations, replaces
+cross references and citations, numbers headings and builds the TOC, lists and
+bibliography before any writer runs, so DOCX, Chrome PDF and lite PDF always
+agree.  Warnings cover duplicate labels, unknown `@label`s, citations with no
+`refs:`, missing citation keys, and equations without matplotlib.
 
 ## docx
 

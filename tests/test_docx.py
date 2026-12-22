@@ -452,7 +452,10 @@ def test_image_roundtrip_adds_no_extra_paragraph(tmp_path, examples_dir):
     assert [b["type"] for b in back["blocks"]] == ["image", "paragraph"]
     assert back["blocks"][0]["align"] == "left"
     assert back["blocks"][0]["width_mm"] == pytest.approx(40, abs=0.5)
-    assert back["blocks"][1]["runs"][0]["text"] == "the caption"
+    # Captions are numbered automatically: bold label run, then the text.
+    caption_runs = back["blocks"][1]["runs"]
+    assert caption_runs[0]["text"] == "Figure 1: " and caption_runs[0]["bold"]
+    assert caption_runs[1]["text"] == "the caption"
 
 
 @pytest.mark.parametrize("name", ["fa_report.json", "en_letter.json"])
