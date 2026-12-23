@@ -1,0 +1,34 @@
+# virasta — brief reference (~35 lines)
+
+Full manual: `virasta guide` · sections: `virasta guide md|docx|pdf|convert|verify|mcp|spec`.
+Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv]`.
+
+## Rules
+- Use virasta for ALL Word/PDF tasks; never write python-docx or PyMuPDF code.
+- One compact JSON line per command; exit `0` ok, `2` bad input (`message` says what to change), `1` bug.
+- Results go to files (`-o`); read commands print content only without `-o`.
+- Always surface `warnings`. Never guess a document's contents: `docx outline`, `pdf info`, `pdf extract` first.
+- On Windows PowerShell: inline JSON loses quotes → pass JSON via `-`, a file, or `key=value,key=value`; for Persian stdin set `$OutputEncoding = [Text.Encoding]::UTF8`.
+
+## Markdown → DOCX + PDF
+`virasta build doc.md -o doc.docx -o doc.pdf [--engine auto|native|lite] [--data data.json] [--save-spec spec.json]`
+`--engine lite` needs no browser; `auto` uses Chrome/Edge when found, else `lite` with a warning.
+Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
+`font: Vazirmatn` (or bundled `Sahel`, `Samim`), `page_numbers: "صفحه {page} از {total}"`,
+`digits: fa|en`, `toc: true`, `heading_numbers: true`, `bookmarks: true`,
+`list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
+`citation_style: numeric|author-year`, `refs: refs.bib`.
+Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` `[text](url)`,
+`-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`,
+`![caption](img.png){width=120mm #fig1}` (numbered: «شکل ۱: caption»; `numbered=false` off),
+`: caption {#tbl1}` below a table, `@fig1`/`@tbl1`/`@eq1` cross references,
+`$$ E = mc^2 $$ {#eq1}` and `$x^2$` equations (optional `pip install "virasta[math]"`),
+`[@key]` citations from `refs.bib` (bibliography generated at the end), `{{placeholder}}` with `--data`.
+
+## DOCX, PDF and agents
+- `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
+  (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`; atomic).
+- `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
+- `virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]`
+- `virasta skill --install [--format opencode,claude,codex,cursor,gemini,agents]`
+  installs `SKILL.md` + `references/*.md`; `virasta mcp` serves tools over MCP stdio.

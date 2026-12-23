@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here.
 
+## 1.5.0 — 2026-12-23
+
+Agent experience (roadmap phase 2).
+
+### Added
+
+* **Standard skill package.**  `virasta/SKILL.md` is now a compact entry
+  point; `virasta skill --install` writes `SKILL.md` plus generated
+  `references/{md,docx,pdf,convert,verify,mcp,spec}.md` (sections of
+  `AGENT_GUIDE.md` / `SPEC_REFERENCE.md`, so they never drift).  New
+  `--format opencode,claude,agents,codex,cursor,gemini` selects targets;
+  default remains OpenCode, Claude Code and generic agents.
+* **`virasta guide --brief`**: a ~35-line cheat sheet for cheap token use;
+  `virasta guide` still prints the full manual.
+* **`virasta prompt --task lab-report|article|letter|cv`** appends
+  task-specific requirements to the copy-paste prompt (English or `--lang fa`).
+* **`virasta mcp`**: newline-delimited JSON-RPC 2.0 (MCP stdio) server with
+  `guide`, `build`, `docx_outline`, `docx_edit`, `pdf_info`, `pdf_extract`,
+  `pdf_search`, `doctor` and `fonts` tools.  Every tool delegates to the CLI,
+  so results and warnings match exactly (`tests/test_mcp.py`).
+* **Helpful typo suggestion** for unknown front-matter keys
+  (`fint: Vazirmatn` → `did you mean 'font'?`).
+
 ## 1.4.2 — 2026-12-23
 
 Project maturity: community files, linting and cross-platform CI.

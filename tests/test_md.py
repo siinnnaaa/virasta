@@ -199,6 +199,8 @@ def test_title_is_not_duplicated():
 def test_front_matter_errors():
     with pytest.raises(SpecError, match="unknown front-matter key 'foo'"):
         convert("---\nfoo: 1\n---\nمتن")
+    with pytest.raises(SpecError, match="did you mean 'font'"):
+        convert("---\nfint: Vazirmatn\n---\nمتن")
     with pytest.raises(SpecError, match="key: value"):
         convert("---\njust text\n---\nمتن")
     with pytest.raises(SpecError, match="close the front matter"):

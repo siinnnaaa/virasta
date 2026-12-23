@@ -21,9 +21,17 @@ writing python-docx, PyMuPDF, openpyxl-style or ReportLab code.
   the PDF is listed under `skipped`).
 - `warnings` in a result = the file was produced, but something was substituted
   (fallback font, scaled stamp text, unfilled placeholder). Tell the user.
+- Start cheap: `virasta guide --brief` prints a ~35-line cheat sheet;
+  `virasta guide <topic>` prints one section (`md`, `docx`, `pdf`, `convert`,
+  `verify`, `spec`).
 - In a browser chat with a Python sandbox (no skill file): `virasta prompt`
   prints the copy-paste bootstrap (install, `virasta guide`, build with
-  `--engine lite`, return the files); `virasta prompt --lang fa` is Persian.
+  `--engine lite`, return the files); `virasta prompt --lang fa --task lab-report`
+  is Persian with task-specific requirements (`lab-report`, `article`,
+  `letter`, `cv`).
+- Install the skill for your agent with `virasta skill --install` (or
+  `--format claude,codex,cursor,gemini,opencode,agents`); it writes `SKILL.md`
+  plus generated `references/*.md`. Tool-calling clients can run `virasta mcp`.
 - Inline JSON in an argument loses its quotes under Windows PowerShell. Pass
   JSON through stdin (`--ops -`, `--data -`) or a file, or use
   `key=value,key=value` for `--data` / `--fill`.
@@ -177,6 +185,17 @@ letters wrong (`این` → `ا…ن`); use Chrome/Edge when text must be search
 After producing a file, check it cheaply: `pdf info` (page count),
 `pdf render` + look at the image, `docx outline` (did the edit land?), and
 `pdf search` (is the text there?). Report the output paths to the user.
+
+## mcp
+
+`virasta mcp` runs a newline-delimited JSON-RPC 2.0 (MCP stdio) server for
+tool-calling agents.  Register it as `command: "virasta", args: ["mcp"]`.
+Tools: `guide`, `build` (pass Markdown or a JSON spec in `content` and output
+paths in `out`), `docx_outline`, `docx_edit`, `pdf_info`, `pdf_extract`,
+`pdf_search`, `doctor`, `fonts`.  Every tool delegates to the CLI, so the
+result is the same JSON and `warnings` as on the command line.  `initialize`,
+`tools/list`, `tools/call` and `ping` are supported; errors come back as
+`isError: true` with a message saying what to fix.
 
 ## spec
 

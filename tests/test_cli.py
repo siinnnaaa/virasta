@@ -398,6 +398,11 @@ def test_guide_and_skill(capsys, tmp_path):
     code = main(["guide", "spec"])
     assert "runs" in capsys.readouterr().out
 
+    code = main(["guide", "--brief"])
+    brief = capsys.readouterr().out
+    assert code == 0 and "## Rules" in brief and "## Markdown" in brief
+    assert len(brief.splitlines()) < 60
+
     code, data = run(["guide", "nope"], capsys)
     assert code == 2 and "no guide topic" in data["message"] and "docx" in data["message"]
 
@@ -406,8 +411,15 @@ def test_guide_and_skill(capsys, tmp_path):
     assert code == 0 and capsys.readouterr().out == skill
     target = tmp_path / "agent" / "skills" / "virasta"
     code, data = run(["skill", "--dir", str(target)], capsys)
-    assert data == {"ok": True, "installed": [str(target / "SKILL.md")]}
+    assert code == 0 and str(target / "SKILL.md") in data["installed"]
     assert (target / "SKILL.md").read_text(encoding="utf-8") == skill
+    assert (target / "references" / "md.md").exists()
+    assert (target / "references" / "spec.md").exists()
+    assert (target / "references" / "md.md").read_text(encoding="utf-8").startswith("## md")
+
+    code, data = run(["skill", "--format", "unknown"], capsys)
+    assert code == 2 and "unknown skill format" in data["message"]
+    assert [p.name for p in cli._skill_targets("claude,codex")] == ["virasta", "virasta"]
 
 
 def test_prompt_command(capsys):
@@ -419,6 +431,9 @@ def test_prompt_command(capsys):
     code = main(["prompt", "--lang", "fa"])
     fa = capsys.readouterr().out
     assert code == 0 and "ویراستا" in fa and "virasta guide" in fa
+    code = main(["prompt", "--task", "lab-report"])
+    task = capsys.readouterr().out
+    assert code == 0 and "lab report" in task and "Task-specific" in task
 
 
 def test_project_skill_copy_matches_the_package():

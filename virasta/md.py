@@ -893,8 +893,11 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
                 else:
                     spec[name] = inner
         else:
+            import difflib
+            hint = difflib.get_close_matches(key, OPTION_KEYS, n=1, cutoff=0.6)
+            suggestion = f" did you mean {hint[0]!r}?" if hint else ""
             raise SpecError(
-                f"unknown front-matter key {key!r}; valid keys: "
+                f"unknown front-matter key {key!r};{suggestion} valid keys: "
                 + ", ".join(sorted(OPTION_KEYS)), "front matter")
 
     if page_numbers:

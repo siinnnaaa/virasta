@@ -33,6 +33,8 @@ from .model import DocumentSpec, SpecError, parse_spec
 from .pdf_lite import build_pdf_lite
 from .pdf_writer import BrowserNotFound, RenderError, build_pdf, find_browser
 
+from . import mcp as mcp_server
+
 _MARKDOWN_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
 
 
@@ -626,7 +628,14 @@ def _topics(text: str) -> list[str]:
             if line.startswith("## ")]
 
 
+def _brief_text() -> str:
+    return (Path(__file__).with_name("BRIEF.md")).read_text(encoding="utf-8")
+
+
 def cmd_guide(args) -> None:
+    if args.brief:
+        sys.stdout.write(_brief_text())
+        return
     text = _guide_text()
     if args.topic == "spec":
         text = _spec_text()
@@ -636,37 +645,116 @@ def cmd_guide(args) -> None:
 
 
 SKILL_DIRS = (
-    ("opencode (global)", Path.home() / ".config" / "opencode" / "skills" / "virasta"),
-    ("claude code (global)", Path.home() / ".claude" / "skills" / "virasta"),
-    ("agents (global)", Path.home() / ".agents" / "skills" / "virasta"),
+    ("opencode", Path.home() / ".config" / "opencode" / "skills" / "virasta"),
+    ("claude", Path.home() / ".claude" / "skills" / "virasta"),
+    ("agents", Path.home() / ".agents" / "skills" / "virasta"),
+    ("codex", Path.home() / ".codex" / "skills" / "virasta"),
+    ("cursor", Path.home() / ".cursor" / "skills" / "virasta"),
+    ("gemini", Path.home() / ".gemini" / "skills" / "virasta"),
 )
+DEFAULT_SKILL_FORMATS = ("opencode", "claude", "agents")
+SKILL_REFERENCE_TOPICS = ("md", "docx", "pdf", "convert", "verify", "mcp")
 
 
 def _skill_text() -> str:
     return (Path(__file__).with_name("SKILL.md")).read_text(encoding="utf-8")
 
 
+def _skill_references() -> dict[str, str]:
+    guide = _guide_text()
+    refs = {f"{topic}.md": _section(guide, topic)
+            for topic in SKILL_REFERENCE_TOPICS}
+    refs["spec.md"] = _spec_text()
+    return refs
+
+
+def _skill_targets(formats: str | None) -> list[Path]:
+    """Resolve ``--format`` names (comma-separated) into install folders."""
+    if not formats:
+        wanted = DEFAULT_SKILL_FORMATS
+    else:
+        wanted = tuple(dict.fromkeys(
+            part.strip().lower() for part in formats.split(",") if part.strip()))
+    known = {name for name, _ in SKILL_DIRS}
+    unknown = [name for name in wanted if name not in known]
+    if unknown:
+        raise ValueError(f"unknown skill format {unknown[0]!r}; "
+                         f"choose from {', '.join(sorted(known))}")
+    by_name = dict(SKILL_DIRS)
+    return [by_name[name] for name in wanted]
+
+
 def cmd_skill(args) -> dict:
     text = _skill_text()
-    if not args.install and not args.dir:
+    if not args.install and not args.dir and not args.format:
         sys.stdout.write(text)
         return None
-    targets = [Path(args.dir)] if args.dir else [path for _, path in SKILL_DIRS]
+    refs = _skill_references()
+    targets = ([Path(args.dir)] if args.dir
+               else _skill_targets(args.format))
     written = []
     for target in targets:
         target.mkdir(parents=True, exist_ok=True)
         (target / "SKILL.md").write_text(text, encoding="utf-8", newline="\n")
         written.append(str(target / "SKILL.md"))
+        ref_dir = target / "references"
+        ref_dir.mkdir(parents=True, exist_ok=True)
+        for name, content in refs.items():
+            (ref_dir / name).write_text(content, encoding="utf-8", newline="\n")
+            written.append(str(ref_dir / name))
     return {"installed": written}
 
 
-def _prompt_text(lang: str = "en") -> str:
+_TASK_HINTS = {
+    "lab-report": {
+        "en": "Write a lab report with numbered headings, a TOC, aim/theory/"
+              "method/results/conclusion sections, a table caption, a figure "
+              "caption, $$ equations, `@fig1` cross references and `[@key]` "
+              "citations from refs.bib.",
+        "fa": "یک گزارش‌کار آزمایشگاه با عنوان‌های شماره‌دار، فهرست مطالب، "
+              "بخش‌های هدف/تئوری/روش/نتایج/نتیجه‌گیری، کپشن جدول و شکل، "
+              "معادلهٔ $$...$$، ارجاع @fig1 و استناد [@key] از refs.bib بنویس.",
+    },
+    "article": {
+        "en": "Write a structured academic article (abstract, introduction, "
+              "method, results, discussion, conclusion, references) with "
+              "numbered sections, figure/table captions, equations and "
+              "`citation_style: numeric`.",
+        "fa": "یک مقالهٔ علمی ساختارمند (چکیده، مقدمه، روش، نتایج، بحث، "
+              "نتیجه‌گیری، مراجع) با بخش‌های شماره‌دار، کپشن شکل/جدول، "
+              "فرمول و استناد عددی بنویس.",
+    },
+    "letter": {
+        "en": "Write a formal letter with date, addressee, subject, salutation, "
+              "short body and sign-off; keep it to one page.",
+        "fa": "یک نامهٔ رسمی با تاریخ، گیرنده، موضوع، سلام، متن کوتاه و امضا "
+              "در یک صفحه بنویس.",
+    },
+    "cv": {
+        "en": "Write a concise CV with contact details, education, experience, "
+              "skills and publications; use bullets, no images.",
+        "fa": "یک رزومهٔ کوتاه با اطلاعات تماس، تحصیلات، سابقه، مهارت‌ها و "
+              "مقالات؛ از لیست نشانه‌ای استفاده کن و عکس نگذار.",
+    },
+}
+
+
+def _prompt_text(lang: str = "en", task: str | None = None) -> str:
     name = "CHAT_PROMPT.fa.md" if lang == "fa" else "CHAT_PROMPT.md"
-    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+    text = Path(__file__).with_name(name).read_text(encoding="utf-8")
+    if task:
+        hint = _TASK_HINTS[task][lang]
+        header = "## Task-specific requirements" if lang == "en" else "## الزامات خاص این کار"
+        text = text.rstrip() + f"\n\n{header}\n{hint}\n"
+    return text
 
 
 def cmd_prompt(args) -> None:
-    sys.stdout.write(_prompt_text(args.lang))
+    sys.stdout.write(_prompt_text(args.lang, getattr(args, "task", None)))
+
+
+def cmd_mcp(args) -> None:
+    mcp_server.serve()
 
 
 # ---------------------------------------------------------------------------
@@ -762,20 +850,30 @@ def build_parser() -> argparse.ArgumentParser:
     g = sub.add_parser("guide", help="print the reference for agents")
     g.add_argument("topic", nargs="?", default=None,
                    help="md, docx, pdf, spec or another section name")
+    g.add_argument("--brief", action="store_true",
+                   help="print a ~35-line cheat sheet instead of the full manual")
     g.set_defaults(func=cmd_guide)
 
     s = sub.add_parser("skill", help="print or install the agent skill file")
     s.add_argument("--install", action="store_true",
-                   help="write SKILL.md into the global agent skill folders")
+                   help="write SKILL.md and references/ into the global agent skill folders")
     s.add_argument("--dir", default=None,
                    help="install into this folder instead (e.g. .opencode/skills/virasta)")
+    s.add_argument("--format", default=None,
+                   help="comma-separated skill targets: "
+                        "opencode,claude,agents,codex,cursor,gemini")
     s.set_defaults(func=cmd_skill)
 
     pr = sub.add_parser("prompt",
                         help="print a copy-paste prompt for a chat model with a Python sandbox")
     pr.add_argument("--lang", choices=("en", "fa"), default="en",
                     help="prompt language (default: en)")
+    pr.add_argument("--task", choices=tuple(_TASK_HINTS), default=None,
+                    help="append task-specific requirements (lab-report, article, letter, cv)")
     pr.set_defaults(func=cmd_prompt)
+
+    mc = sub.add_parser("mcp", help="serve virasta tools over MCP stdio")
+    mc.set_defaults(func=cmd_mcp)
 
     pdf = sub.add_parser("pdf", help="PDF operations")
     psub = pdf.add_subparsers(dest="pdf_command", required=True)

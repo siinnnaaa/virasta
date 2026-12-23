@@ -35,7 +35,7 @@
 - 🔤 **فونت‌هایی که همراه می‌آیند** — وزیرمتن، ساحل و صمیم (Regular + Bold) بدون نیاز به نصب؛ فونت‌های نصب‌شدهٔ ویندوز مثل B Nazanin هم پشتیبانی می‌شوند.
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
-- 🧪 **آزموده** — ۲۴۸ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
+- 🧪 **آزموده** — ۲۵۳ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
 
 </div>
 
@@ -61,15 +61,17 @@ $ virasta build examples/fa_report.md -o out/report.docx -o out/report.pdf
 
 ## 🤖 For AI agents
 
-1. **Read the manual:** `virasta guide` prints about 150 lines of Markdown;
-   `virasta guide md` / `docx` / `pdf` / `convert` / `verify` / `spec` prints
-   one section.  Run it before the first command of a session.
-2. **Or use the skill:** `virasta skill --install` writes `SKILL.md` into
-   `~/.config/opencode/skills/virasta`, `~/.claude/skills/virasta` and
-   `~/.agents/skills/virasta` (OpenCode, Claude Code, other agents) and
-   answers with `{"ok":true,"installed":[…]}`.  `virasta skill --dir DIR`
-   chooses another folder (e.g. `.opencode/skills/virasta` in a project);
-   `virasta skill` only prints the file.
+1. **Read the manual:** `virasta guide --brief` prints a ~35-line cheat
+   sheet; `virasta guide` prints the full manual, and `virasta guide md` /
+   `docx` / `pdf` / `convert` / `verify` / `mcp` / `spec` prints one section.
+   Run `guide --brief` (or `guide`) before the first command of a session.
+2. **Or use the skill:** `virasta skill --install` installs `SKILL.md` and
+   generated `references/*.md` for OpenCode, Claude Code and generic agents
+   (`--format opencode,claude,agents,codex,cursor,gemini` selects targets,
+   `--dir DIR` installs into one folder such as `.opencode/skills/virasta`),
+   and answers with `{"ok":true,"installed":[…]}`.  `virasta skill` only
+   prints `SKILL.md`.  Tool-calling clients can register
+   `command: virasta, args: ["mcp"]` — see `virasta guide mcp`.
 3. **In a browser chat with a Python sandbox:** `virasta prompt` prints a
    copy-paste instruction (install from GitHub/PyPI, read the guide, build with
    `--engine lite`, return the files); `virasta prompt --lang fa` is Persian.
@@ -451,7 +453,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.4.2",
+  "version": "1.5.0",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -494,8 +496,10 @@ $ virasta --pretty doctor
 | `pdf decrypt IN -o OUT --password …` | remove password protection |
 | `fonts [--persian-only] [--refresh]` | list installed and bundled families |
 | `doctor [--browser PATH]` | report Python, fonts, Word, browser and library versions |
-| `guide [TOPIC]` | print the agent manual (raw Markdown, not JSON) |
-| `skill [--install \| --dir DIR]` | print or install `SKILL.md` |
+| `guide [TOPIC] [--brief]` | print the agent manual or a ~35-line cheat sheet (raw Markdown, not JSON) |
+| `skill [--install \| --dir DIR \| --format …]` | print or install `SKILL.md` + generated `references/*.md` (`opencode,claude,agents,codex,cursor,gemini`) |
+| `prompt [--lang fa] [--task …]` | print a copy-paste chat bootstrap (`lab-report`, `article`, `letter`, `cv`) |
+| `mcp` | serve `guide`/`build`/`docx_*`/`pdf_*`/`doctor` as MCP tools over stdio |
 
 Global options come before the subcommand: `virasta --version`,
 `virasta --pretty …` (or `VIRASTA_PRETTY=1`).  Page ranges accept
@@ -766,13 +770,16 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.4.2 (2026-12-23).**
+**Status: 1.5.0 (2026-12-23).**
 
 Done:
 
 * Three bundled Persian families (Vazirmatn, Sahel, Samim) and the
   browser-free `lite` PDF engine (`build --engine auto|native|lite`).
 * MIT licence (`LICENSE`).
+* Agent layer: standard skill package (`SKILL.md` + `references/`),
+  `guide --brief`, `prompt --task`, `skill --format`, `virasta mcp`,
+  `llms.txt` and a top-of-README AI block.
 * Academic writing layer: automatic figure/table/equation captions and
   numbering, `@label` cross references, heading numbering, table of contents
   and lists of figures/tables, PDF outline bookmarks, LaTeX equations
