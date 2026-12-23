@@ -36,7 +36,7 @@
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
 - ✍️ **ویراستاری فارسی** — `virasta lint` نیم‌فاصله، حروف عربی، فاصلهٔ علائم، کلمهٔ تکراری و اعداد مختلط را پیدا و با `--fix` اصلاح می‌کند.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
-- 🧪 **آزموده** — ۲۶۶ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
+- 🧪 **آزموده** — ۲۷۱ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
 
 </div>
 
@@ -455,7 +455,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.7.0",
+  "version": "1.0.0",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -774,7 +774,7 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.7.0 (2026-12-23).**
+**Status: 1.0.0 (2026-12-23) — first official public release.**
 
 Done:
 

@@ -61,6 +61,8 @@ _RE_HEADING_LABEL = re.compile(r"\s*\{#([A-Za-z_][A-Za-z0-9_\-.:]*)\}\s*$")
 _RE_CAPTION = re.compile(r"^[ \t]*:[ \t]+(.+?)[ \t]*$")
 _RE_REF_INLINE = re.compile(r"@([A-Za-z_][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)*:?)")
 _RE_CITE_INLINE = re.compile(r"\[@([^\]]+)\]")
+_RE_FOOTNOTE_INLINE = re.compile(r"\[\^([^\]]+)\]")
+_RE_FOOTNOTE_DEF = re.compile(r"^ {0,3}\[\^([^\]]+)\]:[ \t]*(.*)$")
 _RE_ATTR = re.compile(
     r"(?:#([A-Za-z_][A-Za-z0-9_\-.:]*)|([A-Za-z_]+)\s*=\s*(?:\"([^\"]*)\"|([^\s}]+))|"
     r"([A-Za-z_]+))")
@@ -122,6 +124,7 @@ def _starts_block(line: str) -> bool:
                 or _RE_HR.match(line) or _RE_QUOTE.match(line)
                 or _RE_LIST.match(line) or _RE_IMAGE.match(line)
                 or _RE_PAGEBREAK.match(line) or line.lstrip().startswith("<!--")
+                or _RE_FOOTNOTE_DEF.match(line)
                 or line.lstrip().startswith("$$"))
 
 
@@ -264,6 +267,12 @@ def _scan(text: str, state: dict, runs: list) -> None:
                     i = j + 1
                     continue
         if ch == "[":
+            m = _RE_FOOTNOTE_INLINE.match(text, i)
+            if m:
+                flush()
+                runs.append(("", {**state, "footnote": m.group(1).strip()}))
+                i = m.end()
+                continue
             m = _RE_CITE_INLINE.match(text, i)
             if m:
                 flush()
@@ -307,7 +316,7 @@ def inline_runs(text: str) -> list[dict]:
     _scan(text, {}, pieces)
     merged: list[tuple[str, dict]] = []
     for chunk, style in pieces:
-        special = any(k in style for k in ("ref", "cite", "math"))
+        special = any(k in style for k in ("ref", "cite", "math", "footnote"))
         if merged and merged[-1][1] == style and not special:
             merged[-1] = (merged[-1][0] + chunk, style)
         else:
@@ -638,6 +647,17 @@ def _read_body(lines: list[str]) -> list[dict]:
             block, i = _read_equation(lines, i)
             blocks.append(block)
             continue
+        fm_def = _RE_FOOTNOTE_DEF.match(line)
+        if fm_def:
+            start = i
+            body = [fm_def.group(2)]
+            i += 1
+            while i < len(lines) and not _is_blank(lines[i]) and not _starts_block(lines[i]):
+                body.append(lines[i].strip())
+                i += 1
+            blocks.append({"type": "footnote_def", "key": fm_def.group(1).strip(),
+                           "text": inline(_join(body))[0], "line": start + 1})
+            continue
         if _RE_FENCE.match(line):
             block, i = _read_code(lines, i)
             blocks.append(block)
@@ -824,6 +844,12 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
             defaults["list_numbering"] = _text(value).lower()
         elif key == "style":
             spec["style"] = _text(value)
+        elif key == "cover":
+            spec["cover"] = bool(value)
+        elif key in ("date", "institution"):
+            meta[key] = _text(value)
+        elif key == "word_toc":
+            spec["word_toc"] = bool(value)
         elif key == "digits":
             digits = _text(value).lower()
             normalize["digits"] = digits
@@ -921,14 +947,15 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
 
 
 OPTION_KEYS = (
-    "align", "author", "bookmarks", "citation_style", "color", "creator",
-    "description", "digits", "equation_label", "figure_label", "font",
+    "align", "author", "bookmarks", "citation_style", "color", "cover",
+    "creator", "date", "description", "digits", "equation_label",
+    "figure_label", "font", "institution",
     "font_size", "footer", "header", "heading_number_depth", "heading_numbers",
     "keywords", "lang", "language", "landscape", "latin_font", "line_spacing",
     "list_of_figures", "list_of_tables", "lists", "margin", "margins",
     "page_numbers", "quotes", "references_title", "refs", "rtl", "size",
     "size_pt", "spec", "style", "subject", "table_label", "title", "toc",
-    "toc_levels", "toc_title",
+    "toc_levels", "toc_title", "word_toc",
 )
 
 
@@ -997,8 +1024,23 @@ def markdown_to_spec(text: str, *, source_dir: str | os.PathLike | None = None,
         raise SpecError("the Markdown has no content", "markdown")
     line_of = [b.pop("line") + body_start for b in blocks]
 
+    footnotes: dict[str, str] = {}
+    kept_blocks: list[dict] = []
+    kept_lines: list[int] = []
+    for block, line in zip(blocks, line_of):
+        if block.get("type") == "footnote_def":
+            footnotes[block["key"]] = block["text"]
+        else:
+            kept_blocks.append(block)
+            kept_lines.append(line)
+    blocks, line_of = kept_blocks, kept_lines
+    if not blocks:
+        raise SpecError("the Markdown has no content", "markdown")
+
     base_dir = os.path.abspath(os.fspath(source_dir)) if source_dir else os.getcwd()
     spec: dict = {"blocks": blocks}
+    if footnotes:
+        spec["footnotes"] = footnotes
     apply_options(spec, options, base_dir)
 
     title = spec.get("meta", {}).get("title", "").strip()
@@ -1007,7 +1049,7 @@ def markdown_to_spec(text: str, *, source_dir: str | os.PathLike | None = None,
         first.get("type") == "title"
         or (first.get("type") == "heading" and first.get("level") == 1)) \
         and (first.get("text") or "".join(r["text"] for r in first.get("runs", []))) == title
-    if title and not first_is_same_title:
+    if title and not first_is_same_title and not options.get("cover"):
         blocks.insert(0, {"type": "title", "text": title, "align": "center"})
         line_of.insert(0, 1)
 
@@ -1047,7 +1089,7 @@ def markdown_to_blocks(text: str, *, source_dir: str | os.PathLike | None = None
                        ) -> list:
     """Markdown fragment -> model block objects (for inserting into a DOCX)."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    blocks = _read_body(lines)
+    blocks = [b for b in _read_body(lines) if b.get("type") != "footnote_def"]
     if not blocks:
         raise SpecError("the Markdown fragment has no content", "markdown")
     from .model import _parse_block, _parse_normalization

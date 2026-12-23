@@ -177,6 +177,7 @@ class Run:
     ref: str | None = None
     cite: str | None = None
     math: str | None = None
+    footnote: str | None = None
     #: Set on a run by the resolver: a rendered inline equation image.
     image: str | None = None
     width_mm: float | None = None
@@ -445,6 +446,9 @@ class DocumentSpec:
     labels: dict[str, str] = field(default_factory=dict)
     citation_style: str = "numeric"
     references: dict[str, dict[str, str]] = field(default_factory=dict)
+    footnotes: dict[str, str] = field(default_factory=dict)
+    cover: bool = False
+    word_toc: bool = False
     warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
@@ -508,11 +512,13 @@ def _parse_run(raw: Any, path: str, norm: Normalization) -> Run:
         ref=_str(d["ref"], f"{path}.ref", allow_empty=False) if d.get("ref") else None,
         cite=_str(d["cite"], f"{path}.cite", allow_empty=False) if d.get("cite") else None,
         math=_str(d["math"], f"{path}.math", allow_empty=False) if d.get("math") else None,
+        footnote=_str(d["footnote"], f"{path}.footnote", allow_empty=False)
+        if d.get("footnote") else None,
     )
     if run.superscript and run.subscript:
         _fail(path, "a run cannot be both superscript and subscript")
-    if sum(1 for value in (run.ref, run.cite, run.math) if value) > 1:
-        _fail(path, "a run can carry only one of 'ref', 'cite' or 'math'")
+    if sum(1 for value in (run.ref, run.cite, run.math, run.footnote) if value) > 1:
+        _fail(path, "a run can carry only one of 'ref', 'cite', 'math' or 'footnote'")
     return run
 
 
@@ -928,7 +934,8 @@ def _parse_meta(raw: Any, path: str) -> dict[str, str]:
         return {}
     d = _as_dict(raw, path)
     out: dict[str, str] = {}
-    for k in ("title", "subject", "author", "keywords", "creator", "description", "language"):
+    for k in ("title", "subject", "author", "keywords", "creator", "description",
+              "language", "date", "institution"):
         if d.get(k) is not None:
             out[k] = _str(d[k], f"{path}.{k}")
     return out
@@ -954,7 +961,7 @@ def _parse_normalization(raw: Any, path: str) -> Normalization:
 
 
 _LABEL_KEYS = ("figure", "table", "equation", "toc", "list_of_figures",
-               "list_of_tables", "references")
+               "list_of_tables", "references", "footnotes")
 
 
 def _parse_labels(raw: Any, path: str) -> dict[str, str]:
@@ -1003,6 +1010,16 @@ def _parse_references(raw: Any, path: str) -> dict[str, dict[str, str]]:
                 value = ", ".join(str(v) for v in value)
             fields[str(name).lower()] = str(value)
         out.setdefault(key.strip(), fields)
+    return out
+
+
+def _parse_footnotes(raw: Any, path: str, norm: Normalization) -> dict[str, str]:
+    if raw is None:
+        return {}
+    d = _as_dict(raw, path)
+    out: dict[str, str] = {}
+    for key, value in d.items():
+        out[str(key)] = _normalize(_str(value, f"{path}.{key}"), norm, f"{path}.{key}")
     return out
 
 
@@ -1056,6 +1073,9 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         labels=_parse_labels(raw.get("labels"), "labels"),
         citation_style=citation_style,
         references=_parse_references(raw.get("references"), "references"),
+        footnotes=_parse_footnotes(raw.get("footnotes"), "footnotes", norm),
+        cover=_bool(raw.get("cover"), "cover"),
+        word_toc=_bool(raw.get("word_toc"), "word_toc"),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.

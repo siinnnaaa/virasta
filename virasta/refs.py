@@ -28,6 +28,7 @@ from .model import (
     DocumentSpec,
     EquationBlock,
     ImageBlock,
+    PageBreakBlock,
     Run,
     TableBlock,
     TextBlock,
@@ -55,6 +56,7 @@ def labels_for(spec: DocumentSpec) -> dict[str, str]:
         "list_of_figures": "فهرست شکل‌ها" if rtl else "List of Figures",
         "list_of_tables": "فهرست جدول‌ها" if rtl else "List of Tables",
         "references": "مراجع" if rtl else "References",
+        "footnotes": "پانویس" if rtl else "Footnotes",
     }
     for key, value in spec.labels.items():
         if value:
@@ -615,9 +617,11 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
             new_blocks.append(block)
     spec.blocks = new_blocks
 
-    # -- 2. references, citations and inline math --------------------------
+    # -- 2. references, citations, footnotes and inline math ---------------
     cited_order: list[str] = []
     cite_numbers: dict[str, int] = {}
+    footnote_order: list[str] = []
+    footnote_numbers: dict[str, int] = {}
     warned_refs: set[str] = set()
     warned_cites: set[str] = set()
     citations_seen = False
@@ -699,10 +703,39 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                         nums.append(f"{n} {locator}" if locator else str(n))
                     run.text = "[" + localize_digits(spec, ", ".join(nums)) + "]"
                 run.cite = None
+            if run.footnote:
+                key = run.footnote
+                run.footnote = None
+                if key not in spec.footnotes:
+                    warnings.append(
+                        f"footnote [^{key}] has no definition; add a line "
+                        f"'[^{key}]: ...' to the Markdown")
+                    run.text = "[^" + key + "]"
+                else:
+                    if key not in footnote_numbers:
+                        footnote_numbers[key] = len(footnote_numbers) + 1
+                        footnote_order.append(key)
+                    run.text = localize_digits(spec, str(footnote_numbers[key]))
+                    run.superscript = True
 
     for block in spec.blocks:
         if isinstance(block, TextBlock):
             resolve_runs(block.runs)
+
+    # -- 2b. footnotes section ---------------------------------------------
+    if footnote_order:
+        title = labels["footnotes"]
+        spec.blocks.append(TextBlock(
+            kind="heading", level=1, text=title, runs=[Run(text=title)],
+            unnumbered=True))
+        size = max(8.0, spec.defaults.size_pt - 1.5)
+        for key in footnote_order:
+            marker = localize_digits(spec, str(footnote_numbers[key]))
+            text = f"{marker} {spec.footnotes[key]}"
+            spec.blocks.append(TextBlock(
+                kind="paragraph", text=text, runs=[Run(text=text)],
+                size_pt=size, indent_left_mm=6, indent_first_mm=-6,
+                space_after_pt=2))
 
     # -- 3. bibliography ---------------------------------------------------
     if spec.references:
@@ -779,12 +812,33 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
             entries=[TocEntry(level=0, title=text, anchor=anchor)
                      for anchor, text in tables],
             title=labels["list_of_tables"], kind="tables"))
-    if generated:
-        position = 0
-        while (position < len(spec.blocks)
-               and isinstance(spec.blocks[position], TextBlock)
-               and spec.blocks[position].kind == "title"):
-            position += 1
-        spec.blocks[position:position] = generated
+    cover_blocks: list = []
+    if spec.cover:
+        meta = spec.meta
+        cover_parts = [
+            (meta.get("title", ""), "title", (spec.defaults.size_pt * 2.2), 0, 16),
+            (meta.get("subject", ""), "paragraph", (spec.defaults.size_pt * 1.4), 0, 10),
+            (meta.get("institution", ""), "paragraph", (spec.defaults.size_pt * 1.2), 0, 10),
+            (meta.get("author", ""), "paragraph", (spec.defaults.size_pt * 1.1), 20, 6),
+            (meta.get("date", ""), "paragraph", spec.defaults.size_pt, 0, 6),
+        ]
+        for text, kind, size, before, after in cover_parts:
+            if not text:
+                continue
+            cover_blocks.append(TextBlock(
+                kind=kind, text=text, runs=[Run(text=text)], align="center",
+                size_pt=size, space_before_pt=before, space_after_pt=after))
+        cover_blocks.append(PageBreakBlock())
+
+    if generated or cover_blocks:
+        if cover_blocks:
+            spec.blocks[0:0] = cover_blocks + generated
+        else:
+            position = 0
+            while (position < len(spec.blocks)
+                   and isinstance(spec.blocks[position], TextBlock)
+                   and spec.blocks[position].kind == "title"):
+                position += 1
+            spec.blocks[position:position] = generated
 
     return warnings
