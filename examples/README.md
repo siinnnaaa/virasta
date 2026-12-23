@@ -10,6 +10,7 @@ you build.
 | `fa_report.json` | The same kind of report as a JSON spec: a `direction: ltr` paragraph, a paragraph built from coloured `runs`, bullets, numbers, an RTL table with `widths_pct`, an image with a caption, a quote, a divider, header / footer and Persian page numbers |
 | `en_letter.json` | LTR letter on Letter-size paper, set in the bundled Vazirmatn: inline formatting, a Persian phrase inside an English sentence, bullets, a table, a quote, a small grey note, English page numbers |
 | `lab_report.md` + `refs.bib` | A complete Persian lab report: numbered headings, TOC, list of figures/tables, figure and table captions (`شکل ۱: …`, `جدول ۱: …`), `@fig-ber`/`@tbl-results`/`@eq-snr` cross references, display `$$…$$` and inline `$…$` equations, BibTeX citations (`[@proakis2008]`) and a generated bibliography, PDF bookmarks and page numbers |
+| `article_ieee.md` | The same academic workflow with `style: ieee`: Letter, Times New Roman 10 pt, `Fig. {n}` / `TABLE {n}`, numbered headings, numeric citations from `refs.bib` |
 | `assets/sample.png` | The 600 × 220 image used by both reports (`assets/sample.png`, relative to the document file) |
 | `README.md` | This file |
 

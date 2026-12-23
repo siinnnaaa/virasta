@@ -15,9 +15,10 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 `--engine lite` needs no browser; `auto` uses Chrome/Edge when found, else `lite` with a warning.
 Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
 `font: Vazirmatn` (or bundled `Sahel`, `Samim`), `page_numbers: "صفحه {page} از {total}"`,
-`digits: fa|en`, `toc: true`, `heading_numbers: true`, `bookmarks: true`,
+`digits: fa|en`, `style: ieee|persian-journal|thesis`, `toc: true`,
+`heading_numbers: true`, `bookmarks: true`,
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
-`citation_style: numeric|author-year`, `refs: refs.bib`.
+`citation_style: numeric|vancouver|author-year|apa`, `refs: refs.bib`.
 Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` `[text](url)`,
 `-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`,
 `![caption](img.png){width=120mm #fig1}` (numbered: «شکل ۱: caption»; `numbered=false` off),

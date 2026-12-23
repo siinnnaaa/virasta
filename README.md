@@ -36,7 +36,7 @@
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
 - ✍️ **ویراستاری فارسی** — `virasta lint` نیم‌فاصله، حروف عربی، فاصلهٔ علائم، کلمهٔ تکراری و اعداد مختلط را پیدا و با `--fix` اصلاح می‌کند.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
-- 🧪 **آزموده** — ۲۶۰ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
+- 🧪 **آزموده** — ۲۶۶ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
 
 </div>
 
@@ -187,6 +187,7 @@ writes to, so the saved spec builds from where it is.
 | `header`, `footer` | text; a value containing `{page}` becomes the page-number line |
 | `page_numbers` | `true`, or a format such as `"صفحه {page} از {total}"` |
 | `digits` | `fa` / `en` for the digits in the text and the page numbers |
+| `style` | ready preset: `ieee`, `persian-journal` or `thesis` (explicit keys win) |
 | `quotes` | `true` turns straight quotes into « » / “ ” |
 | `lists` | `native` writes real Word numbering instead of literal markers |
 | `heading_numbers` | `true` numbers headings (`1`, `1-1`, `1-1-1`); `heading_number_depth` sets the depth (default 3) |
@@ -194,7 +195,7 @@ writes to, so the saved spec builds from where it is.
 | `list_of_figures`, `list_of_tables` | `true` inserts the list after the TOC (a string sets the title) |
 | `bookmarks` | `true` adds PDF outline bookmarks (automatic when `toc` is on) |
 | `figure_label`, `table_label`, `equation_label`, `references_title` | caption / heading templates such as `"شکل {n}"` or `"Figure {n}"` |
-| `refs`, `citation_style` | a BibTeX file relative to the Markdown, and `numeric` (`[1]`) or `author-year` (`(Knuth, 1984)`) |
+| `refs`, `citation_style` | a BibTeX file relative to the Markdown, and `numeric` / `vancouver` (`[1]`) or `author-year` / `apa` (`(Knuth, 1984)`) |
 | `spec` | an object whose keys are merged into the JSON spec (escape hatch) |
 
 An unknown key is an error (exit `2`) that lists the valid keys.
@@ -221,7 +222,7 @@ equations use `$$ E = mc^2 $$ {#eq1}`, inline math uses `$x^2$`; equations are
 typeset with matplotlib (`pip install "virasta[math]"`, without it they are
 written as text with a warning).  Citations `[@key]` or `[@a; @b]` read a
 BibTeX file named by `refs:` and a references section is generated at the end
-(`citation_style: numeric` or `author-year`).  Headings, the TOC, lists of
+(`citation_style: numeric`, `vancouver`, `author-year` or `apa`).  Headings, the TOC, lists of
 figures/tables and PDF bookmarks are covered by the front matter keys above.
 `examples/lab_report.md` (with `examples/refs.bib`) is a complete lab report
 using all of them.
@@ -454,7 +455,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -773,7 +774,7 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.6.0 (2026-12-23).**
+**Status: 1.7.0 (2026-12-23).**
 
 Done:
 

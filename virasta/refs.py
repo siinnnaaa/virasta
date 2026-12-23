@@ -385,20 +385,109 @@ def format_reference(entry: dict[str, str], number: int | None = None,
     return text
 
 
-def _cite_author_year(key: str, entry: dict[str, str]) -> str:
+def _format_authors_apa(entry: dict[str, str]) -> str:
+    authors = [_format_author(a) for a in _author_list(entry)]
+    authors = [a for a in authors if a]
+    if not authors:
+        return ""
+    if len(authors) == 1:
+        return authors[0]
+    if len(authors) == 2:
+        return f"{authors[0]} & {authors[1]}"
+    return ", ".join(authors[:-1]) + f", & {authors[-1]}"
+
+
+def _format_reference_vancouver(entry: dict[str, str],
+                                number: int | None = None, digits=None) -> str:
+    authors = ", ".join(_format_author(a) for a in _author_list(entry)
+                        if _format_author(a))
+    title = entry.get("title", "").strip()
+    year = entry.get("year", "").strip()
+    journal = entry.get("journal", entry.get("journaltitle", "")).strip()
+    volume = entry.get("volume", "").strip()
+    issue = entry.get("number", "").strip()
+    pages = entry.get("pages", "").strip().replace("--", "–")
+    if not authors:
+        authors = title
+        title = ""
+    parts = []
+    if authors:
+        parts.append(authors.rstrip(".") + ".")
+    if title:
+        parts.append(title.rstrip(".") + ".")
+    if journal:
+        parts.append(journal.rstrip(".") + ".")
+    tail = year
+    if volume:
+        tail += f";{volume}"
+        if issue:
+            tail += f"({issue})"
+    if pages:
+        tail += f":{pages}." if tail else f"{pages}."
+    elif tail and not tail.endswith("."):
+        tail += "."
+    if tail:
+        parts.append(tail)
+    url = entry.get("url", "").strip()
+    if url:
+        parts.append(url)
+    text = " ".join(parts)
+    if number is not None:
+        num = str(number)
+        if digits:
+            num = digits(num)
+        text = f"[{num}] {text}"
+    return text
+
+
+def _format_reference_apa(entry: dict[str, str]) -> str:
+    authors = _format_authors_apa(entry)
+    year = entry.get("year", "n.d.").strip() or "n.d."
+    title = entry.get("title", "").strip()
+    journal = entry.get("journal", entry.get("journaltitle", "")).strip()
+    volume = entry.get("volume", "").strip()
+    issue = entry.get("number", "").strip()
+    pages = entry.get("pages", "").strip().replace("--", "–")
+    parts = []
+    if authors:
+        parts.append(f"{authors} ({year}).")
+    else:
+        parts.append(f"({year}).")
+    if title:
+        parts.append(title.rstrip(".") + ".")
+    if journal:
+        loc = journal
+        if volume:
+            loc += f", {volume}"
+            if issue:
+                loc += f"({issue})"
+        if pages:
+            loc += f", {pages}"
+        parts.append(loc.rstrip(".") + ".")
+    elif entry.get("publisher"):
+        parts.append(entry["publisher"].strip().rstrip(".") + ".")
+    url = entry.get("url", entry.get("doi", "")).strip()
+    if url:
+        parts.append(url)
+    return " ".join(parts)
+
+
+def _cite_author_year(key: str, entry: dict[str, str], *, apa: bool = False) -> str:
     authors = _author_list(entry)
     if not authors:
         name = _surname(entry.get("title", "") or key) or key
     elif len(authors) == 1:
         name = _surname(authors[0])
     elif len(authors) == 2:
-        sep = " و " if _is_persian(authors[0]) else " & "
+        sep = " & " if (apa or not _is_persian(authors[0])) else " و "
         name = _surname(authors[0]) + sep + _surname(authors[1])
     else:
-        tail = " و همکاران" if _is_persian(authors[0]) else " et al."
+        tail = " et al." if (apa or not _is_persian(authors[0])) else " و همکاران"
         name = _surname(authors[0]) + tail
     year = entry.get("year", "n.d.").strip() or "n.d."
-    return f"{name}، {year}" if _is_persian(name) else f"{name}, {year}"
+    if apa and _is_persian(name):
+        return f"{name}، {year}"
+    return f"{name}, {year}"
 
 
 # ---------------------------------------------------------------------------
@@ -589,14 +678,16 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                     run.text = "[@" + raw + "]"
                     run.cite = None
                     continue
-                if spec.citation_style == "author-year":
+                if spec.citation_style in ("author-year", "apa"):
+                    apa = spec.citation_style == "apa"
                     pieces = []
                     for key, locator in valid:
-                        text = _cite_author_year(key, spec.references[key])
+                        text = _cite_author_year(key, spec.references[key], apa=apa)
                         if locator:
                             text += (("، " if _is_persian(text) else ", ") + locator)
                         pieces.append(text)
-                    rendered = "(" + "؛ ".join(pieces) + ")"
+                    sep = "; " if (apa or not any(_is_persian(p) for p in pieces)) else "؛ "
+                    rendered = "(" + sep.join(pieces) + ")"
                     run.text = localize_digits(spec, rendered)
                 else:
                     nums = []
@@ -616,7 +707,8 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     # -- 3. bibliography ---------------------------------------------------
     if spec.references:
         keys = list(spec.references)
-        if spec.citation_style == "numeric":
+        numeric_style = spec.citation_style in ("numeric", "vancouver")
+        if numeric_style:
             order = [k for k in cited_order if k in spec.references]
             order += sorted(k for k in keys if k not in cite_numbers)
         else:
@@ -627,11 +719,16 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         spec.blocks.append(TextBlock(
             kind="heading", level=1, text=title, runs=[Run(text=title)],
             unnumbered=True))
-        digit_fn = (lambda t: localize_digits(spec, t)) if spec.citation_style == "numeric" else None
+        digit_fn = (lambda t: localize_digits(spec, t)) if numeric_style else None
         for index, key in enumerate(order, 1):
             entry = spec.references[key]
-            number = index if spec.citation_style == "numeric" else None
-            text = format_reference(entry, number=number, digits=digit_fn)
+            number = index if numeric_style else None
+            if spec.citation_style == "apa":
+                text = _format_reference_apa(entry)
+            elif spec.citation_style == "vancouver":
+                text = _format_reference_vancouver(entry, number=number, digits=digit_fn)
+            else:
+                text = format_reference(entry, number=number, digits=digit_fn)
             spec.blocks.append(TextBlock(
                 kind="paragraph", text=text, runs=[Run(text=text)],
                 indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))

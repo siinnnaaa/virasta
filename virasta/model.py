@@ -1012,6 +1012,12 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     if not isinstance(raw, dict):
         raise SpecError(f"document spec must be a JSON object, got {type(raw).__name__}")
 
+    raw = dict(raw)
+    style_name = raw.pop("style", None)
+    if style_name is not None:
+        from .styles import apply_style
+        apply_style(raw, style_name)
+
     norm = _parse_normalization(raw.get("normalize"), "normalize")
     base_dir = os.path.abspath(os.fspath(source_dir)) if source_dir else os.getcwd()
 
@@ -1026,7 +1032,8 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         blocks.extend(_parse_block(b, f"blocks[{i}]", norm, base_dir))
 
     citation_style = _choice(raw.get("citation_style"), "citation_style",
-                             {"numeric", "author-year"}, default="numeric")
+                             {"numeric", "author-year", "apa", "vancouver"},
+                             default="numeric")
     spec = DocumentSpec(
         blocks=blocks,
         page=_parse_page(raw.get("page"), "page"),

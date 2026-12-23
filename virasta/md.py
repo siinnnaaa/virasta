@@ -822,6 +822,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
             defaults["align"] = _text(value).lower()
         elif key == "lists":
             defaults["list_numbering"] = _text(value).lower()
+        elif key == "style":
+            spec["style"] = _text(value)
         elif key == "digits":
             digits = _text(value).lower()
             normalize["digits"] = digits
@@ -925,8 +927,8 @@ OPTION_KEYS = (
     "keywords", "lang", "language", "landscape", "latin_font", "line_spacing",
     "list_of_figures", "list_of_tables", "lists", "margin", "margins",
     "page_numbers", "quotes", "references_title", "refs", "rtl", "size",
-    "size_pt", "spec", "subject", "table_label", "title", "toc", "toc_levels",
-    "toc_title",
+    "size_pt", "spec", "style", "subject", "table_label", "title", "toc",
+    "toc_levels", "toc_title",
 )
 
 

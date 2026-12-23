@@ -73,7 +73,8 @@ _RULE_SPECS = [
      else m.group(1)),
     ("quote_spacing", re.compile(r"«[ \t]+|[ \t]+»|(?<=[^\s«])(?=«)"),
      "spacing around Persian quotation marks « »", None),
-    ("double_space", re.compile(r"(?<=[^\s])[ \t]{2,}(?=[^\s])"),
+    # Two spaces after a full stop are acceptable sentence spacing in English.
+    ("double_space", re.compile(r"(?<=[^\s.!?])[ \t]{2,}(?=[^\s])"),
      "multiple spaces in prose", lambda m: " "),
     ("repeated_word", re.compile(
         rf"(?<![{FA}A-Za-z])([{FA}]{{2,}})[ \t]+\1(?![{FA}A-Za-z])"),

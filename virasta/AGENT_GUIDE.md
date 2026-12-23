@@ -67,7 +67,8 @@ heading_numbers: true         # 1, 1-1, 1-1-1 on headings (levels 1-3)
 bookmarks: true               # PDF outline (auto when toc is on)
 list_of_figures: true         # list_of_tables too; a string sets the title
 figure_label: "شکل {n}"       # table_label, equation_label, references_title
-citation_style: numeric       # numeric [1] or author-year (Name, 2020)
+style: ieee                  # preset: ieee, persian-journal, thesis (explicit keys win)
+citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name, 2020)
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 ---
 ```

@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## 1.7.0 — 2026-12-23
+
+Academic style presets and more citation standards (roadmap phase 4, first slice).
+
+### Added
+
+* **`style:` preset** in front matter or a JSON spec: `ieee` (US Letter,
+  Times New Roman 10 pt, `Fig. {n}` / `TABLE {n}`, numbered headings),
+  `persian-journal` (A4, Vazirmatn, RTL, numbered headings), `thesis`
+  (A4, Vazirmatn, RTL, TOC + lists of figures/tables + Persian page numbers).
+  Explicit keys always win (`virasta/styles.py`).
+* **New citation styles:** `vancouver` (`[1]`, `Authors. Title. Journal.
+  Year;Vol(Issue):Pages.`) and `apa` (`(Author, Year)`,
+  `Author (Year). Title. Journal, Vol(Issue), Pages.`) alongside `numeric`
+  and `author-year`.  Locators `[@key, p. 12]` are supported.
+* `tests/test_styles.py` (6 tests), `examples/article_ieee.md`, docs in
+  `AGENT_GUIDE.md`, `BRIEF.md` and `README.md`.
+
 ## 1.6.0 — 2026-12-23
 
 Persian copy-editing (roadmap phase 3).

@@ -61,6 +61,8 @@ s = "میکند ... ,"
 
 def test_lint_preserves_markdown_hard_line_break():
     assert lint_text("خط اول  \nخط دوم") == []
+    assert lint_text("Sentence one.  Sentence two.") == []
+    assert "double_space" in _rules(lint_text("دو  فاصله"))
 
 
 def test_select_ignore_and_rule_names():
