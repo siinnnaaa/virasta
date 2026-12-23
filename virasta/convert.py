@@ -91,6 +91,13 @@ def word_save_as(src: str | Path, dst: str | Path, file_format: int,
         app.AutomationSecurity = 1
         doc = _with_retry(lambda: app.Documents.Open(
             str(src), ReadOnly=True, AddToRecentFiles=False, Visible=False))
+        # Refresh TOC / PAGEREF fields before exporting so the PDF shows real
+        # page numbers (the DOCX itself also carries w:updateFields for Word).
+        try:
+            _with_retry(lambda: doc.Repaginate())
+            _with_retry(lambda: doc.Fields.Update())
+        except Exception:
+            pass
         _with_retry(lambda: doc.SaveAs2(str(dst), FileFormat=file_format))
         _with_retry(lambda: doc.Close(False))
         doc = None

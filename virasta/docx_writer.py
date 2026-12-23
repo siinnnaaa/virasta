@@ -1073,39 +1073,14 @@ def add_toc(doc, block: TocBlock, ctx: _Ctx) -> None:
     size = max(8.0, spec.defaults.size_pt - 1.0)
 
     if spec.word_toc and block.kind == "toc":
-        # A real Word TOC field: Word can rebuild the whole hierarchy with
-        # F9 / Update Field, while the cached entries stay readable before
-        # the field is updated (and in LibreOffice).
+        # A real Word TOC field: Word builds the entire hierarchy (with live
+        # page numbers) from Heading styles when fields are updated.  No
+        # cached PAGEREF rows are written, so wrong placeholder numbers never
+        # leak into an exported PDF.
         fld = _make("w:fldSimple",
-                    **{"w:instr": ' TOC \\o "1-3" \\h \\z \\u '})
-        doc._body._body.append(fld)
-        for entry in block.entries:
-            p = doc.add_paragraph()
-            p.paragraph_format.space_after = Pt(2)
-            pPr = p._p.get_or_add_pPr()
-            tabs = _ensure(pPr, "w:tabs", PPR_ORDER)
-            tabs.append(_make("w:tab", **{"w:val": "right", "w:leader": "dot",
-                                          "w:pos": str(int(round(available * TWIPS_PER_MM)))}))
-            if rtl:
-                _ensure(pPr, "w:bidi", PPR_ORDER)
-            fmt = dict(latin_font=latin, cs_font=cs, size_pt=size,
-                       color=spec.defaults.color, bold=False, italic=False,
-                       underline=False, strike=False, rtl=rtl, vertical=None)
-            if entry.anchor:
-                _add_internal_link(p, entry.anchor, entry.title, fmt)
-            else:
-                r = p.add_run(entry.title)
-                format_run(r, **fmt)
-            tab_run = p.add_run("\t")
-            format_run(tab_run, **fmt)
-
-            def apply_page(run, pf=fmt):
-                format_run(run, **{**pf, "rtl": False})
-
-            cached = str(entry.page) if entry.page is not None else "1"
-            _add_complex_field(p, f"PAGEREF {_bookmark_name(entry.anchor)} \\h",
-                               cached, apply_page)
-            fld.append(p._p)
+                    **{"w:instr": ' TOC \\o "1-3" \\h \\z \\u ',
+                       "w:dirty": "true"})
+        title_p._p.addnext(fld)
         return
     available = (spec.page.width_mm - spec.page.margins.left
                  - spec.page.margins.right)

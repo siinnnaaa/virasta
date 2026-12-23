@@ -101,7 +101,8 @@ word_toc: true
         settings = zf.read("word/settings.xml").decode("utf-8")
     assert "w:fldSimple" in document
     assert 'TOC \\o &quot;1-3&quot; \\h \\z \\u' in document
-    assert 'w:leader="dot"' in document
+    assert 'w:dirty="true"' in document
+    assert document.index("<w:fldSimple") < document.index(">اول<")
     assert 'w:updateFields' in settings
 
 
