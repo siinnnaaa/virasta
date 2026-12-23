@@ -24,6 +24,10 @@ Agent experience (roadmap phase 2).
   so results and warnings match exactly (`tests/test_mcp.py`).
 * **Helpful typo suggestion** for unknown front-matter keys
   (`fint: Vazirmatn` → `did you mean 'font'?`).
+* CI: GitHub Actions versions bumped (checkout@v7, setup-python@v7,
+  upload-artifact@v7, download-artifact@v8); the macOS fast suite runs on
+  manual `workflow_dispatch` because hosted macOS arm64 runners often cannot
+  be acquired for public repositories.
 
 ## 1.4.2 — 2026-12-23
 

@@ -36,12 +36,13 @@ jobs:
 
   test-macos:
     name: fast suite / macos-latest / Python 3.12
+    # GitHub's macOS arm64 runners often cannot be acquired for public
+    # repositories ("The job was not acquired by Runner of type hosted" after
+    # ~15 min).  Run macOS on demand (Actions -> Run workflow) so routine CI
+    # stays green on Windows and Ubuntu; contributors with a Mac can also run
+    # the fast suite locally.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    # GitHub's macOS arm64 runners can stay queued and be cancelled for
-    # capacity reasons ("The job was not acquired by Runner of type hosted").
-    # Keep macOS in the matrix as a signal without failing the whole run for
-    # an infrastructure hiccup.
-    continue-on-error: true
     timeout-minutes: 30
     env:
       PYTHONIOENCODING: utf-8

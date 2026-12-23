@@ -58,7 +58,9 @@ python -m ruff check virasta tests
 - Keep the working tree clean of build output (`*.egg-info`, `build/`,
   `examples/output/` are ignored).
 - PRs should pass the fast suite and ruff; the CI workflow runs both on
-  Windows, Linux and macOS, plus the full Chrome suite on Ubuntu.
+  Windows and Ubuntu on every push, plus the full Chrome suite on Ubuntu.
+  The macOS fast suite runs on manual workflow dispatch (GitHub's hosted macOS
+  arm64 runners are frequently unavailable to public repositories).
 
 ## Public repository rules
 

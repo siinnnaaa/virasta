@@ -796,7 +796,8 @@ Done:
   DOCX → PDF, and `build --engine auto|native|lite` (a browser-free `lite`
   engine covers sandboxes without Chrome).
 * A pytest suite in `tests/` and GitHub Actions workflows: `.github/workflows/ci.yml`
-  runs ruff and the tests on Windows, Ubuntu and macOS; `.github/workflows/publish.yml`
+  runs ruff and the tests on Windows and Ubuntu on every push (plus a macOS
+  fast suite on manual dispatch); `.github/workflows/publish.yml`
   publishes a GitHub Release to PyPI with Trusted Publishing (enable the `pypi`
   environment and trusted publisher on PyPI first).  Issue/PR templates,
   Dependabot, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`,
