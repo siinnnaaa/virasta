@@ -186,6 +186,22 @@ After producing a file, check it cheaply: `pdf info` (page count),
 `pdf render` + look at the image, `docx outline` (did the edit land?), and
 `pdf search` (is the text there?). Report the output paths to the user.
 
+## lint
+
+`virasta lint FILE [--fix -o OUT | --in-place] [--select ...] [--ignore ...] [--strict]`
+copy-edits Persian Markdown / `.txt` prose: Arabic letters (`ي`→`ی`, `ك`→`ک`),
+Arabic/mixed digits, missing ZWNJ (`می‌کند`, «خطاهای»), punctuation spacing,
+quotation marks, repeated words, `...`→`…` and trailing whitespace.  Code
+fences, inline code, URLs, HTML tags and front matter are untouched.  Every
+issue carries `line`, `col`, `rule`, `message`, `original` and `fix`; `--fix`
+writes the corrected text to `-o OUT` (or overwrites with `--in-place`).
+`--strict` exits `2` when issues remain.  Rules:
+`arabic_letters`, `arabic_digits`, `mixed_digits`, `missing_zwnj_prefix`,
+`missing_zwnj_suffix`, `space_before_punct`, `missing_space_after_punct`,
+`quote_spacing`, `double_space`, `repeated_word`, `ellipsis`, `trailing_space`.
+`virasta stats FILE` reports words, Persian/Latin words, headings, figures,
+tables, equations, citations and `@label` cross references.
+
 ## mcp
 
 `virasta mcp` runs a newline-delimited JSON-RPC 2.0 (MCP stdio) server for

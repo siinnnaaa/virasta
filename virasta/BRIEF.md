@@ -29,6 +29,7 @@ Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` 
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
   (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`; atomic).
 - `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
+- `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing), `virasta stats report.md`
 - `virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]`
 - `virasta skill --install [--format opencode,claude,codex,cursor,gemini,agents]`
   installs `SKILL.md` + `references/*.md`; `virasta mcp` serves tools over MCP stdio.

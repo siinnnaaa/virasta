@@ -33,6 +33,7 @@ from .model import DocumentSpec, SpecError, parse_spec
 from .pdf_lite import build_pdf_lite
 from .pdf_writer import BrowserNotFound, RenderError, build_pdf, find_browser
 
+from . import lint as lintlib
 from . import mcp as mcp_server
 
 _MARKDOWN_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
@@ -596,6 +597,73 @@ def cmd_pdf_watermark(args) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# lint / stats
+# ---------------------------------------------------------------------------
+
+
+def _read_prose(source: str) -> str:
+    if source == "-":
+        return _check_stdin(_read_stdin(), "input")
+    path = Path(source)
+    if not path.exists():
+        raise FileNotFoundError(f"no such file: {source}")
+    if path.suffix.lower() not in ".md .markdown .mdown .txt .text".split():
+        raise ValueError(f"{source}: expected a Markdown or .txt file (got {path.suffix or 'no suffix'})")
+    return path.read_text(encoding="utf-8-sig")
+
+
+def _rule_set(raw: str | None, what: str) -> set[str] | None:
+    if not raw:
+        return None
+    names = {part.strip().lower() for part in raw.split(",") if part.strip()}
+    unknown = names - set(lintlib.RULES)
+    if unknown:
+        raise ValueError(f"{what}: unknown rule {unknown.pop()!r}; valid rules: "
+                         + ", ".join(lintlib.RULES))
+    return names
+
+
+def cmd_lint(args) -> dict:
+    text = _read_prose(args.input)
+    select = _rule_set(args.select, "--select")
+    ignore = _rule_set(args.ignore, "--ignore")
+    issues = lintlib.lint_text(text, select=select, ignore=ignore)
+    report: dict = {"path": args.input}
+    if args.fix:
+        if args.in_place and args.out:
+            raise ValueError("--fix: pass either -o OUT or --in-place, not both")
+        if not args.in_place and not args.out:
+            raise ValueError("--fix needs -o OUT for the corrected file, "
+                             "or --in-place to overwrite the input")
+        fixed, count = lintlib.fix_text(text, issues)
+        destination = Path(args.input) if args.in_place else Path(args.out)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(fixed, encoding="utf-8", newline="\n")
+        issues = lintlib.lint_text(fixed, select=select, ignore=ignore)
+        report["fixed"] = count
+        report["out"] = str(destination)
+    report["issues"] = len(issues)
+    by_rule: dict[str, int] = {}
+    for item in issues:
+        by_rule[item["rule"]] = by_rule.get(item["rule"], 0) + 1
+    if by_rule:
+        report["by_rule"] = by_rule
+    report["items"] = lintlib.public_issues(issues[:args.max])
+    if len(issues) > args.max:
+        report["truncated"] = True
+    if args.strict and issues:
+        raise ValueError(f"{len(issues)} lint issues remain "
+                         f"({', '.join(sorted(by_rule))}); run 'virasta lint "
+                         f"{args.input} --fix -o OUT' to correct them")
+    return report
+
+
+def cmd_stats(args) -> dict:
+    text = _read_prose(args.input)
+    return {"path": args.input, **lintlib.stats_text(text)}
+
+
+# ---------------------------------------------------------------------------
 # guide / skill
 # ---------------------------------------------------------------------------
 
@@ -846,6 +914,23 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser("doctor", help="check the environment")
     d.add_argument("--browser", default=None)
     d.set_defaults(func=cmd_doctor)
+
+    li = sub.add_parser("lint", help="copy-edit Persian Markdown/.txt prose")
+    li.add_argument("input", help="Markdown or .txt file, or '-' for stdin")
+    li.add_argument("--fix", action="store_true",
+                    help="write corrected prose (requires -o OUT or --in-place)")
+    li.add_argument("-o", dest="out", default=None, help="output file for --fix")
+    li.add_argument("--in-place", action="store_true", help="overwrite input with --fix")
+    li.add_argument("--select", default=None, help="comma-separated rules to check")
+    li.add_argument("--ignore", default=None, help="comma-separated rules to skip")
+    li.add_argument("--max", type=int, default=100, help="maximum items to print (default 100)")
+    li.add_argument("--strict", action="store_true",
+                    help="exit 2 when any issues remain")
+    li.set_defaults(func=cmd_lint)
+
+    st = sub.add_parser("stats", help="word/figure/table/citation counts of a Markdown or .txt file")
+    st.add_argument("input", help="Markdown or .txt file, or '-' for stdin")
+    st.set_defaults(func=cmd_stats)
 
     g = sub.add_parser("guide", help="print the reference for agents")
     g.add_argument("topic", nargs="?", default=None,

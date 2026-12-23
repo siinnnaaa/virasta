@@ -34,8 +34,9 @@
 - 🖨️ **PDF با دو موتور** — Chrome/Edge برای نهایت دقت؛ موتور `lite` بدون مرورگر برای سندباکس‌ها و سرورها.
 - 🔤 **فونت‌هایی که همراه می‌آیند** — وزیرمتن، ساحل و صمیم (Regular + Bold) بدون نیاز به نصب؛ فونت‌های نصب‌شدهٔ ویندوز مثل B Nazanin هم پشتیبانی می‌شوند.
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
+- ✍️ **ویراستاری فارسی** — `virasta lint` نیم‌فاصله، حروف عربی، فاصلهٔ علائم، کلمهٔ تکراری و اعداد مختلط را پیدا و با `--fix` اصلاح می‌کند.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
-- 🧪 **آزموده** — ۲۵۳ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
+- 🧪 **آزموده** — ۲۶۰ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
 
 </div>
 
@@ -453,7 +454,7 @@ Check the environment (`--pretty` indents the JSON line):
 $ virasta --pretty doctor
 {
   "ok": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "python": "3.14.6",
   "platform": "win32",
   "fonts": { "default": "Vazirmatn", "installed": true, "bundled_dir": "…\\virasta\\fonts" },
@@ -496,6 +497,8 @@ $ virasta --pretty doctor
 | `pdf decrypt IN -o OUT --password …` | remove password protection |
 | `fonts [--persian-only] [--refresh]` | list installed and bundled families |
 | `doctor [--browser PATH]` | report Python, fonts, Word, browser and library versions |
+| `lint FILE [--fix -o OUT \| --in-place] [--select …] [--ignore …] [--strict]` | Persian copy-editing: Arabic letters/digits, ZWNJ, punctuation spacing, repeated words, ellipsis; code/URLs/front matter untouched |
+| `stats FILE` | word, heading, figure, table, equation, citation and cross-reference counts |
 | `guide [TOPIC] [--brief]` | print the agent manual or a ~35-line cheat sheet (raw Markdown, not JSON) |
 | `skill [--install \| --dir DIR \| --format …]` | print or install `SKILL.md` + generated `references/*.md` (`opencode,claude,agents,codex,cursor,gemini`) |
 | `prompt [--lang fa] [--task …]` | print a copy-paste chat bootstrap (`lab-report`, `article`, `letter`, `cv`) |
@@ -770,7 +773,7 @@ times.  Running the suite once more should settle it.
 
 ## 🗺 Status and roadmap
 
-**Status: 1.5.0 (2026-12-23).**
+**Status: 1.6.0 (2026-12-23).**
 
 Done:
 
@@ -780,6 +783,8 @@ Done:
 * Agent layer: standard skill package (`SKILL.md` + `references/`),
   `guide --brief`, `prompt --task`, `skill --format`, `virasta mcp`,
   `llms.txt` and a top-of-README AI block.
+* Persian copy-editing (`virasta lint [--fix]`, `virasta stats`) alongside the
+  academic writing layer (captions, cross references, TOC, equations, BibTeX).
 * Academic writing layer: automatic figure/table/equation captions and
   numbering, `@label` cross references, heading numbering, table of contents
   and lists of figures/tables, PDF outline bookmarks, LaTeX equations

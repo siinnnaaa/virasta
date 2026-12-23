@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here.
 
+## 1.6.0 — 2026-12-23
+
+Persian copy-editing (roadmap phase 3).
+
+### Added
+
+* **`virasta lint FILE`**: conservative Persian prose linter with 12 rules —
+  Arabic letters (`ي`→`ی`, `ك`→`ک`), Arabic and mixed digits, missing ZWNJ
+  (`می‌کند`، نیم‌فاصلهٔ پیش از «های/ها/ترین»), punctuation spacing, quotation marks,
+  repeated words, `...`→`…`, trailing whitespace (Markdown hard breaks kept).
+  Code fences, inline code, URLs, link targets, HTML tags and YAML front
+  matter are protected.  `--fix -o OUT` / `--in-place` writes corrected prose,
+  `--select`/`--ignore` pick rules, `--strict` exits `2` when issues remain.
+  Each issue reports `line`, `col`, `rule`, `message`, `original` and `fix`.
+* **`virasta stats FILE`**: compact word, Persian/Latin word, heading, figure,
+  table, equation, citation and cross-reference counts.
+* `## lint` section in `virasta guide`, a line in `guide --brief`, README
+  CLI table and Persian feature list; `tests/test_lint.py` (7 tests).
+
 ## 1.5.0 — 2026-12-23
 
 Agent experience (roadmap phase 2).
