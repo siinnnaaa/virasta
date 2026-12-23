@@ -15,7 +15,7 @@
 [![AI-first](https://img.shields.io/badge/AI--first-agent%20ready-8b5cf6)](virasta/AGENT_GUIDE.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-10b981)](#-contributing)
 
-[✨ چرا ویراستا؟](#-چرا-ویراستا) · [⚡ شروع سریع](#-quick-start) · [🤖 For AI agents](#-for-ai-agents) · [🛠 CLI reference](#-cli-reference) · [📚 Examples](examples/README.md)
+[✨ چرا ویراستا؟](#-چرا-ویراستا) · [⚡ شروع سریع](#-quick-start) · [🤖 For AI agents](#-for-ai-agents) · [🛠 CLI reference](#-cli-reference) · [📚 Examples](examples/README.md) · [📖 Docs](https://siinnnaaa.github.io/virasta/)
 
 </div>
 
@@ -36,9 +36,22 @@
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
 - ✍️ **ویراستاری فارسی** — `virasta lint` نیم‌فاصله، حروف عربی، فاصلهٔ علائم، کلمهٔ تکراری و اعداد مختلط را پیدا و با `--fix` اصلاح می‌کند.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
-- 🧪 **آزموده** — ۲۷۱ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
+- 🧪 **آزموده** — ۲۷۴ تست (شامل رندر واقعی با Chrome روی Ubuntu در CI)، مجوز MIT.
 
 </div>
+
+### ⚡ نصب و اولین خروجی (فارسی)
+
+```console
+pip install "git+https://github.com/siinnnaaa/virasta"
+virasta guide --brief
+virasta build examples/lab_report.md -o out/lab.docx -o out/lab.pdf
+virasta lint examples/lab_report.md --strict
+```
+
+یک فایل مارک‌داون کافی است تا شماره‌گذاری شکل و جدول، فهرست مطالب، پانویس،
+فرمول، استناد و کپشن‌های درست زیر عکس خودکار ساخته شوند. سایت مستندات و گالری
+تصاویر خروجی: <https://siinnnaaa.github.io/virasta/> (پس از فعال‌سازی GitHub Pages).
 
 ### ⚡ شروع در ۳۰ ثانیه
 

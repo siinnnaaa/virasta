@@ -91,3 +91,8 @@ during development; the package, CLI and skill are all `virasta`.
   3.10–3.14) with a full Chrome suite on Ubuntu.
 * Examples: `examples/fa_report.md`, `fa_report.json`, `en_letter.json`,
   `lab_report.md` + `refs.bib`, `article_ieee.md`.
+* Documentation site (`mkdocs.yml`, `docs/index.md`, `docs/quickstart.md`,
+  `docs/gallery.md` with rendered output images, `docs/LAUNCH.md` draft
+  bilingual announcement) and `.github/workflows/docs.yml` to deploy to
+  GitHub Pages; `tests/test_docs.py` checks nav targets, gallery images and
+  README relative links.

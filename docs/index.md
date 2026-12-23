@@ -1,0 +1,38 @@
+# Virasta · ویراستا
+
+**Persian/RTL Word (.docx) and PDF toolkit for AI agents — Markdown in,
+DOCX + PDF out.**  MIT licensed, free, portable across Windows / Linux / macOS.
+
+<div dir="rtl">
+
+**ویراستا** (از ریشهٔ *ویراستن*) ابزاری برای ساخت، ویراستاری و تبدیل فایل‌های
+Word و PDF فارسی است که از همان ابتدا برای ایجنت‌های هوش مصنوعی طراحی شده:
+هر دستور یک خط JSON فشرده می‌دهد، نتیجه در فایل نوشته می‌شود، و خطاها دقیقاً
+می‌گویند چه چیزی را تغییر دهید.
+
+</div>
+
+![Virasta banner](banner.svg)
+
+## Start here
+
+- [Quickstart](quickstart.md) — install and build your first DOCX/PDF
+- [Gallery](gallery.md) — rendered lab report and the two PDF engines
+- [Launch post (draft)](LAUNCH.md) — ready-to-edit announcement text
+- [Full README on GitHub](https://github.com/siinnnaaa/virasta/blob/main/README.md)
+- [Agent manual (`virasta guide`)](https://github.com/siinnnaaa/virasta/blob/main/virasta/AGENT_GUIDE.md)
+  · [JSON spec reference](https://github.com/siinnnaaa/virasta/blob/main/virasta/SPEC_REFERENCE.md)
+  · [LLM map (`llms.txt`)](https://github.com/siinnnaaa/virasta/blob/main/llms.txt)
+- [Examples](https://github.com/siinnnaaa/virasta/tree/main/examples)
+
+## Highlights
+
+| Area | Commands / features |
+|---|---|
+| Build | `virasta build report.md -o report.docx -o report.pdf` |
+| Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|thesis` |
+| Copy-editing | `virasta lint report.md --fix -o clean.md`, `virasta stats report.md` |
+| In-place Word editing | `virasta docx outline` → `virasta docx edit` (atomic JSON patch) |
+| PDF tools | `info`, `extract`, `search`, `render`, `redact`, `highlight`, `stamp`, `watermark`, `merge`, `split`, `toc`, `encrypt` |
+| Agents | `guide --brief`, standard `skill`, `prompt`, `mcp`, `llms.txt` |
+| Fonts | bundled Vazirmatn, Sahel, Samim (SIL OFL 1.1), embedded in DOCX/PDF |

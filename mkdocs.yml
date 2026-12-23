@@ -1,0 +1,18 @@
+site_name: Virasta · ویراستا
+site_description: Persian/RTL Word & PDF toolkit for AI agents
+site_url: https://siinnnaaa.github.io/virasta/
+repo_url: https://github.com/siinnnaaa/virasta
+repo_name: siinnnaaa/virasta
+theme: readthedocs
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Gallery: gallery.md
+  - Launch post (draft): LAUNCH.md
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - admonition
+  - tables
