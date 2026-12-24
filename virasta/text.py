@@ -107,6 +107,25 @@ def has_rtl(text: str) -> bool:
     return any(is_rtl_char(ch) for ch in text)
 
 
+def has_ltr(text: str) -> bool:
+    """True for Latin-script letters (used to keep pure-Latin runs LTR)."""
+    return any(unicodedata.bidirectional(ch) == "L" for ch in text)
+
+
+def document_direction(spec) -> str:
+    """Base direction of the document (used as the default for every block).
+
+    An explicit ``defaults.direction`` wins; otherwise an RTL page (as detected
+    from the document language / majority of letters by the Markdown reader)
+    makes the whole document RTL.  Individual blocks can still override this
+    with ``direction: ltr`` / ``direction: rtl``.
+    """
+    d = getattr(getattr(spec, "defaults", None), "direction", "auto")
+    if d in ("rtl", "ltr"):
+        return d
+    return "rtl" if getattr(getattr(spec, "page", None), "rtl", False) else "ltr"
+
+
 def rtl_ratio(text: str) -> float:
     """Fraction of letters that are RTL letters (0.0 for empty text)."""
     rtl = ltr = 0
@@ -191,6 +210,80 @@ def segment_runs(text: str, base: str | None = None) -> list[RunSegment]:
             segments.append(RunSegment(text[start:idx], resolved[start] == "R"))
             start = idx
     return segments
+
+
+# ---------------------------------------------------------------------------
+# Table column widths
+# ---------------------------------------------------------------------------
+
+_NARROW_CHARS = "ilIjtf.,:;!|'`/\\()[]{}-"
+_WIDE_CHARS = "mwMW@%&"
+
+
+def estimate_text_width_em(text: str) -> float:
+    """Approximate the rendered width of *text* in font-size units (em)."""
+    total = 0.0
+    for ch in text:
+        if ch.isspace():
+            total += 0.28
+        elif unicodedata.bidirectional(ch) in ("R", "AL"):
+            total += 0.55
+        elif ch in _NARROW_CHARS:
+            total += 0.32
+        elif ch in _WIDE_CHARS:
+            total += 0.85
+        elif ch.isdigit():
+            total += 0.52
+        elif ch.isupper():
+            total += 0.66
+        else:
+            total += 0.54
+    return total
+
+
+def auto_column_widths_pct(rows: list[list[str]], *,
+                           padding_em: float = 1.4,
+                           min_pct: float = 8.0) -> list[float]:
+    """Content-aware column widths as percentages summing to 100.
+
+    Every column gets enough room for its longest unbreakable token (such as
+    ``(Bandwidth)``) plus cell padding, and a share proportional to its typical
+    cell text instead of an equal split across all columns.
+    """
+    n_cols = max((len(row) for row in rows), default=0)
+    if n_cols == 0:
+        return []
+    minimums: list[float] = []
+    desired: list[float] = []
+    for c in range(n_cols):
+        cells = [row[c] if c < len(row) else "" for row in rows]
+        widths = [estimate_text_width_em(cell) for cell in cells]
+        tokens = [estimate_text_width_em(tok)
+                  for cell in cells for tok in cell.split()]
+        token_floor = max(tokens, default=0.0) + padding_em
+        avg = sum(widths) / len(widths)
+        maximum = max(widths, default=0.0)
+        minimums.append(token_floor)
+        desired.append(max(token_floor, 0.45 * maximum + 0.55 * avg, 0.5))
+    raw = desired
+    total = sum(raw)
+    shares = [100.0 * d / total for d in raw]
+    floors = [max(min_pct, 100.0 * m / total) for m in minimums]
+    for _ in range(8):
+        short = [c for c in range(n_cols) if shares[c] < floors[c]]
+        if not short:
+            break
+        deficit = sum(floors[c] - shares[c] for c in short)
+        donors = [c for c in range(n_cols) if shares[c] > floors[c]]
+        donor_weight = sum(raw[c] for c in donors)
+        if not donors or donor_weight <= 0:
+            break
+        for c in short:
+            shares[c] = floors[c]
+        for c in donors:
+            shares[c] -= deficit * raw[c] / donor_weight
+    total = sum(shares)
+    return [100.0 * s / total for s in shares]
 
 
 # ---------------------------------------------------------------------------

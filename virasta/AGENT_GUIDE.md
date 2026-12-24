@@ -55,6 +55,7 @@ Front matter (optional, first lines of the file; every key has a default):
 title: گزارش سالانه          # also a centred title block, unless the doc starts with it
 author: Sina                  subject, keywords, lang: fa-IR
 rtl: true                     # default: detected from the text
+table_caption: below          # below | above (default: below, Persian standard)
 size: A4                      # A3 A4 A5 B5 Letter Legal, or "210x297"
 landscape: true
 margin: 20                    # or "20,25,20,25" = top,right,bottom,left
@@ -82,12 +83,13 @@ Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs 
 `<u>underline</u>` `<sup>1</sup>` `<sub>2</sub>` `<br>` · hard line break =
 two trailing spaces · `-` `*` `+` bullets · `1.` / `1)` numbers (Persian
 digits work; nest with 2+ spaces) · `> quote` · ```` ``` ```` code fences ·
-pipe tables with a `|---|` row (dashes set column widths when they differ) ·
+pipe tables with a `|---|` row (`:---:` per column sets alignment; column
+widths are computed from content, or from differing dash counts) ·
 `---` rule · `<!-- pagebreak -->` ·
 `![caption](img.png){width=80mm #fig1}` on its own line (the caption is
 numbered automatically: «شکل ۱: caption»; `numbered=false` turns that off) ·
-a line `: caption {#tbl1}` directly below a table = its caption above the
-table · `@fig1`, `@tbl1`, `@eq1` = cross references («شکل ۱») ·
+a line `: caption {#tbl1}` directly below a table = its caption below the
+table (`table_caption: above` moves it above) · `@fig1`, `@tbl1`, `@eq1` = cross references («شکل ۱») ·
 `$$ E = mc^2 $$ {#eq1}` = numbered display equation and `$x^2$` inline math
 (LaTeX via matplotlib: `pip install "virasta[math]"`; without it they are
 written as text with a warning) · `[@key]` or `[@a; @b]` = citation from
@@ -98,6 +100,14 @@ cross references and citations, numbers headings and builds the TOC, lists and
 bibliography before any writer runs, so DOCX, Chrome PDF and lite PDF always
 agree.  Warnings cover duplicate labels, unknown `@label`s, citations with no
 `refs:`, missing citation keys, and equations without matplotlib.
+
+Persian layout standard (all three writers): an RTL document keeps RTL
+paragraph direction for every block, including mixed Persian/English sentences
+and Latin-only headings such as «۶-۳ IPv6», so mixed text stays readable and
+right-aligned; set `direction: ltr` on a single block to override.  Table
+captions sit below the table, header cells are centred, body cells are
+right-aligned (start) and vertically centred, and column widths are computed
+from content so Latin terms in parentheses do not break awkwardly.
 
 ## docx
 

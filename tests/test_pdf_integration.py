@@ -197,7 +197,8 @@ def test_list_markers_follow_digit_normalization(tmp_path):
         "normalize": {"digits": "en"},
         "blocks": [
             {"type": "numbers", "items": ["یک", "دو"]},
-            {"type": "numbers", "items": ["x", "y", "z"], "format": "lowerLetter"},
+            {"type": "numbers", "items": ["x", "y", "z"], "format": "lowerLetter",
+             "direction": "ltr"},
         ],
     })
     docx = tmp_path / "digits.docx"

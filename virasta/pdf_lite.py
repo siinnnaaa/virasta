@@ -43,6 +43,7 @@ from .html_render import (
     _ListNumbers,
     _list_marker_html,
 )
+from .text import auto_column_widths_pct
 from .model import (
     DividerBlock,
     DocumentSpec,
@@ -464,13 +465,13 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
     sample = " ".join(" ".join(row) for row in block.rows[:3])
     direction = ctx.of(sample, block.direction)
     rtl = direction == "rtl"
-    n_cols = len(block.rows[0])
-    widths = block.widths_pct or [100.0 / n_cols] * n_cols
+    widths = block.widths_pct or auto_column_widths_pct(block.rows)
     size = block.size_pt or ctx.spec.defaults.size_pt
     cs_family = _css_family(block.font or section_font)
     cs_name = block.font or section_font
     latin_name = block.font or ctx.spec.defaults.latin_font or section_font
-    prefix = ""
+    caption_above = getattr(ctx.spec, "table_caption", "below") == "above"
+    caption_html = ""
     if block.caption:
         label, body = caption_text(ctx.spec, "table", block.number, block.caption)
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
@@ -479,34 +480,52 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
         label_html = (f'<b><span style="font-family:{cs_family}">'
                       f'{_esc(label)}</span></b>') if label else ""
         sep = ": " if label and body else ""
-        prefix = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
-                  f'font-size:{cap_size:.1f}pt;color:#444444;margin:8pt 0 2pt 0;'
-                  f'font-family:{cs_family}">{label_html}{sep}{_esc(body)}</div>')
+        cap_margin = ("margin:8pt 0 2pt 0" if caption_above
+                      else "margin:2pt 0 8pt 0")
+        caption_html = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
+                        f'font-size:{cap_size:.1f}pt;color:#444444;'
+                        f'{cap_margin};font-family:{cs_family}">'
+                        f'{label_html}{sep}{_esc(body)}</div>')
 
     # MuPDF lays tables out left-to-right only, so for an RTL table the cells
     # (and widths) are reversed here; each cell still carries dir="rtl".
     cols = list(widths)[::-1] if rtl else list(widths)
-    parts = [
-        prefix,
-        "<table style=\"width:100%;border-collapse:collapse;margin:6pt 0 10pt 0;"
+    table_margin = "6pt 0 10pt 0" if caption_above else "6pt 0 2pt 0"
+    parts = []
+    if caption_above:
+        parts.append(caption_html)
+    parts.append(
+        f"<table style=\"width:100%;border-collapse:collapse;margin:{table_margin};"
         f"font-size:{size:.1f}pt;font-family:{cs_family};page-break-inside:avoid\">"
-    ]
+    )
     parts.append("<colgroup>")
     for w in cols:
         parts.append(f'<col style="width:{w:.2f}%">')
     parts.append("</colgroup>")
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
-    cell_align = "right" if rtl else "left"
+    body_align = "right" if rtl else "left"
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
         tag = "th" if is_header else "td"
         parts.append("<tr>")
         cells = list(row)[::-1] if rtl else list(row)
-        for value in cells:
+        for c_idx, value in enumerate(cells):
+            logical_c = (len(cells) - 1 - c_idx) if rtl else c_idx
+            col_align = (block.col_aligns[logical_c]
+                         if block.col_aligns and logical_c < len(block.col_aligns)
+                         else None)
+            if is_header and col_align in (None, "auto"):
+                align = "center"
+            elif col_align and col_align != "auto":
+                align = ctx.align(col_align, direction)
+            elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
+                align = ctx.spec.defaults.align
+            else:
+                align = body_align
             cell_styles = [f"border:{border}",
                            f"padding:{block.cell_padding_pt:g}pt",
                            "vertical-align:middle",
-                           f"text-align:{cell_align}"]
+                           f"text-align:{align}"]
             if is_header:
                 cell_styles.append("background-color:#" + (block.header_bg or "f2f2f2"))
                 if block.header_bold:
@@ -519,6 +538,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
             )
         parts.append("</tr>")
     parts.append("</table>")
+    if not caption_above:
+        parts.append(caption_html)
     return "".join(parts)
 
 

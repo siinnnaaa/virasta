@@ -54,8 +54,12 @@ from .model import (
 )
 from .refs import caption_text, labels_for, localize_digits
 from .text import (
+    auto_column_widths_pct,
     detect_direction,
+    document_direction,
     format_list_number,
+    has_ltr,
+    has_rtl,
     segment_runs,
     to_persian_digits,
 )
@@ -199,9 +203,13 @@ class _Ctx:
     def direction(self, text: str, explicit: str = "auto") -> str:
         if explicit in ("rtl", "ltr"):
             return explicit
-        if self.spec.defaults.direction in ("rtl", "ltr"):
-            return self.spec.defaults.direction
-        return detect_direction(text, default=self.default_direction)
+        base = document_direction(self.spec)
+        if base == "rtl":
+            # An RTL document stays RTL even when a block begins with a Latin
+            # word (e.g. "HTTP ..." or the heading "IPv6"), so mixed Persian /
+            # English lines keep their reading order and right alignment.
+            return "rtl"
+        return detect_direction(text, default=base)
 
     def align(self, align: str, direction: str) -> str:
         """Resolve 'auto'/'start'/'end' to a *visual* alignment."""
@@ -593,19 +601,23 @@ def _run_format(block: TextBlock, run_spec, ctx: _Ctx,
 
 def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
               force_italic: bool = False) -> None:
+    base_rtl = direction == "rtl"
     for run_spec in block.runs:
         fmt = _run_format(block, run_spec, ctx, force_italic=force_italic)
-        # Split each run at direction boundaries: this yields the exact same
-        # run layout Word itself produces for mixed Persian/English text.
-        segments = segment_runs(run_spec.text, base=direction)
-        for seg in segments:
-            if not seg.text:
-                continue
-            if run_spec.link:
-                _add_hyperlink(p, run_spec.link, seg.text, {**fmt, "rtl": seg.rtl})
-            else:
-                r = p.add_run(seg.text)
-                format_run(r, rtl=seg.rtl, **fmt)
+        # Emit one run per formatted span with the paragraph's direction: Word
+        # resolves bidi ordering for the whole paragraph with the Unicode
+        # algorithm.  Splitting at script boundaries and tagging neutral
+        # punctuation runs separately makes Word reorder Latin phrases wrongly.
+        # Pure-Latin runs stay LTR so their Latin font is preserved on roundtrip;
+        # numbering/digit runs inherit the paragraph direction.
+        if not run_spec.text:
+            continue
+        rtl = base_rtl and (has_rtl(run_spec.text) or not has_ltr(run_spec.text))
+        if run_spec.link:
+            _add_hyperlink(p, run_spec.link, run_spec.text, {**fmt, "rtl": rtl})
+        else:
+            r = p.add_run(run_spec.text)
+            format_run(r, rtl=rtl, **fmt)
 
 
 def _list_marker(block: TextBlock, direction: str, number: int,
@@ -752,8 +764,8 @@ def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
     label, body = caption_text(ctx.spec, kind, block.number, block.caption, labels)
     cp = container.add_paragraph()
     cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    cp.paragraph_format.space_before = Pt(2)
-    cp.paragraph_format.space_after = Pt(4 if keep_with_next else 10)
+    cp.paragraph_format.space_before = Pt(8 if keep_with_next else 3)
+    cp.paragraph_format.space_after = Pt(2 if keep_with_next else 10)
     cp.paragraph_format.keep_with_next = bool(keep_with_next)
     sample = f"{label} {body}".strip()
     direction = ctx.direction(sample or body or label)
@@ -782,7 +794,8 @@ def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
 
 
 def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
-    if block.caption:
+    caption_above = getattr(ctx.spec, "table_caption", "below") == "above"
+    if block.caption and caption_above:
         _caption_paragraph(doc, block, ctx, "table", keep_with_next=True,
                            anchor=block.label)
     n_cols = len(block.rows[0])
@@ -823,7 +836,8 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
     if block.widths_pct:
         widths_mm = [available_mm * pct / 100.0 for pct in block.widths_pct]
     else:
-        widths_mm = [available_mm / n_cols] * n_cols
+        widths_pct = auto_column_widths_pct(block.rows)
+        widths_mm = [available_mm * pct / 100.0 for pct in widths_pct]
 
     grid = tbl.find(qn("w:tblGrid"))
     if grid is not None:
@@ -858,7 +872,14 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             p = cell.paragraphs[0]
             cell_dir = direction
             cell_rtl = cell_dir == "rtl"
-            jc = _visual_align(cell_align, cell_rtl)
+            col_align = (block.col_aligns[c_idx]
+                         if block.col_aligns and c_idx < len(block.col_aligns)
+                         else None)
+            if is_header and col_align in (None, "auto"):
+                jc = WD_ALIGN_PARAGRAPH.CENTER
+            else:
+                effective = ctx.align(col_align or "auto", direction)
+                jc = _visual_align(effective, cell_rtl)
             if jc is not None:
                 p.alignment = jc
             if cell_rtl:
@@ -867,15 +888,18 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             p.paragraph_format.space_after = Pt(0)
             p.paragraph_format.line_spacing = 1.15
 
-            for seg in segment_runs(value, base=cell_dir):
-                if not seg.text:
-                    continue
-                r = p.add_run(seg.text)
+            if value:
+                r = p.add_run(value)
                 format_run(r, latin_font=latin_family, cs_font=font_family,
                            size_pt=size, color=ctx.spec.defaults.color,
                            bold=bool(is_header and block.header_bold),
                            italic=False, underline=False, strike=False,
-                           rtl=seg.rtl)
+                           rtl=cell_rtl)
+
+
+    if block.caption and not caption_above:
+        _caption_paragraph(doc, block, ctx, "table", keep_with_next=False,
+                           anchor=block.label)
 
 
 def _image_stream(block: ImageBlock):

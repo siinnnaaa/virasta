@@ -193,6 +193,7 @@ writes to, so the saved spec builds from where it is.
 |---|---|
 | `title`, `author`, `subject`, `keywords`, `description`, `creator`, `lang` (or `language`) | document metadata; `title` also becomes a centred title block unless the document already starts with it |
 | `rtl` | `true` / `false`; default: detected from the text |
+| `table_caption` | `below` (default, Persian standard) or `above` |
 | `size` | `A3` `A4` `A5` `B5` `Letter` `Legal` or `"210x297"` |
 | `landscape` | `true` / `false` |
 | `margin` (or `margins`) | one number, or `"top,right,bottom,left"` |
@@ -226,10 +227,19 @@ spaces) · `> quote` · fenced code blocks · pipe tables with a `|---|` row
 A text line directly below a list item continues that item, so put a blank
 line between a list and the text that follows it.
 
+**Persian layout standard.** In an RTL document every block inherits RTL
+direction, including mixed Persian/English sentences and Latin-only headings
+(«۶-۳ IPv6»), so mixed text reads correctly; `direction: ltr` overrides a
+single block.  Table captions sit below the table, header cells are centred,
+body cells are right-aligned and vertically centred, and column widths are
+computed from content (`:---:` sets per-column alignment; differing dash counts
+or `widths_pct` override the widths).
+
 **Figures, tables, equations and references.** Captions are numbered
 automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,
 `numbered=false` disables it).  A line `: کپشن جدول {#tbl1}` directly below a
-table is its caption, placed above the table.  `@topo` / `@tbl1` / `@eq1` in
+table is its caption, placed below the table (`table_caption: above` moves it
+above).  `@topo` / `@tbl1` / `@eq1` in
 the text become cross references («شکل ۱», «جدول ۱», «معادله ۱»).  Display
 equations use `$$ E = mc^2 $$ {#eq1}`, inline math uses `$x^2$`; equations are
 typeset with matplotlib (`pip install "virasta[math]"`, without it they are
@@ -411,9 +421,10 @@ Get-Content -Encoding UTF8 report.md  | virasta build - -o out/report.docx
 
 ## 💎 Highlights
 
-* **Real bidi, not guesswork** — every paragraph, run and table cell carries an
-  explicit direction; each run is split at bidi boundaries the same way Word
-  and Chrome do it.
+* **Real bidi, not guesswork** — an RTL document keeps RTL paragraph direction
+  for every block (including mixed Persian/English lines and Latin-only
+  headings); each paragraph renders as one logical span so Word and Chrome
+  resolve mixed script order with Unicode bidi instead of scrambling it.
 * **Persian typography** — Persian digits, ZWNJ, Arabic↔Persian letter folding,
   kashida removal, correct complex-script fonts (`w:cs`, `w:szCs`, `w:rtl`).
 * **Fonts that travel** — installed Windows fonts are used when present and
@@ -605,7 +616,7 @@ A spec is a JSON object.  Only `blocks` is required.
 |---|---|
 | `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`, `align`, `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm`, `indent_right_mm`, `background`, `border`, `keep_with_next`, `page_break_before`, `label`, `unnumbered`; `heading` adds `level` (1–6) |
 | `bullets` (`bullet_list`) / `numbers` (`ordered_list`) | `items` (strings or run objects), `level`, `start`, `format`, `direction` |
-| `table` | `rows` (non-empty 2-D array), `header`, `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
+| `table` | `rows` (non-empty 2-D array), `header`, `header_bg`, `header_bold`, `borders`, `widths_pct`, `col_aligns`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
 | `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `label`, `numbered` |
 | `equation` | `latex` (mathtext source), `label`, `numbered`, optional `path`/`width_mm`/`height_mm` |
 | `page_break` | — |
@@ -622,6 +633,7 @@ A run object accepts `text`, `bold`, `italic`, `underline`, `strike`, `code`,
 |---|---|
 | `page` | `size` (`a3`…`legal`), `width_mm`, `height_mm`, `orientation`, `margins_mm` (number or object), `rtl` |
 | `defaults` | `font`, `latin_font`, `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align`, `list_numbering` (`literal`/`native`) |
+| `table_caption` | `below` (default) or `above` |
 | `header` / `footer` | `text` or `runs` (a `\n` is a new line), or `lines`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters`, `tatweel`, `digits` (`fa`/`en`/`null`), `quotes` |

@@ -427,6 +427,8 @@ def _read_table(lines: list[str], i: int) -> tuple[dict, int]:
                       else "left" if left else None)
     if all(aligns) and len(set(aligns)) == 1:
         block["align"] = aligns[0]
+    elif any(aligns):
+        block["col_aligns"] = [a or "auto" for a in aligns]
     # Optional Pandoc-style caption line directly below the table:
     #   : توضیح جدول {#tbl1}
     if i < len(lines):
@@ -850,6 +852,11 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
             meta[key] = _text(value)
         elif key == "word_toc":
             spec["word_toc"] = bool(value)
+        elif key == "table_caption":
+            placement = _text(value).lower()
+            if placement not in ("above", "below"):
+                raise ValueError("table_caption: expected 'above' or 'below'")
+            spec["table_caption"] = placement
         elif key == "digits":
             digits = _text(value).lower()
             normalize["digits"] = digits
@@ -954,7 +961,7 @@ OPTION_KEYS = (
     "keywords", "lang", "language", "landscape", "latin_font", "line_spacing",
     "list_of_figures", "list_of_tables", "lists", "margin", "margins",
     "page_numbers", "quotes", "references_title", "refs", "rtl", "size",
-    "size_pt", "spec", "style", "subject", "table_label", "title", "toc",
+    "size_pt", "spec", "style", "subject", "table_caption", "table_label", "title", "toc",
     "toc_levels", "toc_title", "word_toc",
 )
 

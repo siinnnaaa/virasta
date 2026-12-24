@@ -39,7 +39,8 @@ during development; the package, CLI and skill are all `virasta`.
 
 * **Automatic captions and numbering** for figures (`![text](img.png){#fig1}`
   → «شکل ۱: text» / «Figure 1: text»; `numbered=false` turns it off), tables
-  (`: caption {#tbl1}` below the table, caption above the table) and
+  (`: caption {#tbl1}` below the table, caption below the table by default;
+  `table_caption: above` restores the classic layout) and
   equations; configurable templates (`figure_label`, `table_label`,
   `equation_label`).
 * **Cross references** (`@fig1`, `@tbl1`, `@eq1`), duplicate-label renaming

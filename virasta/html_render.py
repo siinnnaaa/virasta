@@ -31,7 +31,9 @@ from .model import (
 )
 from .refs import caption_text, localize_digits
 from .text import (
+    auto_column_widths_pct,
     detect_direction,
+    document_direction,
     format_list_number,
     segment_runs,
     to_persian_digits,
@@ -74,9 +76,10 @@ class _Direction:
     def of(self, text: str, explicit: str = "auto") -> str:
         if explicit in ("rtl", "ltr"):
             return explicit
-        if self.spec.defaults.direction in ("rtl", "ltr"):
-            return self.spec.defaults.direction
-        return detect_direction(text, default=self.default)
+        base = document_direction(self.spec)
+        if base == "rtl":
+            return "rtl"
+        return detect_direction(text, default=base)
 
     def align(self, align: str, direction: str) -> str:
         if align == "auto":
@@ -362,10 +365,11 @@ def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
 def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     sample = " ".join(" ".join(row) for row in block.rows[:3])
     direction = ctx.of(sample, block.direction)
-    n_cols = len(block.rows[0])
-    widths = block.widths_pct or [100.0 / n_cols] * n_cols
+    rtl = direction == "rtl"
+    widths = block.widths_pct or auto_column_widths_pct(block.rows)
     size = block.size_pt or ctx.spec.defaults.size_pt
-    prefix = ""
+    caption_above = getattr(ctx.spec, "table_caption", "below") == "above"
+    caption_html = ""
     if block.caption:
         label, body = caption_text(ctx.spec, "table", block.number, block.caption)
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
@@ -374,29 +378,45 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
                    if block.label else "")
         label_html = f"<b>{esc(label)}</b>" if label else ""
         sep = ": " if label and body else ""
-        prefix = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
-                  f'font-size:{cap_size:.1f}pt;color:#444;margin:8pt 0 2pt 0;'
-                  f'break-after:avoid">{label_html}{sep}{esc(body)}</div>')
+        cap_margin = ("margin:8pt 0 2pt 0;break-after:avoid" if caption_above
+                      else "margin:2pt 0 8pt 0;break-before:avoid")
+        caption_html = (f'<div{id_attr} dir="{cap_dir}" style="text-align:center;'
+                        f'font-size:{cap_size:.1f}pt;color:#444;{cap_margin}">'
+                        f'{label_html}{sep}{esc(body)}</div>')
 
-    parts = [
-        prefix,
-        '<table dir="%s" style="width:100%%;border-collapse:collapse;'
-        'margin:6pt 0 10pt 0;table-layout:fixed;font-size:%.1fpt;'
-        'font-family:%s">' % (direction, size, _font_stack(block.font or section_font))
-    ]
+    parts = []
+    if caption_above:
+        parts.append(caption_html)
+    table_margin = "6pt 0 10pt 0" if caption_above else "6pt 0 2pt 0"
+    parts.append('<table dir="%s" style="width:100%%;border-collapse:collapse;'
+                 'margin:%s;table-layout:fixed;font-size:%.1fpt;'
+                 'font-family:%s">' % (direction, table_margin, size,
+                                       _font_stack(block.font or section_font)))
     parts.append("<colgroup>")
     for w in widths:
         parts.append(f'<col style="width:{w:.2f}%">')
     parts.append("</colgroup>")
 
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
+    body_align = "right" if rtl else "left"
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
         tag = "th" if is_header else "td"
         parts.append('<tr style="break-inside:avoid">')
-        for value in row:
+        for c_idx, value in enumerate(row):
+            col_align = (block.col_aligns[c_idx]
+                         if block.col_aligns and c_idx < len(block.col_aligns)
+                         else None)
+            if is_header and col_align in (None, "auto"):
+                align = "center"
+            elif col_align and col_align != "auto":
+                align = ctx.align(col_align, direction)
+            elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
+                align = ctx.spec.defaults.align
+            else:
+                align = body_align
             cell_styles = [f"border:{border}", "padding:%gpt" % block.cell_padding_pt,
-                           "vertical-align:middle"]
+                           "vertical-align:middle", f"text-align:{align}"]
             if is_header:
                 cell_styles.append("background:#" + (block.header_bg or "f2f2f2"))
                 if block.header_bold:
@@ -406,10 +426,12 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
                 _font_stack(block.font or section_font),
                 _font_stack(ctx.spec.defaults.latin_font or section_font))
             parts.append(
-                f'<{tag} style="{";".join(cell_styles)}">{cell_body}</{tag}>'
+                f'<{tag} dir="{direction}" style="{";".join(cell_styles)}">{cell_body}</{tag}>'
             )
         parts.append("</tr>")
     parts.append("</table>")
+    if not caption_above:
+        parts.append(caption_html)
     return "".join(parts).replace("%%", "%")
 
 

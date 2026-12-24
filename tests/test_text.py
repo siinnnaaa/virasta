@@ -296,6 +296,18 @@ class TestSmallHelpers:
         assert textlib.detect_direction("123", default="rtl") == "rtl"
         assert textlib.detect_direction("123", default="bogus") == "ltr"
 
+    def test_auto_column_widths(self):
+        widths = textlib.auto_column_widths_pct([
+            ["معیار", "تعریف", "واحد"],
+            ["پهنای باند (Bandwidth)", "بیشترین نرخ انتقال نظری روی رسانه", "bps"],
+            ["تأخیر (Latency)", "زمان رسیدن بسته", "ms"],
+        ])
+        assert len(widths) == 3
+        assert sum(widths) == pytest.approx(100.0)
+        assert widths[1] > widths[0] > widths[2]
+        assert all(w >= 8.0 for w in widths)
+        assert textlib.auto_column_widths_pct([]) == []
+
     def test_character_classes(self):
         assert textlib.is_zwnj("\u200c") and not textlib.is_zwnj("ا")
         assert textlib.is_rtl_char("ش") and not textlib.is_rtl_char("1")

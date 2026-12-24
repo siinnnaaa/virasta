@@ -242,6 +242,7 @@ class TableBlock(Block):
     header: bool = True
     widths_pct: list[float] | None = None
     align: str = "auto"
+    col_aligns: list[str] | None = None
     direction: str = "auto"
     size_pt: float | None = None
     font: str | None = None
@@ -449,6 +450,8 @@ class DocumentSpec:
     footnotes: dict[str, str] = field(default_factory=dict)
     cover: bool = False
     word_toc: bool = False
+    #: Where table captions go: ``"below"`` (Persian standard) or ``"above"``.
+    table_caption: str = "below"
     warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
@@ -624,6 +627,12 @@ def _parse_table(raw: dict, path: str, norm: Normalization) -> TableBlock:
     t = TableBlock(rows=rows)
     t.header = _bool(raw.get("header"), f"{path}.header", default=True)
     t.align = _choice(raw.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
+    if raw.get("col_aligns") is not None:
+        ca = raw["col_aligns"]
+        if not isinstance(ca, list) or len(ca) != width:
+            _fail(f"{path}.col_aligns", f"expected {width} alignments")
+        t.col_aligns = [_choice(v, f"{path}.col_aligns[{i}]", ALIGNMENTS,
+                                default="auto") for i, v in enumerate(ca)]
     t.direction = _choice(raw.get("direction"), f"{path}.direction",
                           {"auto", "rtl", "ltr"}, default="auto")
     t.borders = _bool(raw.get("borders"), f"{path}.borders", default=True)
@@ -706,7 +715,8 @@ def _parse_equation(raw: dict, path: str, norm: Normalization, source_dir: str) 
     return eq
 
 
-def _parse_list_block(raw: dict, path: str, norm: Normalization, kind: str) -> list[TextBlock]:
+def _parse_list_block(raw: dict, path: str, norm: Normalization, kind: str,
+                      doc_direction: str = "ltr") -> list[TextBlock]:
     items = raw.get("items")
     if not isinstance(items, list) or not items:
         _fail(f"{path}.items", "expected a non-empty array of strings")
@@ -736,17 +746,23 @@ def _parse_list_block(raw: dict, path: str, norm: Normalization, kind: str) -> l
         b.list_first = i == 0
         out.append(b)
     if block_direction == "auto":
-        # A list has one direction; detect it from all items together so that
-        # an English item inside a Persian list does not flip to the left.
-        from .text import detect_direction
-        block_direction = detect_direction(" ".join(b.text for b in out), default="ltr")
+        # A list has one direction.  In an RTL document every list inherits the
+        # document direction (even when an item starts with a Latin acronym);
+        # otherwise detect it from all items together so one English item does
+        # not flip the whole list.
+        if doc_direction == "rtl":
+            block_direction = "rtl"
+        else:
+            from .text import detect_direction
+            block_direction = detect_direction(" ".join(b.text for b in out), default="ltr")
     for b in out:
         if b.direction == "auto":
             b.direction = block_direction
     return out
 
 
-def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str) -> list[Block]:
+def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
+                 doc_direction: str = "ltr") -> list[Block]:
     if isinstance(raw, str):
         text = _normalize(raw, norm, path)
         return [TextBlock(text=text, runs=[Run(text=text)])]
@@ -774,8 +790,8 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str) -> l
                              width_pt=_num(d.get("width_pt"), f"{path}.width_pt",
                                            default=0.75, minimum=0.1, maximum=12))]
     if btype in ("bullets", "bullet_list"):
-        return _parse_list_block(d, path, norm, "bullet")
-    return _parse_list_block(d, path, norm, "number")
+        return _parse_list_block(d, path, norm, "bullet", doc_direction)
+    return _parse_list_block(d, path, norm, "number", doc_direction)
 
 
 def _text_flags(d: dict, path: str) -> dict:
@@ -1044,9 +1060,15 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     if not isinstance(blocks_raw, list):
         raise SpecError(f"expected an array of blocks, got {type(blocks_raw).__name__}", "blocks")
 
+    defaults_raw = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
+    page_raw = raw.get("page") if isinstance(raw.get("page"), dict) else {}
+    doc_direction = (defaults_raw.get("direction")
+                     if defaults_raw.get("direction") in ("rtl", "ltr")
+                     else ("rtl" if page_raw.get("rtl") else "ltr"))
+
     blocks: list[Block] = []
     for i, b in enumerate(blocks_raw):
-        blocks.extend(_parse_block(b, f"blocks[{i}]", norm, base_dir))
+        blocks.extend(_parse_block(b, f"blocks[{i}]", norm, base_dir, doc_direction))
 
     citation_style = _choice(raw.get("citation_style"), "citation_style",
                              {"numeric", "author-year", "apa", "vancouver"},
@@ -1076,6 +1098,8 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         footnotes=_parse_footnotes(raw.get("footnotes"), "footnotes", norm),
         cover=_bool(raw.get("cover"), "cover"),
         word_toc=_bool(raw.get("word_toc"), "word_toc"),
+        table_caption=_choice(raw.get("table_caption"), "table_caption",
+                              {"above", "below"}, default="below"),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.
