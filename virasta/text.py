@@ -112,6 +112,65 @@ def has_ltr(text: str) -> bool:
     return any(unicodedata.bidirectional(ch) == "L" for ch in text)
 
 
+# ---------------------------------------------------------------------------
+# Number + Latin unit in RTL text
+# ---------------------------------------------------------------------------
+
+_NUMERIC = r"[0-9۰-۹٠-٩]+(?:[٫.,][0-9۰-۹٠-٩]+)*"
+_NUMERIC_RANGE = rf"{_NUMERIC}(?:[ \t]*[–—\-~][ \t]*{_NUMERIC})?"
+_LATIN_UNIT = r"[A-Za-z][A-Za-z0-9/°º٪%·]{0,8}"
+_BOUNDARY = r"(?:^|[\s–—\-~،؛:()«»\[\]{}])"
+
+_RE_SPACED_UNIT = re.compile(
+    rf"({_BOUNDARY})({_NUMERIC_RANGE})[ \t]+({_LATIN_UNIT})(?![A-Za-z0-9٫])"
+)
+_RE_JOINED_UNIT = re.compile(
+    rf"({_BOUNDARY})({_NUMERIC_RANGE})({_LATIN_UNIT})(?![A-Za-z0-9٫])"
+)
+_RE_REVERSED_UNIT = re.compile(
+    rf"({_BOUNDARY})({_LATIN_UNIT})[ \t]+({_NUMERIC_RANGE})(?![A-Za-z0-9٫])"
+)
+_KNOWN_UNITS = frozenset(
+    "m cm mm km nm um s ms us ns min h d bps kbps mbps gbps tbps "
+    "hz khz mhz ghz b kb mb gb tb w kw v kv a ma db px pt dpi rpm fps "
+    "c f kpa mpa bar rpm".split()
+)
+
+
+def join_latin_units(text: str) -> str:
+    """Keep ``number + Latin unit`` as one LTR token in RTL text.
+
+    In an RTL paragraph, a space between a number and a Latin unit makes Word
+    and Chrome display the unit to the *left* of the number («m ۱۰۰» instead of
+    «100m», «Gbps ۱» instead of «1Gbps»), and Persian-Indic digits (AN) keep
+    that reversed order even without a space.  Joining the token and using
+    ASCII digits for it gives the standard LTR form: ``100m``, ``1Gbps``,
+    ``10Mbps–1Gbps``, ``10–50m``.  A reversed source form of a known unit
+    («m ۱۰۰») is normalised too; Latin references such as «RFC ۷۹۱» stay intact.
+    """
+    if not text or not any(ch.isdigit() for ch in text):
+        return text
+    def _join_spaced(m: re.Match) -> str:
+        unit = m[3]
+        # All-caps words of 3+ letters are standard names ("802.11 PHY",
+        # "RFC 791"), not units that should glue to a number.
+        if unit.isupper() and len(unit) > 2:
+            return m[0]
+        return f"{m[1]}{to_latin_digits(m[2])}{unit}"
+
+    text = _RE_JOINED_UNIT.sub(
+        lambda m: f"{m[1]}{to_latin_digits(m[2])}{m[3]}", text)
+    text = _RE_SPACED_UNIT.sub(_join_spaced, text)
+
+    def _fix_reversed(m: re.Match) -> str:
+        unit = m[2].lower().lstrip("°º")
+        if unit in _KNOWN_UNITS:
+            return f"{m[1]}{to_latin_digits(m[3])}{m[2]}"
+        return m[0]
+
+    return _RE_REVERSED_UNIT.sub(_fix_reversed, text)
+
+
 def document_direction(spec) -> str:
     """Base direction of the document (used as the default for every block).
 
@@ -295,7 +354,9 @@ def to_persian_digits(text: str) -> str:
 
 
 def to_latin_digits(text: str) -> str:
-    return text.translate(_PERSIAN_DIGIT_MAP).translate(_ARABIC_DIGIT_MAP)
+    return (text.translate(_PERSIAN_DIGIT_MAP)
+                .translate(_ARABIC_DIGIT_MAP)
+                .translate({0x06F4: ".", 0x066B: ".", 0x06F5: ",", 0x066C: ","}))
 
 
 #: List number formats understood by the DOCX writer, the HTML renderer and

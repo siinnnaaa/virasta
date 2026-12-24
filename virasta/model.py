@@ -17,7 +17,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .text import LIST_NUMBER_FORMATS, normalize_persian, smart_quotes
+from .text import (
+    LIST_NUMBER_FORMATS,
+    document_direction,
+    join_latin_units,
+    normalize_persian,
+    smart_quotes,
+)
 
 # ---------------------------------------------------------------------------
 # Errors
@@ -1039,6 +1045,45 @@ def _parse_footnotes(raw: Any, path: str, norm: Normalization) -> dict[str, str]
     return out
 
 
+def _join_latin_units_in_spec(spec: DocumentSpec) -> None:
+    """Apply :func:`join_latin_units` to every prose text in an RTL spec.
+
+    Tables, paragraphs, captions, footnotes, TOC entries and headers/footers
+    are covered.  Code blocks, inline code, links, LaTeX and bibliographic
+    records are left untouched.
+    """
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            if block.kind == "code":
+                continue
+            for run in block.runs:
+                if not (run.code or run.link or run.math):
+                    run.text = join_latin_units(run.text)
+            block.text = "".join(r.text for r in block.runs)
+        elif isinstance(block, TableBlock):
+            block.rows = [[join_latin_units(cell) for cell in row]
+                          for row in block.rows]
+            if block.caption:
+                block.caption = join_latin_units(block.caption)
+        elif isinstance(block, ImageBlock) and block.caption:
+            block.caption = join_latin_units(block.caption)
+        elif isinstance(block, TocBlock):
+            block.title = join_latin_units(block.title)
+            for entry in block.entries:
+                entry.title = join_latin_units(entry.title)
+    for key, text in spec.footnotes.items():
+        spec.footnotes[key] = join_latin_units(text)
+    for hf in (spec.header, spec.footer):
+        if hf is None:
+            continue
+        hf.text = join_latin_units(hf.text)
+        for line in hf.lines:
+            line.text = join_latin_units(line.text)
+            for run in line.runs:
+                if not (run.code or run.link):
+                    run.text = join_latin_units(run.text)
+
+
 def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
                resolve: bool = True) -> DocumentSpec:
     """Validate *raw* and return a :class:`DocumentSpec`."""
@@ -1107,6 +1152,8 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     if resolve:
         from .refs import resolve_document
         spec.warnings.extend(resolve_document(spec))
+    if document_direction(spec) == "rtl":
+        _join_latin_units_in_spec(spec)
     return spec
 
 

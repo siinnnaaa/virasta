@@ -233,7 +233,10 @@ direction, including mixed Persian/English sentences and Latin-only headings
 single block.  Table captions sit below the table, header cells are centred,
 body cells are right-aligned and vertically centred, and column widths are
 computed from content (`:---:` sets per-column alignment; differing dash counts
-or `widths_pct` override the widths).
+or `widths_pct` override the widths).  In an RTL document a number followed by
+a Latin unit becomes one LTR token with ASCII digits (`۱۰۰ m` → `100m`,
+`۱ Gbps` → `1Gbps`, `۱۰–۵۰ m` → `10–50m`) so the number and unit never swap
+places; `802.11 PHY` / `RFC ۷۹۱` and LTR documents stay untouched.
 
 **Figures, tables, equations and references.** Captions are numbered
 automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,

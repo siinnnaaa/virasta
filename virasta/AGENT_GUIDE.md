@@ -107,7 +107,12 @@ and Latin-only headings such as «۶-۳ IPv6», so mixed text stays readable and
 right-aligned; set `direction: ltr` on a single block to override.  Table
 captions sit below the table, header cells are centred, body cells are
 right-aligned (start) and vertically centred, and column widths are computed
-from content so Latin terms in parentheses do not break awkwardly.
+from content so Latin terms in parentheses do not break awkwardly.  A number
+followed by a Latin unit is joined as one LTR token with ASCII digits
+(«۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and
+Chrome otherwise reverse the number and unit in an RTL line; standard names
+such as «802.11 PHY» and «RFC ۷۹۱» are left unchanged.  LTR documents are
+unaffected.
 
 ## docx
 

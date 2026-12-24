@@ -121,6 +121,38 @@ rtl: true
     assert 'dir="rtl"' in mixed_html
 
 
+def test_number_and_latin_unit_joined_in_rtl_documents(tmp_path):
+    spec = _spec("""---
+rtl: true
+---
+
+پهنای باند ۱ Gbps و فاصله ۱۰۰ m است.
+
+| رسانه | پهنای باند | فاصله |
+|---|---|---|
+| Cat6 | ۱۰–۱۰۰ Gbps | ۱۰۰ m |
+: جدول رسانه‌ها
+
+پانویس[^u]
+
+[^u]: حد شانون ۹٫۶ Gbps است.
+""")
+    para = next(b for b in spec.blocks if isinstance(b, TextBlock)
+                and b.text.startswith("پهنای"))
+    assert "1Gbps" in para.text and "100m" in para.text
+    table = next(b for b in spec.blocks if hasattr(b, "rows"))
+    assert table.rows[1][1] == "10–100Gbps"
+    assert table.rows[1][2] == "100m"
+    assert any("9.6Gbps" in t for t in spec.footnotes.values())
+    root = _document_xml(spec, tmp_path)
+    xml = "".join(root.xpath("//w:t/text()", namespaces=W))
+    assert "1Gbps" in xml and "100m" in xml and "10–100Gbps" in xml
+
+    # An LTR document keeps SI spacing instead.
+    en = parse_spec({"blocks": [{"type": "paragraph", "text": "100 m at 1 Gbps"}]})
+    assert en.blocks[0].text == "100 m at 1 Gbps"
+
+
 def test_column_align_override_in_markdown():
     spec = _spec("---\nrtl: true\n---\n\n| الف | ب |\n|:---:|---:|\n| ۱ | ۲ |\n: جدول\n")
 

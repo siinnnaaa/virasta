@@ -296,6 +296,19 @@ class TestSmallHelpers:
         assert textlib.detect_direction("123", default="rtl") == "rtl"
         assert textlib.detect_direction("123", default="bogus") == "ltr"
 
+    def test_join_latin_units(self):
+        join = textlib.join_latin_units
+        assert join("۱۰۰ m") == "100m"
+        assert join("۱ Gbps") == "1Gbps"
+        assert join("۱۰ Mbps–۱ Gbps") == "10Mbps–1Gbps"
+        assert join("۱۰–۵۰ m") == "10–50m"
+        assert join("تا ۹٫۶ Gbps") == "تا 9.6Gbps"
+        assert join("m ۱۰۰") == "100m"
+        assert join("802.11 PHY") == "802.11 PHY"
+        assert join("RFC ۷۹۱") == "RFC ۷۹۱"
+        assert join("ده‌ها km") == "ده‌ها km"
+        assert textlib.to_latin_digits("۹٫۶") == "9.6"
+
     def test_auto_column_widths(self):
         widths = textlib.auto_column_widths_pct([
             ["معیار", "تعریف", "واحد"],
