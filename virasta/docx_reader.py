@@ -23,7 +23,8 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from . import fonts as fontlib
-from .text import LIST_NUMBER_FORMATS, first_strong_direction, to_latin_digits
+from .text import (LIST_NUMBER_FORMATS, first_strong_direction,
+                   strip_bidi_controls, to_latin_digits)
 
 _EMU_PER_MM = 36000
 _TWIPS_PER_MM = 56.69291338582677
@@ -94,7 +95,7 @@ def _run_info(r_el):
             else:
                 text += "\n"
     info = {
-        "text": text, "bold": False, "italic": False, "underline": False,
+        "text": strip_bidi_controls(text), "bold": False, "italic": False, "underline": False,
         "strike": False, "color": None, "size_pt": None, "font": None,
         "rtl": False, "link": None, "page_breaks": breaks,
     }
@@ -519,7 +520,8 @@ def _table_spec(el) -> dict | None:
             header = True
         row = []
         for tc in tr.findall(qn("w:tc")):
-            row.append("\n".join(_text_of(p) for p in tc.findall(qn("w:p"))))
+            row.append(strip_bidi_controls(
+                "\n".join(_text_of(p) for p in tc.findall(qn("w:p")))))
         rows.append(row)
     if not rows or not rows[0]:
         return None

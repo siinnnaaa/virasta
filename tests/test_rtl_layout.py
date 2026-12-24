@@ -84,7 +84,9 @@ HTTP پروتکل انتقال صفحات وب است و متدهای متداو
 """)
     root = _document_xml(spec, tmp_path)
     paras = root.xpath("//w:body/w:p", namespaces=W)
-    by_text = {"".join(p.xpath(".//w:t/text()", namespaces=W)): p for p in paras}
+    from virasta.text import strip_bidi_controls
+    by_text = {strip_bidi_controls("".join(p.xpath(".//w:t/text()", namespaces=W))): p
+               for p in paras}
     mixed = next(p for t, p in by_text.items() if t.startswith("HTTP"))
     assert mixed.find("w:pPr/w:bidi", W) is not None
     # One logical run per formatted span: Word applies bidi to the whole
@@ -151,6 +153,28 @@ rtl: true
     # An LTR document keeps SI spacing instead.
     en = parse_spec({"blocks": [{"type": "paragraph", "text": "100 m at 1 Gbps"}]})
     assert en.blocks[0].text == "100 m at 1 Gbps"
+
+
+def test_header_centered_despite_column_align_and_ltr_tokens_isolated(tmp_path):
+    spec = _spec("""---
+rtl: true
+---
+
+| فیلد | اندازه (بایت) | توضیح |
+|:---|:---:|---:|
+| Data | ۴۶–۱۵۰۰ | ساختار فریم |
+| Subnet | ۲۵۵.۲۵۵.۲۵۵.۲۵۲ | ماسک /30 |
+: جدول تست
+""")
+    root = _document_xml(spec, tmp_path)
+    cells = _table_cells(root)
+    assert [_cell_align(c) for c in cells[:3]] == ["center"] * 3
+    xml = "".join(root.xpath("//w:t/text()", namespaces=W))
+    assert "\u202a46–1500\u202c" in xml
+    assert "\u202a255.255.255.252\u202c" in xml
+    assert "\u202a/30\u202c" in xml
+    # Spec text stays clean (controls are writer-only).
+    assert "۴۶–۱۵۰۰" in spec.blocks[0].rows[1][1]
 
 
 def test_column_align_override_in_markdown():

@@ -130,6 +130,18 @@ _RE_JOINED_UNIT = re.compile(
 _RE_REVERSED_UNIT = re.compile(
     rf"({_BOUNDARY})({_LATIN_UNIT})[ \t]+({_NUMERIC_RANGE})(?![A-Za-z0-9٫])"
 )
+_LRE = "\u202a"
+_PDF = "\u202c"
+_RE_LTR_SPAN = re.compile(
+    r"(?:\([^()]*[A-Za-z][^()]*\)"
+    r"|/[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*"
+    r"|[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*)"
+)
+_RE_LATIN_DIGITS = re.compile(
+    r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9-]*)[ \t]+"
+    r"([0-9۰-۹٠-٩]+(?:[./][0-9۰-۹٠-٩]+)*)(?![A-Za-z0-9])"
+)
+
 _KNOWN_UNITS = frozenset(
     "m cm mm km nm um s ms us ns min h d bps kbps mbps gbps tbps "
     "hz khz mhz ghz b kb mb gb tb w kw v kv a ma db px pt dpi rpm fps "
@@ -150,6 +162,7 @@ def join_latin_units(text: str) -> str:
     """
     if not text or not any(ch.isdigit() for ch in text):
         return text
+
     def _join_spaced(m: re.Match) -> str:
         unit = m[3]
         # All-caps words of 3+ letters are standard names ("802.11 PHY",
@@ -158,17 +171,52 @@ def join_latin_units(text: str) -> str:
             return m[0]
         return f"{m[1]}{to_latin_digits(m[2])}{unit}"
 
-    text = _RE_JOINED_UNIT.sub(
-        lambda m: f"{m[1]}{to_latin_digits(m[2])}{m[3]}", text)
-    text = _RE_SPACED_UNIT.sub(_join_spaced, text)
-
     def _fix_reversed(m: re.Match) -> str:
         unit = m[2].lower().lstrip("°º")
         if unit in _KNOWN_UNITS:
             return f"{m[1]}{to_latin_digits(m[3])}{m[2]}"
         return m[0]
 
-    return _RE_REVERSED_UNIT.sub(_fix_reversed, text)
+    parts = re.split(r"(\{\{.*?\}\})", text)
+    for i in range(0, len(parts), 2):  # leave {{placeholders}} untouched
+        piece = parts[i]
+        piece = _RE_JOINED_UNIT.sub(
+            lambda m: f"{m[1]}{to_latin_digits(m[2])}{m[3]}", piece)
+        piece = _RE_SPACED_UNIT.sub(_join_spaced, piece)
+        piece = _RE_REVERSED_UNIT.sub(_fix_reversed, piece)
+        parts[i] = piece
+    return "".join(parts)
+
+
+def isolate_rtl_ltr_tokens(text: str) -> str:
+    """Normalise and isolate Latin/technical tokens inside RTL prose.
+
+    Numbers alone in Persian prose keep their digits («۱۰ فصل»), but numeric
+    ranges, IP/CIDR/MAC addresses, Latin parentheticals and number+unit
+    quantities must read left-to-right in both Word and Chrome.  Wrapping each
+    token in LRE…PDF (U+202A…U+202C) with ASCII digits keeps «۴۶–۱۵۰۰»,
+    «۲۵۵.۲۵۵.۲۵۵.۲۵۲», «/30», «۱۰۰ m» and «FCS (CRC-32)» in their natural
+    order; a bare Persian number stays untouched.
+    """
+    if not text:
+        return text
+    text = join_latin_units(text)
+
+    def _wrap(m: re.Match) -> str:
+        tok = m.group(0)
+        # Plain Latin words ("Sara Smith", "GET") already render fine in RTL;
+        # only digits, separators and parentheses can flip under bidi.
+        if not (any(ch in "./:–—-_+()" for ch in tok)
+                or (any(ch.isdigit() for ch in tok) and has_ltr(tok))):
+            return tok
+        return f"{_LRE}{to_latin_digits(tok)}{_PDF}"
+
+    parts = re.split(r"(\{\{.*?\}\})", text)
+    for i in range(0, len(parts), 2):
+        piece = _RE_LTR_SPAN.sub(_wrap, parts[i])
+        parts[i] = _RE_LATIN_DIGITS.sub(
+            lambda m: f"{_LRE}{m[1]} {to_latin_digits(m[2])}{_PDF}", piece)
+    return "".join(parts)
 
 
 def document_direction(spec) -> str:
@@ -211,6 +259,9 @@ class RunSegment:
 def _char_class(ch: str, base: str) -> str:
     """Coarse bidi class used for run splitting: 'R', 'L' or 'N'."""
     cls = unicodedata.bidirectional(ch)
+    if cls in ("LRE", "LRO", "PDF", "PDI", "LRM"):
+        # Keep directional isolates/marks with the LTR token they wrap.
+        return "L"
     if cls in ("R", "AL", "AN"):
         return "R"
     if cls == "EN":

@@ -43,7 +43,7 @@ from .html_render import (
     _ListNumbers,
     _list_marker_html,
 )
-from .text import auto_column_widths_pct
+from .text import auto_column_widths_pct, isolate_rtl_ltr_tokens
 from .model import (
     DividerBlock,
     DocumentSpec,
@@ -278,7 +278,10 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
             styles.append("vertical-align:sub;font-size:70%")
         cs_name = run.font or default_cs
         latin_name = run.font or default_latin
-        for seg in segment_runs(run.text, base=direction):
+        run_text = (isolate_rtl_ltr_tokens(run.text)
+                    if ctx.rtl_doc and direction == "rtl" and not run.code
+                    else run.text)
+        for seg in segment_runs(run_text, base=direction):
             if not seg.text:
                 continue
             if run.code:
@@ -306,8 +309,10 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
 
 
 def _plain_segments_html(text: str, direction: str, cs_name: str,
-                         latin_name: str) -> str:
+                         latin_name: str, rtl_doc: bool = False) -> str:
     parts: list[str] = []
+    if rtl_doc and direction == "rtl":
+        text = isolate_rtl_ltr_tokens(text)
     for seg in segment_runs(text, base=direction):
         if not seg.text:
             continue
@@ -476,6 +481,9 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
         label, body = caption_text(ctx.spec, "table", block.number, block.caption)
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
         cap_dir = ctx.of(f"{label} {body}")
+        if ctx.rtl_doc and cap_dir == "rtl":
+            label = isolate_rtl_ltr_tokens(label)
+            body = isolate_rtl_ltr_tokens(body)
         id_attr = (f' id="{_esc(block.label)}"' if block.label else "")
         label_html = (f'<b><span style="font-family:{cs_family}">'
                       f'{_esc(label)}</span></b>') if label else ""
@@ -514,7 +522,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
             col_align = (block.col_aligns[logical_c]
                          if block.col_aligns and logical_c < len(block.col_aligns)
                          else None)
-            if is_header and col_align in (None, "auto"):
+            if is_header:
                 align = "center"
             elif col_align and col_align != "auto":
                 align = ctx.align(col_align, direction)
@@ -530,7 +538,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
                 cell_styles.append("background-color:#" + (block.header_bg or "f2f2f2"))
                 if block.header_bold:
                     cell_styles.append("font-weight:bold")
-            body = _plain_segments_html(value, direction, cs_name, latin_name)
+            body = _plain_segments_html(value, direction, cs_name, latin_name,
+                                        rtl_doc=ctx.rtl_doc)
             if not body:
                 body = "&nbsp;"
             parts.append(

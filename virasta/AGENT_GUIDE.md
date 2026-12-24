@@ -110,9 +110,11 @@ right-aligned (start) and vertically centred, and column widths are computed
 from content so Latin terms in parentheses do not break awkwardly.  A number
 followed by a Latin unit is joined as one LTR token with ASCII digits
 («۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and
-Chrome otherwise reverse the number and unit in an RTL line; standard names
-such as «802.11 PHY» and «RFC ۷۹۱» are left unchanged.  LTR documents are
-unaffected.
+Chrome otherwise reverse the number and unit in an RTL line.  Numeric ranges,
+IP/CIDR/MAC addresses, parenthetical codes and Latin references (`۴۶–۱۵۰۰`,
+`۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`, `RFC ۷۹۱`) are likewise isolated as
+LTR tokens with ASCII digits so they never flip under bidi.  Bare Persian
+numbers, `{{placeholders}}`, plain Latin words and LTR documents are untouched.
 
 ## docx
 

@@ -35,6 +35,7 @@ from .text import (
     detect_direction,
     document_direction,
     format_list_number,
+    isolate_rtl_ltr_tokens,
     segment_runs,
     to_persian_digits,
 )
@@ -67,6 +68,7 @@ def _font_face_css() -> str:
 class _Direction:
     def __init__(self, spec: DocumentSpec):
         self.spec = spec
+        self.rtl_doc = document_direction(spec) == "rtl"
         d = spec.defaults.direction
         if d in ("rtl", "ltr"):
             self.default = d
@@ -230,7 +232,9 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
 
         cs_stack = _font_stack(run.font or default_cs)
         latin_stack = _font_stack(run.font or default_latin)
-        for seg in segment_runs(run.text, base=direction):
+        run_text = (isolate_rtl_ltr_tokens(run.text)
+                    if ctx.rtl_doc and direction == "rtl" else run.text)
+        for seg in segment_runs(run_text, base=direction):
             if not seg.text:
                 continue
             seg_styles = list(styles)
@@ -252,8 +256,11 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
 
 
 def _plain_segments_html(text: str, direction: str, cs_family: str,
-                         latin_family: str, extra: str = "") -> str:
+                         latin_family: str, extra: str = "",
+                         rtl_doc: bool = False) -> str:
     parts: list[str] = []
+    if rtl_doc and direction == "rtl":
+        text = isolate_rtl_ltr_tokens(text)
     for seg in segment_runs(text, base=direction):
         if not seg.text:
             continue
@@ -374,6 +381,9 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
         label, body = caption_text(ctx.spec, "table", block.number, block.caption)
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
         cap_dir = ctx.of(f"{label} {body}")
+        if ctx.rtl_doc and cap_dir == "rtl":
+            label = isolate_rtl_ltr_tokens(label)
+            body = isolate_rtl_ltr_tokens(body)
         id_attr = (f' id="{html.escape(block.label, quote=True)}"'
                    if block.label else "")
         label_html = f"<b>{esc(label)}</b>" if label else ""
@@ -407,7 +417,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
             col_align = (block.col_aligns[c_idx]
                          if block.col_aligns and c_idx < len(block.col_aligns)
                          else None)
-            if is_header and col_align in (None, "auto"):
+            if is_header:
                 align = "center"
             elif col_align and col_align != "auto":
                 align = ctx.align(col_align, direction)
@@ -424,7 +434,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
             cell_body = _plain_segments_html(
                 value, direction,
                 _font_stack(block.font or section_font),
-                _font_stack(ctx.spec.defaults.latin_font or section_font))
+                _font_stack(ctx.spec.defaults.latin_font or section_font),
+                rtl_doc=ctx.rtl_doc)
             parts.append(
                 f'<{tag} dir="{direction}" style="{";".join(cell_styles)}">{cell_body}</{tag}>'
             )
@@ -752,7 +763,10 @@ def _hf_runs_html(runs, direction: str, spec: DocumentSpec) -> str:
         cs_stack = _font_stack(run.font or spec.defaults.font)
         latin_stack = _font_stack(run.font or spec.defaults.latin_font
                                   or spec.defaults.font)
-        for seg in segment_runs(run.text, base=direction):
+        run_text = (isolate_rtl_ltr_tokens(run.text)
+                    if (spec.page.rtl or spec.defaults.direction == "rtl")
+                    and direction == "rtl" else run.text)
+        for seg in segment_runs(run_text, base=direction):
             if not seg.text:
                 continue
             seg_styles = list(styles)
@@ -779,7 +793,8 @@ def _hf_inner(spec: DocumentSpec, text: str, align: str, size_pt: float,
         body = _plain_segments_html(
             text, direction,
             _font_stack(spec.defaults.font),
-            _font_stack(spec.defaults.latin_font or spec.defaults.font))
+            _font_stack(spec.defaults.latin_font or spec.defaults.font),
+            rtl_doc=spec.page.rtl or spec.defaults.direction == "rtl")
     return (f'<div dir="{direction}" style="position:absolute;top:{top_mm:g}mm;left:0;'
             f'width:{width_mm:g}mm;text-align:{align_v};font-size:{size_pt:g}pt;'
             f'color:#{color};line-height:1.2;white-space:nowrap;overflow:hidden;'

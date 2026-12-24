@@ -26,6 +26,7 @@ from .text import (
     has_rtl,
     fold_for_match,
     repair_extracted_text,
+    strip_bidi_controls,
     to_latin_digits,
     to_persian_digits,
     visual_clusters,
@@ -383,6 +384,7 @@ def extract_text(path: str | Path, *, pages=None, repair: bool = True,
             text = repair_extracted_text(_page_logical_text(page))
         else:
             text = page.get_text("text", sort=layout)
+        text = strip_bidi_controls(text)
         out.append({"page": i + 1, "text": text})
     doc.close()
     return {

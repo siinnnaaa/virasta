@@ -309,6 +309,19 @@ class TestSmallHelpers:
         assert join("ده‌ها km") == "ده‌ها km"
         assert textlib.to_latin_digits("۹٫۶") == "9.6"
 
+    def test_isolate_rtl_ltr_tokens(self):
+        iso = textlib.isolate_rtl_ltr_tokens
+        LRE, PDF = "\u202a", "\u202c"
+        assert iso("۴۶–۱۵۰۰") == f"{LRE}46–1500{PDF}"
+        assert iso("۲۵۵.۲۵۵.۲۵۵.۲۵۲") == f"{LRE}255.255.255.252{PDF}"
+        assert iso("/30") == f"{LRE}/30{PDF}"
+        assert iso("FCS (CRC-32)") == f"FCS {LRE}(CRC-32){PDF}"
+        assert iso("RFC ۷۹۱") == f"{LRE}RFC 791{PDF}"
+        assert iso("۱۰۰ m") == f"{LRE}100m{PDF}"
+        assert iso("جدول ۱") == "جدول ۱"
+        assert iso("گزارش {{name}}") == "گزارش {{name}}"
+        assert iso("Sara Smith") == "Sara Smith"
+
     def test_auto_column_widths(self):
         widths = textlib.auto_column_widths_pct([
             ["معیار", "تعریف", "واحد"],

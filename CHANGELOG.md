@@ -43,9 +43,12 @@ during development; the package, CLI and skill are all `virasta`.
   `table_caption: above` restores the classic layout) and
   equations; configurable templates (`figure_label`, `table_label`,
   `equation_label`).
-* **Persian number + Latin unit joining** in RTL documents (`۱۰۰ m` → `100m`,
-  `۱ Gbps` → `1Gbps`, `۱۰–۵۰ m` → `10–50m`), preventing bidi reversal of
-  numeric quantities while leaving LTR documents and standard names intact.
+* **LTR technical tokens in RTL documents** (`۱۰۰ m` → `100m`, `۱ Gbps` →
+  `1Gbps`, `۴۶–۱۵۰۰` → `46–1500`, `۲۵۵.۲۵۵.۲۵۵.۲۵۲` → `255.255.255.252`,
+  `/30`, `FCS (CRC-32)`): joined and isolated with Unicode LRE…PDF so Word,
+  Chrome PDF and lite PDF never reverse quantities or addresses, while bare
+  Persian numbers, placeholders and LTR documents stay intact.  Table header
+  cells are centred regardless of column alignment hints.
 * **Cross references** (`@fig1`, `@tbl1`, `@eq1`), duplicate-label renaming
   and warnings for unknown labels.
 * **Heading numbering**, table of contents, list of figures, list of tables,

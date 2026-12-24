@@ -60,7 +60,7 @@ from .text import (
     format_list_number,
     has_ltr,
     has_rtl,
-    segment_runs,
+    isolate_rtl_ltr_tokens,
     to_persian_digits,
 )
 
@@ -179,6 +179,7 @@ def _set_indent(ind, *, start: float | None = None, end: float | None = None,
 class _Ctx:
     def __init__(self, spec: DocumentSpec):
         self.spec = spec
+        self.rtl_doc = document_direction(spec) == "rtl"
         self.default_direction = self._default_direction()
         self.counters: dict[int, int] = {}
         self.in_list = False
@@ -612,11 +613,13 @@ def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
         # numbering/digit runs inherit the paragraph direction.
         if not run_spec.text:
             continue
+        text = (isolate_rtl_ltr_tokens(run_spec.text)
+                if ctx.rtl_doc and base_rtl else run_spec.text)
         rtl = base_rtl and (has_rtl(run_spec.text) or not has_ltr(run_spec.text))
         if run_spec.link:
-            _add_hyperlink(p, run_spec.link, run_spec.text, {**fmt, "rtl": rtl})
+            _add_hyperlink(p, run_spec.link, text, {**fmt, "rtl": rtl})
         else:
-            r = p.add_run(run_spec.text)
+            r = p.add_run(text)
             format_run(r, rtl=rtl, **fmt)
 
 
@@ -782,6 +785,9 @@ def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
             color=color, bold=bold, italic=False, underline=False,
             strike=False, rtl=direction == "rtl", vertical=None)
 
+    if ctx.rtl_doc and direction == "rtl":
+        label = isolate_rtl_ltr_tokens(label)
+        body = isolate_rtl_ltr_tokens(body)
     if label:
         r = cp.add_run(label + (": " if body else ""))
         format_run(r, **fmt(True))
@@ -875,7 +881,7 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             col_align = (block.col_aligns[c_idx]
                          if block.col_aligns and c_idx < len(block.col_aligns)
                          else None)
-            if is_header and col_align in (None, "auto"):
+            if is_header:
                 jc = WD_ALIGN_PARAGRAPH.CENTER
             else:
                 effective = ctx.align(col_align or "auto", direction)
@@ -889,6 +895,8 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             p.paragraph_format.line_spacing = 1.15
 
             if value:
+                if ctx.rtl_doc and cell_rtl:
+                    value = isolate_rtl_ltr_tokens(value)
                 r = p.add_run(value)
                 format_run(r, latin_font=latin_family, cs_font=font_family,
                            size_pt=size, color=ctx.spec.defaults.color,
@@ -1193,15 +1201,14 @@ def _format_hf_paragraph(p, hf: HeaderFooter | PageNumbers, ctx: _Ctx,
             fmt["italic"] = run_spec.italic
             fmt["underline"] = run_spec.underline
             fmt["strike"] = run_spec.strike
-            for seg in segment_runs(run_spec.text, base=direction):
-                if seg.text:
-                    r = p.add_run(seg.text)
-                    format_run(r, rtl=seg.rtl, **fmt)
+            run_text = (isolate_rtl_ltr_tokens(run_spec.text)
+                        if ctx.rtl_doc and rtl else run_spec.text)
+            r = p.add_run(run_text)
+            format_run(r, rtl=rtl, **fmt)
         return
-    for seg in segment_runs(text, base=direction):
-        if seg.text:
-            r = p.add_run(seg.text)
-            format_run(r, rtl=seg.rtl, **fmt_base)
+    hf_text = isolate_rtl_ltr_tokens(text) if ctx.rtl_doc and rtl else text
+    r = p.add_run(hf_text)
+    format_run(r, rtl=rtl, **fmt_base)
 
 
 def _reset_container(container) -> None:

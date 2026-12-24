@@ -236,7 +236,11 @@ computed from content (`:---:` sets per-column alignment; differing dash counts
 or `widths_pct` override the widths).  In an RTL document a number followed by
 a Latin unit becomes one LTR token with ASCII digits (`۱۰۰ m` → `100m`,
 `۱ Gbps` → `1Gbps`, `۱۰–۵۰ m` → `10–50m`) so the number and unit never swap
-places; `802.11 PHY` / `RFC ۷۹۱` and LTR documents stay untouched.
+places; numeric ranges, IP/CIDR/MAC addresses and parenthetical codes
+(`۴۶–۱۵۰۰`, `۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`) are isolated as LTR tokens
+with ASCII digits as well.  Header cells stay centred even when a column has
+an explicit alignment; bare Persian numbers, placeholders and LTR documents
+are untouched.
 
 **Figures, tables, equations and references.** Captions are numbered
 automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,
