@@ -49,6 +49,11 @@ during development; the package, CLI and skill are all `virasta`.
   Chrome PDF and lite PDF never reverse quantities or addresses, while bare
   Persian numbers, placeholders and LTR documents stay intact.  Table header
   cells are centred regardless of column alignment hints.
+* **Unified image layout** (`virasta/images.py`) for DOCX, Chrome PDF and lite
+  PDF: constant aspect ratio (requested width × height is a contain box),
+  native DPI/EXIF auto sizing without upscaling, automatic clamp to printable
+  width/height, logical `start`/`end` alignment in RTL (also available as
+  `{align=…}` in Markdown), and image+caption kept together on one page.
 * **Cross references** (`@fig1`, `@tbl1`, `@eq1`), duplicate-label renaming
   and warnings for unknown labels.
 * **Heading numbering**, table of contents, list of figures, list of tables,

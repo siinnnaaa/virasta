@@ -52,6 +52,7 @@ from .model import (
     load_spec,
     parse_spec,
 )
+from .images import image_align, image_size_mm
 from .refs import caption_text, labels_for, localize_digits
 from .text import (
     auto_column_widths_pct,
@@ -916,53 +917,27 @@ def _image_stream(block: ImageBlock):
     return open(block.path, "rb")
 
 
-def _native_image_size_mm(path: str) -> tuple[float, float] | None:
-    try:
-        from PIL import Image
-        with Image.open(path) as im:
-            dpi = im.info.get("dpi", (96, 96))[0] or 96
-            return (im.width / dpi * 25.4, im.height / dpi * 25.4)
-    except Exception:
-        return None
-
-
 def add_image(doc, block: ImageBlock, ctx: _Ctx) -> None:
-    available_mm = (ctx.spec.page.width_mm - ctx.spec.page.margins.left
-                    - ctx.spec.page.margins.right)
-    width = block.width_mm
-    height = block.height_mm
-    if width is None and height is None:
-        native = _native_image_size_mm(block.path) if block.path else None
-        if native:
-            width = min(native[0], available_mm)
-            height = native[1] * (width / native[0])
-        else:
-            width = min(120.0, available_mm)
+    reserve = 14.0 if block.caption else 4.0
+    width, height = image_size_mm(block, ctx.spec.page, reserve_mm=reserve)
 
     p = doc.add_paragraph()
-    align = "center" if block.align in ("auto", "center") else block.align
-    if align == "right":
-        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    elif align == "center":
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    align = image_align(block.align, ctx.rtl_doc)
+    p.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT,
+                   "center": WD_ALIGN_PARAGRAPH.CENTER,
+                   "right": WD_ALIGN_PARAGRAPH.RIGHT}[align]
     p.paragraph_format.space_before = Pt(6)
-    p.paragraph_format.space_after = Pt(6)
+    p.paragraph_format.space_after = Pt(2 if block.caption else 6)
+    p.paragraph_format.keep_with_next = bool(block.caption)
     run = p.add_run()
     stream = _image_stream(block)
     try:
-        kwargs = {}
-        if width is not None:
-            kwargs["width"] = Mm(width)
-        if height is not None:
-            kwargs["height"] = Mm(height)
-        run.add_picture(stream, **kwargs)
+        run.add_picture(stream, width=Mm(width), height=Mm(height))
     finally:
         if block.data is None and hasattr(stream, "close"):
             stream.close()
 
     if block.caption:
-        p.paragraph_format.keep_with_next = True
-        p.paragraph_format.space_after = Pt(2)
         _caption_paragraph(doc, block, ctx, "figure", keep_with_next=False,
                            anchor=block.label)
 

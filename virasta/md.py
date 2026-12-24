@@ -552,6 +552,10 @@ def _read_image(m: re.Match) -> dict:
             value = _length_mm(str(parsed[name]))
             if value is not None:
                 block[f"{name}_mm"] = value
+    if parsed.get("align"):
+        align = _text(parsed["align"]).lower()
+        if align in ("left", "right", "center", "start", "end", "auto"):
+            block["align"] = align
     if parsed.get("label"):
         block["label"] = parsed["label"]
     if parsed.get("numbered") is False:

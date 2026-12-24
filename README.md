@@ -242,6 +242,14 @@ with ASCII digits as well.  Header cells stay centred even when a column has
 an explicit alignment; bare Persian numbers, placeholders and LTR documents
 are untouched.
 
+**Images.** One shared geometry resolver (`virasta.images`) keeps every picture
+proportional and inside the printable area in DOCX, Chrome PDF and lite PDF:
+aspect ratio is always preserved (`width_mm` + `height_mm` is a contain box,
+never a stretch), automatic sizing uses native DPI/EXIF without blurry
+upscaling, oversized images shrink to the margins, `align=start/end` is logical
+in RTL, and the centred caption stays on the same page right below the image.
+Markdown accepts `![caption](img.png){width=80mm height=50mm align=center #fig1}`.
+
 **Figures, tables, equations and references.** Captions are numbered
 automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,
 `numbered=false` disables it).  A line `: کپشن جدول {#tbl1}` directly below a
@@ -624,7 +632,7 @@ A spec is a JSON object.  Only `blocks` is required.
 | `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`, `align`, `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm`, `indent_right_mm`, `background`, `border`, `keep_with_next`, `page_break_before`, `label`, `unnumbered`; `heading` adds `level` (1–6) |
 | `bullets` (`bullet_list`) / `numbers` (`ordered_list`) | `items` (strings or run objects), `level`, `start`, `format`, `direction` |
 | `table` | `rows` (non-empty 2-D array), `header`, `header_bg`, `header_bold`, `borders`, `widths_pct`, `col_aligns`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
-| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `label`, `numbered` |
+| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align` (`left`/`right`/`center`/`start`/`end`), `caption`, `label`, `numbered` |
 | `equation` | `latex` (mathtext source), `label`, `numbered`, optional `path`/`width_mm`/`height_mm` |
 | `page_break` | — |
 | `spacer` | `height_pt` |

@@ -86,8 +86,9 @@ digits work; nest with 2+ spaces) · `> quote` · ```` ``` ```` code fences ·
 pipe tables with a `|---|` row (`:---:` per column sets alignment; column
 widths are computed from content, or from differing dash counts) ·
 `---` rule · `<!-- pagebreak -->` ·
-`![caption](img.png){width=80mm #fig1}` on its own line (the caption is
-numbered automatically: «شکل ۱: caption»; `numbered=false` turns that off) ·
+`![caption](img.png){width=80mm #fig1}` on its own line (`width` / `height` in
+mm/cm/px/pt, `align=left|right|center|start|end`, `#fig1`, `numbered=false`;
+the caption is numbered automatically: «شکل ۱: caption») ·
 a line `: caption {#tbl1}` directly below a table = its caption below the
 table (`table_caption: above` moves it above) · `@fig1`, `@tbl1`, `@eq1` = cross references («شکل ۱») ·
 `$$ E = mc^2 $$ {#eq1}` = numbered display equation and `$x^2$` inline math
@@ -115,6 +116,12 @@ IP/CIDR/MAC addresses, parenthetical codes and Latin references (`۴۶–۱۵۰�
 `۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`, `RFC ۷۹۱`) are likewise isolated as
 LTR tokens with ASCII digits so they never flip under bidi.  Bare Persian
 numbers, `{{placeholders}}`, plain Latin words and LTR documents are untouched.
+Images share one geometry resolver (`virasta.images`) in DOCX, Chrome PDF and
+lite PDF: aspect ratio is always preserved (`width`+`height` is a contain box,
+never a stretch), automatic sizing honours DPI/EXIF without upscaling small
+rasters, oversized images are clamped to the printable width and height, and
+each image stays together with its centred caption below it; `align=start/end`
+is logical in RTL documents.
 
 ## docx
 

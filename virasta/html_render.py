@@ -24,11 +24,13 @@ from .model import (
     EquationBlock,
     ImageBlock,
     PageBreakBlock,
+    PageSpec,
     SpacerBlock,
     TableBlock,
     TextBlock,
     TocBlock,
 )
+from .images import image_align, image_size_mm
 from .refs import caption_text, localize_digits
 from .text import (
     auto_column_widths_pct,
@@ -459,13 +461,13 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
         mime = mimetypes.guess_type(block.path)[0] or "image/png"
         b64 = base64.b64encode(Path(block.path).read_bytes()).decode("ascii")
         src = f"data:{mime};base64,{b64}"
-    dims = []
-    if block.width_mm:
-        dims.append(f"width:{block.width_mm:g}mm")
-    if block.height_mm:
-        dims.append(f"height:{block.height_mm:g}mm")
-    style = ";".join(dims + ["max-width:100%", "display:block"])
-    align = "center" if block.align in ("auto", "center") else block.align
+    page = spec.page if spec is not None else PageSpec()
+    rtl_doc = spec is not None and document_direction(spec) == "rtl"
+    width, height = image_size_mm(block, page,
+                                  reserve_mm=14.0 if block.caption else 4.0)
+    style = (f"width:{width:g}mm;height:{height:g}mm;"
+             "max-width:100%;display:block")
+    align = image_align(block.align, rtl_doc)
     margin = {"center": "6pt auto", "right": "6pt 0 6pt auto",
               "left": "6pt auto 6pt 0"}.get(align, "6pt auto")
     id_attr = (f' id="{html.escape(block.label, quote=True)}"'
@@ -474,6 +476,9 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
     if block.caption:
         if spec is not None:
             label, body = caption_text(spec, "figure", block.number, block.caption)
+            if rtl_doc:
+                label = isolate_rtl_ltr_tokens(label)
+                body = isolate_rtl_ltr_tokens(body)
             size = max(7.0, spec.defaults.size_pt - 1.5)
             label_html = f"<b>{esc(label)}</b>" if label else ""
             sep = ": " if label and body else ""
@@ -486,7 +491,7 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
                             f'color:#666;margin-top:2pt">{esc(block.caption)}'
                             f'</figcaption>')
     return (f'<figure{id_attr} style="margin:6pt 0 10pt 0;text-align:center;'
-            f'break-inside:avoid">'
+            f'break-inside:avoid;page-break-inside:avoid">'
             f'<img src="{src}" style="{style};margin:{margin}">'
             f'{caption_html}</figure>')
 

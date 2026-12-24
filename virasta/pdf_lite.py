@@ -43,6 +43,7 @@ from .html_render import (
     _ListNumbers,
     _list_marker_html,
 )
+from .images import image_align, image_size_mm
 from .text import auto_column_widths_pct, isolate_rtl_ltr_tokens
 from .model import (
     DividerBlock,
@@ -554,26 +555,30 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
 
 def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
     spec = ctx.spec
-    dims: list[str] = []
-    if block.width_mm:
-        dims.append(f"width:{block.width_mm:g}mm")
-    if block.height_mm:
-        dims.append(f"height:{block.height_mm:g}mm")
-    style = ";".join(dims)
-    align = "center" if block.align in ("auto", "center") else block.align
-    img = f'<img src="{entry}"' + (f' style="{style}"' if style else "") + ">"
+    width, height = image_size_mm(block, spec.page,
+                                  reserve_mm=14.0 if block.caption else 4.0)
+    align = image_align(block.align, ctx.rtl_doc)
+    img = (f'<img src="{entry}" '
+           f'style="width:{width:g}mm;height:{height:g}mm;display:inline-block">')
     id_attr = f' id="{_esc(block.label)}"' if block.label else ""
-    out = f'<div{id_attr} style="text-align:{align};margin:6pt 0 2pt 0">{img}</div>'
+    parts = [f'<div{id_attr} style="text-align:{align};margin:6pt 0 2pt 0;'
+             'break-inside:avoid;page-break-inside:avoid">', img]
     if block.caption:
         label, body = caption_text(spec, "figure", block.number, block.caption)
+        cap_dir = ctx.of(f"{label} {body}")
+        if ctx.rtl_doc and cap_dir == "rtl":
+            label = isolate_rtl_ltr_tokens(label)
+            body = isolate_rtl_ltr_tokens(body)
         size = max(7.0, spec.defaults.size_pt - 1.5)
         cs_family = _css_family(spec.defaults.font)
         label_html = f"<b>{_esc(label)}</b>" if label else ""
         sep = ": " if label and body else ""
-        out += (f'<div dir="{ctx.of(f"{label} {body}")}" style="text-align:center;'
-                f'font-size:{size:.1f}pt;color:#444444;margin:1pt 0 10pt 0;'
-                f'font-family:{cs_family}">{label_html}{sep}{_esc(body)}</div>')
-    return out
+        parts.append(
+            f'<div dir="{cap_dir}" style="text-align:center;'
+            f'font-size:{size:.1f}pt;color:#444444;margin:3pt 0 0 0;'
+            f'font-family:{cs_family}">{label_html}{sep}{_esc(body)}</div>')
+    parts.append("</div>")
+    return "".join(parts)
 
 
 def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:
