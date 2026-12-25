@@ -1,9 +1,14 @@
 """Font registry, discovery and resolution.
 
-The tool ships with three free Persian families (Vazirmatn, Sahel, Samim — all
-SIL OFL): Vazirmatn as the guaranteed fallback, Sahel and Samim as alternative
-body faces.  It also uses any font installed in Windows, so users can work with
+The tool ships with ten free Persian families (all SIL OFL):
+
+* sans / UI: Vazirmatn (default), Sahel, Samim, Lalezar (display)
+* book / naskh: Amiri, Lateef, Scheherazade New
+* display / calligraphy: Rakkas, Jomhuria, Gulzar (nastaliq)
+
+It also uses any font installed in Windows, so users can work with
 B Nazanin, B Yekan, IRANSans, B Zar, ... in both DOCX and PDF output.
+Latin text uses Times New Roman by default (``defaults.latin_font``).
 
 Windows fonts live in two places (system-wide and per-user).  We index them
 once and cache the result in the user's cache directory.
@@ -40,6 +45,30 @@ BUNDLED_FONTS: dict[str, dict[str, str]] = {
         "regular": "Samim.ttf",
         "bold": "Samim-Bold.ttf",
     },
+    "Amiri": {
+        "regular": "Amiri-Regular.ttf",
+        "bold": "Amiri-Bold.ttf",
+    },
+    "Lateef": {
+        "regular": "Lateef-Regular.ttf",
+        "bold": "Lateef-Bold.ttf",
+    },
+    "Scheherazade New": {
+        "regular": "ScheherazadeNew-Regular.ttf",
+        "bold": "ScheherazadeNew-Bold.ttf",
+    },
+    "Lalezar": {
+        "regular": "Lalezar-Regular.ttf",
+    },
+    "Rakkas": {
+        "regular": "Rakkas-Regular.ttf",
+    },
+    "Jomhuria": {
+        "regular": "Jomhuria-Regular.ttf",
+    },
+    "Gulzar": {
+        "regular": "Gulzar-Regular.ttf",
+    },
 }
 
 ALIASES = {
@@ -49,6 +78,15 @@ ALIASES = {
     "default": "Vazirmatn",
     "sahel": "Sahel",
     "samim": "Samim",
+    "amiri": "Amiri",
+    "lateef": "Lateef",
+    "scheherazade": "Scheherazade New",
+    "scheherazadenew": "Scheherazade New",
+    "scheherazade new": "Scheherazade New",
+    "lalezar": "Lalezar",
+    "rakkas": "Rakkas",
+    "jomhuria": "Jomhuria",
+    "gulzar": "Gulzar",
     "bnazanin": "B Nazanin",
     "b-nazanin": "B Nazanin",
     "nazanin": "B Nazanin",

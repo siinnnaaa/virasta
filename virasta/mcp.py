@@ -87,6 +87,71 @@ TOOLS = [
     {"name": "fonts",
      "description": "List bundled and installed fonts.",
      "inputSchema": _obj({})},
+    {"name": "verify",
+     "description": "Check print-readiness of .md/.json/.docx/.pdf (blank pages, "
+                    "margins, fonts, images, captions, missing text); exit is "
+                    "isError when errors are found.",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "engine": {"type": "string", "enum": ["auto", "native", "lite"]},
+         "ignore": {"type": "string", "description": "comma-separated rules to skip"},
+         "strict": {"type": "boolean", "description": "treat warnings as errors"},
+         "thumbnails": {"type": "string"},
+         "sheet": {"type": "string"},
+         "dpi": {"type": "number"},
+     }, ["input"])},
+    {"name": "new_project",
+     "description": "Create a starter project from a template (thesis, article, "
+                    "letter, cv, report, invoice) or list templates.",
+     "inputSchema": _obj({
+         "template": {"type": "string"},
+         "out": {"type": "string"},
+         "force": {"type": "boolean"},
+         "list": {"type": "boolean"},
+     })},
+    {"name": "docx_comments",
+     "description": "List comments in a .docx and the block/text they anchor.",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string"},
+     }, ["input"])},
+    {"name": "docx_accept",
+     "description": "Accept tracked changes in a .docx (writes a new file).",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string"},
+         "pdf": {"type": "string"},
+         "engine": {"type": "string", "enum": ["auto", "word", "native", "lite"]},
+     }, ["input", "out"])},
+    {"name": "docx_reject",
+     "description": "Reject tracked changes in a .docx (writes a new file).",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string"},
+         "pdf": {"type": "string"},
+         "engine": {"type": "string", "enum": ["auto", "word", "native", "lite"]},
+     }, ["input", "out"])},
+    {"name": "docx_compare",
+     "description": "Semantic diff of two .docx files (added, removed, changed, "
+                    "moved, retitled headings, table cells).",
+     "inputSchema": _obj({
+         "before": {"type": "string"},
+         "after": {"type": "string"},
+         "chars": {"type": "integer"},
+         "full": {"type": "boolean"},
+         "out": {"type": "string"},
+     }, ["before", "after"])},
+    {"name": "pdf_forms",
+     "description": "List interactive form fields in a PDF (type, value, choices, rect_mm).",
+     "inputSchema": _obj({"input": {"type": "string"}}, ["input"])},
+    {"name": "pdf_fill",
+     "description": "Fill PDF form fields from a data object; optionally flatten.",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string"},
+         "data": {"type": "object", "description": "field name -> value"},
+         "flatten": {"type": "boolean"},
+     }, ["input", "out", "data"])},
 ]
 
 _TOOL_NAMES = {t["name"] for t in TOOLS}
@@ -141,6 +206,7 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
         return text, False
 
     temporary: list[Path] = []
+    stdin_payload: str | None = None
     try:
         if name == "build":
             content = args.get("content")
@@ -209,12 +275,79 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
                 argv += ["--limit", str(int(args["limit"]))]
             if args.get("context") is not None:
                 argv += ["--context", str(int(args["context"]))]
+        elif name == "verify":
+            if not args.get("input"):
+                raise ValueError("'input' is required")
+            argv = ["verify", str(args["input"])]
+            if args.get("engine"):
+                argv += ["--engine", str(args["engine"])]
+            if args.get("ignore"):
+                argv += ["--ignore", str(args["ignore"])]
+            if args.get("strict"):
+                argv += ["--strict"]
+            if args.get("thumbnails"):
+                argv += ["--thumbnails", str(args["thumbnails"])]
+            if args.get("sheet"):
+                argv += ["--sheet", str(args["sheet"])]
+            if args.get("dpi") is not None:
+                argv += ["--dpi", str(float(args["dpi"]))]
+        elif name == "new_project":
+            argv = ["new"]
+            if args.get("list"):
+                argv += ["--list"]
+            else:
+                if not args.get("template") or not args.get("out"):
+                    raise ValueError("'template' and 'out' are required "
+                                     "(or pass list=true)")
+                argv += [str(args["template"]), "-o", str(args["out"])]
+                if args.get("force"):
+                    argv += ["--force"]
+        elif name == "docx_comments":
+            if not args.get("input"):
+                raise ValueError("'input' is required")
+            argv = ["docx", "comments", str(args["input"])]
+            if args.get("out"):
+                argv += ["-o", str(args["out"])]
+        elif name in ("docx_accept", "docx_reject"):
+            if not args.get("input") or not args.get("out"):
+                raise ValueError("'input' and 'out' are required")
+            argv = ["docx", name.split("_", 1)[1], str(args["input"]),
+                    "-o", str(args["out"])]
+            if args.get("pdf"):
+                argv += ["--pdf", str(args["pdf"])]
+            if args.get("engine"):
+                argv += ["--engine", str(args["engine"])]
+        elif name == "docx_compare":
+            if not args.get("before") or not args.get("after"):
+                raise ValueError("'before' and 'after' are required")
+            argv = ["docx", "compare", str(args["before"]), str(args["after"])]
+            if args.get("chars") is not None:
+                argv += ["--chars", str(int(args["chars"]))]
+            if args.get("full"):
+                argv += ["--full"]
+            if args.get("out"):
+                argv += ["-o", str(args["out"])]
+        elif name == "pdf_forms":
+            if not args.get("input"):
+                raise ValueError("'input' is required")
+            argv = ["pdf", "forms", str(args["input"])]
+        elif name == "pdf_fill":
+            if not args.get("input") or not args.get("out"):
+                raise ValueError("'input' and 'out' are required")
+            data = args.get("data")
+            if not isinstance(data, dict):
+                raise ValueError("'data' must be an object of field name -> value")
+            argv = ["pdf", "fill", str(args["input"]), "-o", str(args["out"]),
+                    "--data", "-"]
+            if args.get("flatten"):
+                argv += ["--flatten"]
+            stdin_payload = json.dumps(data, ensure_ascii=False)
         elif name in ("doctor", "fonts"):
             argv = [name]
         else:  # pragma: no cover - guarded by _TOOL_NAMES
             raise ValueError(f"unsupported tool {name!r}")
 
-        result = _run_cli(argv, cwd)
+        result = _run_cli(argv, cwd, stdin_payload)
         return json.dumps(result, ensure_ascii=False), not result.get("ok", True)
     except (ValueError, RuntimeError, OSError) as exc:
         return str(exc), True

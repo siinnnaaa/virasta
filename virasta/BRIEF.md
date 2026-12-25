@@ -1,6 +1,6 @@
 # virasta — brief reference (~35 lines)
 
-Full manual: `virasta guide` · sections: `virasta guide md|docx|pdf|convert|verify|mcp|spec`.
+Full manual: `virasta guide` · sections: `virasta guide md|docx|pdf|convert|verify|new|mcp|spec`.
 Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv]`.
 
 ## Rules
@@ -13,23 +13,30 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 ## Markdown → DOCX + PDF
 `virasta build doc.md -o doc.docx -o doc.pdf [--engine auto|native|lite] [--data data.json] [--save-spec spec.json]`
 `--engine lite` needs no browser; `auto` uses Chrome/Edge when found, else `lite` with a warning.
+Directory: `virasta build docs/ -o out/ [--format docx|pdf] [--watch]` builds every `.md` recursively.
 Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
-`font: Vazirmatn` (or bundled `Sahel`, `Samim`), `page_numbers: "صفحه {page} از {total}"`,
+`font: Vazirmatn` (bundled: Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
+`latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
 `digits: fa|en`, `style: ieee|persian-journal|thesis`, `toc: true`,
 `heading_numbers: true`, `bookmarks: true`,
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
 `citation_style: numeric|vancouver|author-year|apa`, `refs: refs.bib`.
 Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` `[text](url)`,
 `-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`,
-`![caption](img.png){width=120mm #fig1}` (numbered: «شکل ۱: caption»; `numbered=false` off),
+`![caption](img.png){width=120mm #fig1 alt="text"}` (numbered: «شکل ۱: caption»; `numbered=false` off),
 `: caption {#tbl1}` below a table, `@fig1`/`@tbl1`/`@eq1` cross references,
 `$$ E = mc^2 $$ {#eq1}` and `$x^2$` equations (optional `pip install "virasta[math]"`),
 `[@key]` citations from `refs.bib` (bibliography generated at the end), `{{placeholder}}` with `--data`.
 
 ## DOCX, PDF and agents
+- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, letter, cv, report, invoice).
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
-  (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`; atomic).
+  (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`, `comment`; atomic).
+- Review: `docx comments`, `docx accept`, `docx reject`, `docx compare before.docx after.docx`.
 - `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
+  forms: `pdf forms in.pdf`, `pdf fill in.pdf -o out.pdf --data data.json [--flatten]`.
+- `virasta verify FILE [--engine lite] [--strict] [--sheet sheet.png] [--thumbnails DIR]`
+  checks blank pages, margins, fonts, images, captions, alt text, references and missing text.
 - `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing), `virasta stats report.md`
 - `virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]`
 - `virasta skill --install [--format opencode,claude,codex,cursor,gemini,agents]`

@@ -1,6 +1,6 @@
 # Examples
 
-Four documents, one BibTeX file and one image.  Run the commands from the project root;
+Five documents, one BibTeX file and one image.  Run the commands from the project root;
 `examples/output/` is ignored by git, so it is a convenient place for the files
 you build.
 
@@ -17,7 +17,11 @@ you build.
 `fa_report.json` names B Nazanin, so it is used when installed and the
 bundled Vazirmatn stands in otherwise.  `fa_report.md` names no font, and
 `en_letter.json` uses Vazirmatn: both get the default bundled Vazirmatn and are
-fully portable.
+fully portable.  Latin text (English words, numbers, equations) uses
+**Times New Roman** by default in every document; set `latin_font:` in front
+matter or `defaults.latin_font` in a spec to change it.  The other bundled
+Persian families (`Amiri`, `Lateef`, `Scheherazade New`, `Lalezar`, `Rakkas`,
+`Jomhuria`, `Gulzar`) are listed by `virasta fonts`.
 
 ## Build them
 
@@ -40,6 +44,7 @@ Look at what you built:
 virasta docx outline examples/output/fa_report.docx      # numbered blocks, their text, vars
 virasta pdf info    examples/output/fa_report.pdf        # pages, size, fonts
 virasta pdf render  examples/output/fa_report.pdf -o examples/output/pages --dpi 60
+virasta verify      examples/output/fa_report.pdf -o examples/output/verify.json
 ```
 
 ## Templates: `fa_report.md` with `--data`

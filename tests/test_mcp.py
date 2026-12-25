@@ -21,7 +21,9 @@ def test_handshake_and_tools_list():
     listed = mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     names = {t["name"] for t in listed["result"]["tools"]}
     assert {"guide", "build", "docx_outline", "docx_edit", "pdf_info",
-            "pdf_extract", "pdf_search", "doctor", "fonts"} <= names
+            "pdf_extract", "pdf_search", "doctor", "fonts", "verify",
+            "new_project", "docx_comments", "docx_accept", "docx_reject",
+            "docx_compare", "pdf_forms", "pdf_fill"} <= names
     for tool in listed["result"]["tools"]:
         assert tool["inputSchema"]["type"] == "object"
     missing = mcp.handle({"jsonrpc": "2.0", "id": 4, "method": "nope"})
@@ -73,6 +75,24 @@ def test_build_outline_and_search_through_mcp(tmp_path):
                         cwd=tmp_path)
     data = json.loads(search["result"]["content"][0]["text"])
     assert data["ok"] and data["count"] == 1
+
+
+def test_new_project_and_verify_through_mcp(tmp_path):
+    created = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                          "params": {"name": "new_project", "arguments": {
+                              "template": "letter",
+                              "out": str(tmp_path / "letter")}}}, cwd=tmp_path)
+    data = json.loads(created["result"]["content"][0]["text"])
+    assert created["result"]["isError"] is False
+    assert data["ok"] and (tmp_path / "letter" / "letter.md").exists()
+
+    verified = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                           "params": {"name": "verify", "arguments": {
+                               "input": str(tmp_path / "letter" / "letter.md"),
+                               "engine": "lite"}}}, cwd=tmp_path)
+    check = json.loads(verified["result"]["content"][0]["text"])
+    assert verified["result"]["isError"] is False
+    assert check["ok"] and check["errors"] == 0
 
 
 def test_stdio_transport():

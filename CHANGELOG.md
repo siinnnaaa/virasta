@@ -22,16 +22,31 @@ during development; the package, CLI and skill are all `virasta`.
   ToUnicode text layer and header/footer compositing) and a browser-free
   PyMuPDF `Story` engine (`--engine lite`; `auto` falls back to `lite` with a
   warning when no browser is found).
-* **Bundled free fonts:** Vazirmatn (default), Sahel and Samim (regular +
-  bold, SIL OFL 1.1 with licence texts); inline `@font-face` for Chrome,
-  `ODTTF` embedding for Word, glyph fallback in `lite`, and installed system
-  fonts such as B Nazanin also supported.
+* **Bundled free fonts:** ten SIL OFL 1.1 Persian families with licence texts
+  — Vazirmatn (default, 4 weights), Sahel, Samim, Amiri, Lateef, Scheherazade
+  New (book/Naskh, regular + bold) and Lalezar, Rakkas, Jomhuria, Gulzar
+  (display, regular); inline `@font-face` for Chrome (only the families a
+  document uses, keeping HTML small), `ODTTF` embedding for Word, glyph
+  fallback in `lite`, and installed system fonts such as B Nazanin also
+  supported.  **Latin text defaults to Times New Roman** (`latin_font`), for
+  numbers, English words, equations and Word's Latin font slot.
 * **In-place DOCX editing:** `virasta docx outline` (numbered blocks) and
   `virasta docx edit` with atomic JSON patches (fill, replace, set, insert,
-  append, delete, header, footer, meta, page) and optional PDF rendering.
+  append, delete, header, footer, meta, page, comment) and optional PDF
+  rendering; `insert`/`append` accept `font`, `latin_font`, `size_pt` and
+  `lists`.
+* **Word review workflows:** `virasta docx comments` (list comments with
+  anchors), `virasta docx accept` / `reject` (resolve insertions, deletions,
+  moves, paragraph-mark and property changes across body, headers, footers,
+  footnotes and endnotes; optional PDF) and `virasta docx compare BEFORE
+  AFTER` (semantic diff: added, removed, changed/moved blocks, retitled
+  headings, changed table cells).
 * **PDF tools:** logical-order Persian search and extract, redact, highlight,
   render, multi-line stamp, watermark, page numbers, merge, split, pages,
-  delete, reorder, rotate, crop, metadata, outline/TOC and encryption.
+  delete, reorder, rotate, crop, metadata, outline/TOC, encryption and
+  interactive forms (`pdf forms`, `pdf fill [--flatten]` for text, checkbox,
+  radio and choice fields; button/signature fields rejected; `-o` may equal
+  the input).
 * **`virasta convert`** for DOCX → PDF (`auto|word|native|lite`) and legacy
   `.doc` via Word; `virasta read` to inspect a DOCX as a JSON spec.
 
@@ -75,6 +90,30 @@ during development; the package, CLI and skill are all `virasta`.
 * **Other RTL languages:** Arabic, Kurdish and Urdu examples in the test
   suite.
 
+### Verification, templates and accessibility
+
+* **`virasta verify INPUT`** checks `.md`/`.json`/`.docx`/`.pdf` print
+  readiness with spec-level and PDF-level rules: blank/nearly blank pages,
+  content outside margins, unembedded fonts, low-resolution or stretched
+  images, orphan captions/headings, caption above image, missing alt text,
+  skipped heading levels, unresolved references/citations, equation fallback,
+  unfilled placeholders, empty documents and source text missing from the
+  PDF.  Compact JSON report with `issues`, `by_rule` and `items`;
+  `--thumbnails DIR`, `--sheet PNG`, `--ignore`, `--strict`, `--max`;
+  exit `2` (`VerificationFailed`) on errors.
+* **Image accessibility:** Markdown `![caption](img.png){alt="…"}` writes the
+  DOCX image description (`docPr descr`) and the HTML/PDF `alt` attribute
+  (the caption is used when `alt` is omitted); `verify` warns when neither
+  exists.
+* **Starter project templates:** `virasta new --list` and `virasta new
+  TEMPLATE -o DIR [--force]` create ready Persian RTL projects (`thesis`,
+  `article`, `letter`, `cv`, `report`, `invoice`) with `refs.bib` where
+  needed and a sample chart image; every template verifies clean.
+* **Directory builds and watching:** `virasta build DIR -o OUT_DIR
+  [--format docx|pdf]` builds every `.md` recursively (hidden paths skipped)
+  preserving the relative folder layout, default DOCX+PDF; `--watch
+  [--interval N]` rebuilds on change and prints one JSON line per cycle.
+
 ### Persian copy-editing
 
 * `virasta lint FILE` with 12 conservative rules (Arabic letters/digits,
@@ -94,8 +133,9 @@ during development; the package, CLI and skill are all `virasta`.
   (standard `SKILL.md` + generated `references/*.md`, `--format
   opencode,claude,agents,codex,cursor,gemini`), `virasta prompt`
   (`--lang fa`, `--task lab-report|article|letter|cv`), `llms.txt`,
-  `virasta mcp` (MCP stdio server with 9 tools) and `virasta doctor` /
-  `fonts`.
+  `virasta mcp` (MCP stdio server with 17 tools, including `verify`,
+  `new_project`, docx review/compare and PDF form tools) and `virasta doctor`
+  / `fonts`.
 * MIT `LICENSE` (Copyright © 2026 the Virasta authors), `pyproject.toml`
   metadata, `py.typed`, `CITATION.cff`, community files (`CONTRIBUTING.md`,
   `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue/PR templates), Dependabot,

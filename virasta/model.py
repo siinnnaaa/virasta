@@ -270,6 +270,8 @@ class ImageBlock(Block):
     width_mm: float | None = None
     height_mm: float | None = None
     align: str = "center"
+    #: Alternative text for screen readers / DOCX ``descr``; defaults to the caption.
+    alt: str | None = None
     caption: str | None = None
     label: str | None = None
     number: int | None = None
@@ -676,6 +678,8 @@ def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> 
         img.height_mm = _num(raw["height_mm"], f"{path}.height_mm", minimum=1, maximum=2000)
     if raw.get("caption"):
         img.caption = _normalize(_str(raw["caption"], f"{path}.caption"), norm, f"{path}.caption")
+    if raw.get("alt"):
+        img.alt = _normalize(_str(raw["alt"], f"{path}.alt"), norm, f"{path}.alt")
     img.label = _label(raw.get("label"), f"{path}.label")
     img.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
     data = raw.get("data")
@@ -940,7 +944,7 @@ def _parse_defaults(raw: Any, path: str) -> Defaults:
         return d
     rd = _as_dict(raw, path)
     d.font = _str(rd.get("font"), f"{path}.font", default=DEFAULT_FONT, allow_empty=False)
-    d.latin_font = _str(rd.get("latin_font"), f"{path}.latin_font", default=d.font, allow_empty=False)
+    d.latin_font = _str(rd.get("latin_font"), f"{path}.latin_font", default=DEFAULT_LATIN_FONT, allow_empty=False)
     d.size_pt = _num(rd.get("size_pt"), f"{path}.size_pt", default=DEFAULT_SIZE_PT, minimum=4, maximum=200)
     d.color = _color(rd.get("color"), f"{path}.color", default="000000")
     d.line_spacing = _num(rd.get("line_spacing"), f"{path}.line_spacing", default=1.4, minimum=0.5, maximum=5)

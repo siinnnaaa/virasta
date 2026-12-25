@@ -29,10 +29,11 @@ Word و PDF فارسی است که از همان ابتدا برای ایجنت�
 
 | Area | Commands / features |
 |---|---|
-| Build | `virasta build report.md -o report.docx -o report.pdf` |
+| Build | `virasta build report.md -o report.docx -o report.pdf`; directories: `virasta build docs/ -o out/ [--watch]`; templates: `virasta new --list`, `virasta new thesis -o my-thesis` |
 | Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|thesis` |
+| Verification | `virasta verify report.md` — blank pages, margins, fonts, images, captions, alt text, references, missing text; `--sheet` contact sheet |
 | Copy-editing | `virasta lint report.md --fix -o clean.md`, `virasta stats report.md` |
-| In-place Word editing | `virasta docx outline` → `virasta docx edit` (atomic JSON patch) |
-| PDF tools | `info`, `extract`, `search`, `render`, `redact`, `highlight`, `stamp`, `watermark`, `merge`, `split`, `toc`, `encrypt` |
+| In-place Word editing | `virasta docx outline` → `virasta docx edit` (atomic JSON patch); review: `docx comments`, `docx accept`/`reject`, `docx compare` |
+| PDF tools | `info`, `extract`, `search`, `render`, `redact`, `highlight`, `stamp`, `watermark`, `merge`, `split`, `toc`, `encrypt`, `forms`, `fill --flatten` |
 | Agents | `guide --brief`, standard `skill`, `prompt`, `mcp`, `llms.txt` |
-| Fonts | bundled Vazirmatn, Sahel, Samim (SIL OFL 1.1), embedded in DOCX/PDF |
+| Fonts | ten bundled Persian families (Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar; SIL OFL 1.1), Times New Roman Latin default, embedded in DOCX/PDF |

@@ -558,7 +558,8 @@ def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
     width, height = image_size_mm(block, spec.page,
                                   reserve_mm=14.0 if block.caption else 4.0)
     align = image_align(block.align, ctx.rtl_doc)
-    img = (f'<img src="{entry}" '
+    alt_text = block.alt or block.caption or ""
+    img = (f'<img src="{entry}" alt="{_esc(alt_text)}" '
            f'style="width:{width:g}mm;height:{height:g}mm;display:inline-block">')
     id_attr = f' id="{_esc(block.label)}"' if block.label else ""
     parts = [f'<div{id_attr} style="text-align:{align};margin:6pt 0 2pt 0;'

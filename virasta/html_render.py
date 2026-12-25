@@ -50,11 +50,48 @@ def esc(text: str) -> str:
     return html.escape(text, quote=False)
 
 
-def _font_face_css() -> str:
-    """Declare every bundled family so Chrome can use it without installation."""
+def _spec_families(spec: DocumentSpec) -> list[str]:
+    """Bundled families this document actually references."""
+    names: list[str] = [spec.defaults.font, spec.defaults.latin_font]
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            if block.font:
+                names.append(block.font)
+            for run in block.runs:
+                if run.font:
+                    names.append(run.font)
+        elif isinstance(block, TableBlock) and block.font:
+            names.append(block.font)
+    for hf in (spec.header, spec.footer):
+        if hf is None:
+            continue
+        for line in hf.resolved_lines():
+            for run in line.runs:
+                if run.font:
+                    names.append(run.font)
+    return [n for n in names if n]
+
+
+def _font_face_css(families: list[str] | None = None) -> str:
+    """Declare bundled families so Chrome can use them without installation.
+
+    With *families* only those faces (plus the Vazirmatn fallback used by
+    :func:`_font_stack`) are embedded, keeping HTML/PDF files small now that
+    the bundle carries several multi-megabyte book faces.
+    """
     weights = {"regular": 400, "medium": 500, "semibold": 600, "bold": 700}
+    if families is None:
+        selected = list(fontlib.BUNDLED_FONTS)
+    else:
+        selected = []
+        for name in families:
+            fam = fontlib.canonical_family(name)
+            if fam in fontlib.BUNDLED_FONTS and fam not in selected:
+                selected.append(fam)
+        if "Vazirmatn" not in selected:
+            selected.append("Vazirmatn")
     rules = []
-    for family in fontlib.BUNDLED_FONTS:
+    for family in selected:
         files = fontlib.bundled_font_files(family)
         for style, path in files.items():
             weight = weights.get(style, 400)
@@ -472,6 +509,8 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
               "left": "6pt auto 6pt 0"}.get(align, "6pt auto")
     id_attr = (f' id="{html.escape(block.label, quote=True)}"'
                if block.label else "")
+    alt_text = block.alt or block.caption or ""
+    alt_attr = f' alt="{html.escape(alt_text, quote=True)}"'
     caption_html = ""
     if block.caption:
         if spec is not None:
@@ -492,7 +531,7 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
                             f'</figcaption>')
     return (f'<figure{id_attr} style="margin:6pt 0 10pt 0;text-align:center;'
             f'break-inside:avoid;page-break-inside:avoid">'
-            f'<img src="{src}" style="{style};margin:{margin}">'
+            f'<img src="{src}"{alt_attr} style="{style};margin:{margin}">'
             f'{caption_html}</figure>')
 
 
@@ -624,7 +663,7 @@ def render_html(spec: DocumentSpec) -> str:
     title = esc(spec.meta.get("title", ""))
     return (
         "<!doctype html><html><head><meta charset='utf-8'>"
-        f"<title>{title}</title><style>{_font_face_css()}\n{_cover_css(spec)}</style>"
+        f"<title>{title}</title><style>{_font_face_css(_spec_families(spec))}\n{_cover_css(spec)}</style>"
         f"</head><body dir='{doc_dir}'>"
         + "\n".join(body)
         + "</body></html>"
@@ -742,7 +781,7 @@ body {{ font-family:{_font_stack(spec.defaults.font)}; }}
 div.sheet {{ break-after:page; }}
 """
     return ("<!doctype html><html><head><meta charset='utf-8'><style>"
-            + _font_face_css() + css + "</style></head><body>"
+            + _font_face_css(_spec_families(spec)) + css + "</style></head><body>"
             + "\n".join(pages) + "</body></html>")
 
 
@@ -859,7 +898,7 @@ def render_watermark_html(width_mm: float, height_mm: float, *, text: str | None
         layout = ("position:absolute;inset:0;display:flex;align-items:center;"
                   "justify-content:center;overflow:hidden")
     return ("<!doctype html><html><head><meta charset='utf-8'><style>"
-            + _font_face_css()
+            + _font_face_css([font or "Vazirmatn"])
             + f"@page{{size:{width_mm:g}mm {height_mm:g}mm;margin:0;}}"
               "html,body{margin:0;padding:0;background:transparent}"
               "</style></head><body>"

@@ -1212,3 +1212,288 @@ def watermark(path: str | Path, out: str | Path, *, text: str | None = None,
     return {"path": str(out), "pages_touched": touched,
             "kind": "text" if text else "image",
             "position": position, "opacity": opacity}
+
+
+# ---------------------------------------------------------------------------
+# PDF forms
+# ---------------------------------------------------------------------------
+
+_WIDGET_KINDS = {
+    pymupdf.PDF_WIDGET_TYPE_BUTTON: "button",
+    pymupdf.PDF_WIDGET_TYPE_CHECKBOX: "checkbox",
+    pymupdf.PDF_WIDGET_TYPE_COMBOBOX: "choice",
+    pymupdf.PDF_WIDGET_TYPE_LISTBOX: "choice",
+    pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON: "radio",
+    pymupdf.PDF_WIDGET_TYPE_SIGNATURE: "signature",
+    pymupdf.PDF_WIDGET_TYPE_TEXT: "text",
+    pymupdf.PDF_WIDGET_TYPE_UNKNOWN: "unknown",
+}
+
+
+def _rect_mm(rect) -> list[float]:
+    return [round(rect.x0 * 25.4 / 72.0, 1),
+            round(rect.y0 * 25.4 / 72.0, 1),
+            round(rect.x1 * 25.4 / 72.0, 1),
+            round(rect.y1 * 25.4 / 72.0, 1)]
+
+
+def _button_states(widget) -> list[str]:
+    try:
+        states = widget.button_states()
+    except Exception:
+        return []
+    normal = (states or {}).get("normal") or []
+    return [str(state) for state in normal]
+
+
+def _on_state(widget) -> str | None:
+    try:
+        state = widget.on_state()
+    except Exception:
+        state = None
+    if state and state != "Off":
+        return str(state)
+    for state in _button_states(widget):
+        if state != "Off":
+            return state
+    return None
+
+
+def _widget_info(widget, page_no: int) -> dict:
+    kind = _WIDGET_KINDS.get(int(widget.field_type or 0), "unknown")
+    title = getattr(widget, "field_label", None) or None
+    info: dict = {
+        "name": widget.field_name or "",
+        "type": kind,
+        "page": page_no,
+        "rect_mm": _rect_mm(widget.rect),
+    }
+    if title:
+        info["label"] = title
+    flags = int(widget.field_flags or 0)
+    if flags & pymupdf.PDF_FIELD_IS_REQUIRED:
+        info["required"] = True
+    if flags & pymupdf.PDF_FIELD_IS_READ_ONLY:
+        info["read_only"] = True
+    if flags & pymupdf.PDF_FIELD_IS_NO_EXPORT:
+        info["no_export"] = True
+    if kind == "text":
+        info["value"] = widget.field_value or ""
+        if flags & pymupdf.PDF_TX_FIELD_IS_MULTILINE:
+            info["multiline"] = True
+        if flags & pymupdf.PDF_TX_FIELD_IS_PASSWORD:
+            info["password"] = True
+        maxlen = int(getattr(widget, "text_maxlen", 0) or 0)
+        if maxlen > 0:
+            info["max_length"] = maxlen
+    elif kind == "checkbox":
+        states = _button_states(widget)
+        on_state = _on_state(widget) or "Yes"
+        value = widget.field_value
+        checked = value not in (None, "", "Off")
+        if not states:
+            states = ["Off", on_state]
+        info["value"] = checked
+        info["on_state"] = on_state
+        info["states"] = states
+    elif kind == "radio":
+        states = _button_states(widget)
+        on_state = _on_state(widget)
+        value = widget.field_value
+        checked = value not in (None, "", "Off")
+        info["value"] = (on_state or value) if checked else ""
+        info["on_state"] = on_state
+        info["states"] = states
+    elif kind == "choice":
+        choices = list(widget.choice_values or [])
+        info["value"] = widget.field_value or ""
+        info["choices"] = [str(choice) for choice in choices]
+        info["editable"] = bool(flags & pymupdf.PDF_CH_FIELD_IS_EDIT)
+        if widget.field_type == pymupdf.PDF_WIDGET_TYPE_LISTBOX:
+            info["listbox"] = True
+    elif kind == "button":
+        info["caption"] = widget.field_value or ""
+    return info
+
+
+def list_forms(path: str | Path) -> dict:
+    """List the interactive form fields (widgets) of a PDF."""
+    doc = _open(path)
+    if doc.needs_pass:
+        doc.close()
+        raise PdfError(f"{path} is password-protected; run 'virasta pdf decrypt' first")
+    fields: list[dict] = []
+    try:
+        for pno, page in enumerate(doc, 1):
+            for widget in page.widgets() or []:
+                fields.append(_widget_info(widget, pno))
+        is_form = bool(doc.is_form_pdf)
+    finally:
+        doc.close()
+    names = sorted({field["name"] for field in fields if field.get("name")})
+    return {
+        "path": str(path),
+        "is_form": is_form,
+        "count": len(fields),
+        "names": names,
+        "fields": fields,
+    }
+
+
+def _parse_checkbox_value(widget, value, name: str) -> str:
+    if isinstance(value, bool):
+        wanted = value
+    elif isinstance(value, (int, float)) and value in (0, 1):
+        wanted = bool(value)
+    elif isinstance(value, str):
+        states = _button_states(widget)
+        if value in states:
+            return value
+        low = value.strip().lower()
+        if low in ("true", "yes", "on", "1", "checked", "x"):
+            wanted = True
+        elif low in ("false", "no", "off", "0", "", "unchecked"):
+            wanted = False
+        else:
+            on_state = _on_state(widget) or "Yes"
+            listed = ", ".join(states or ["Off", on_state])
+            raise PdfError(
+                f"field {name!r} is a checkbox: give true/false, or one of "
+                f"its states ({listed})")
+    else:
+        raise PdfError(f"field {name!r} is a checkbox: give true or false")
+    if wanted:
+        return _on_state(widget) or "Yes"
+    return "Off"
+
+
+def fill_form(path: str | Path, out: str | Path, data: dict, *,
+              flatten: bool = False) -> dict:
+    """Fill PDF form fields from *data* and write the result to *out*.
+
+    Keys are field names; values depend on the field type: text takes a
+    string, checkboxes take true/false (or a state name), radio groups take a
+    state name and choices take one of their options.  With *flatten* the
+    widgets are baked into page content so the values can no longer be edited.
+    """
+    if not isinstance(data, dict):
+        raise PdfError("form data must be a JSON object of field name -> value")
+    doc = _open(path)
+    if doc.needs_pass:
+        doc.close()
+        raise PdfError(f"{path} is password-protected; run 'virasta pdf decrypt' first")
+
+    grouped: dict[str, list[tuple[int, object]]] = {}
+    try:
+        for pno, page in enumerate(doc, 1):
+            for widget in page.widgets() or []:
+                grouped.setdefault(widget.field_name or "", []).append((pno, widget))
+        available = sorted(name for name in grouped if name)
+        missing = sorted(key for key in data if key not in grouped)
+        if missing:
+            raise PdfError(
+                "unknown form field(s): " + ", ".join(repr(k) for k in missing)
+                + ("; available fields: " + ", ".join(repr(n) for n in available)
+                   if available else "; this PDF has no form fields"))
+
+        filled: list[dict] = []
+        for name, value in data.items():
+            entries = grouped[name]
+            kinds = {_WIDGET_KINDS.get(int(w.field_type or 0), "unknown")
+                     for _, w in entries}
+            if len(kinds) != 1:
+                raise PdfError(f"field {name!r} has mixed widget types: {sorted(kinds)}")
+            kind = kinds.pop()
+            if kind in ("button", "signature", "unknown"):
+                raise PdfError(
+                    f"field {name!r} is a {kind} and cannot be filled; "
+                    "fillable fields are text, checkbox, radio and choice")
+            for pno, widget in entries:
+                if kind == "text":
+                    if isinstance(value, (dict, list)):
+                        raise PdfError(f"field {name!r} is a text field: give a string")
+                    text = "" if value is None else (
+                        "true" if value is True else
+                        "false" if value is False else str(value))
+                    maxlen = int(getattr(widget, "text_maxlen", 0) or 0)
+                    if maxlen > 0 and len(text) > maxlen:
+                        raise PdfError(f"field {name!r} allows at most {maxlen} characters")
+                    widget.field_value = text
+                    widget.update()
+                elif kind == "checkbox":
+                    widget.field_value = _parse_checkbox_value(widget, value, name)
+                    widget.update()
+                elif kind == "radio":
+                    if isinstance(value, bool):
+                        selected = (_on_state(widget) or "") if value else ""
+                    else:
+                        selected = "" if value is None else str(value)
+                    if selected in ("", "Off"):
+                        widget.field_value = "Off"
+                    else:
+                        states = _button_states(widget)
+                        allowed = [s for s in states if s != "Off"]
+                        if selected not in states and selected not in allowed:
+                            raise PdfError(
+                                f"field {name!r} is a radio group: give one of "
+                                + ", ".join(repr(s) for s in allowed))
+                        widget.field_value = selected if selected in states else "Off"
+                    widget.update()
+                elif kind == "choice":
+                    if isinstance(value, (dict, list)):
+                        raise PdfError(
+                            f"field {name!r} is a choice field: give one option")
+                    text = "" if value is None else str(value)
+                    choices = [str(c) for c in (widget.choice_values or [])]
+                    if choices and text and text not in choices:
+                        editable = bool(int(widget.field_flags or 0)
+                                        & pymupdf.PDF_CH_FIELD_IS_EDIT)
+                        if not editable:
+                            raise PdfError(
+                                f"field {name!r}: {text!r} is not an option; "
+                                "choices: " + ", ".join(repr(c) for c in choices))
+                    widget.field_value = text
+                    widget.update()
+            filled.append({
+                "name": name,
+                "type": kind,
+                "page": entries[0][0],
+                "value": (bool(value) if kind == "checkbox" and
+                          not isinstance(value, str) else
+                          _widget_info(entries[0][1], entries[0][0]).get("value")),
+            })
+
+        if flatten:
+            doc.bake(annots=False, widgets=True)
+        out_path = Path(out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        same = out_path.resolve() == Path(path).resolve()
+        if same:
+            tmp = out_path.with_name(out_path.name + ".virasta-tmp")
+            doc.save(str(tmp), garbage=3, deflate=True)
+            doc.close()
+            import os
+            os.replace(tmp, out_path)
+        else:
+            doc.save(str(out_path), garbage=3, deflate=True)
+            doc.close()
+    except Exception:
+        if not doc.is_closed:
+            doc.close()
+        raise
+    result = {
+        "path": str(out_path),
+        "filled": len(filled),
+        "fields": filled,
+        "flattened": bool(flatten),
+    }
+    if flatten:
+        result["remaining"] = 0
+    else:
+        check = _open(out_path)
+        try:
+            result["remaining"] = sum(
+                1 for page in check for _widget in (page.widgets() or []))
+        finally:
+            check.close()
+    return result

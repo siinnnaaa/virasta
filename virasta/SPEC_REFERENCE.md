@@ -11,7 +11,7 @@ Markdown instead (`virasta guide md`).
 | Key | Fields |
 |---|---|
 | `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl` |
-| `defaults` | `font` (complex-script family), `latin_font`, `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align`, `list_numbering` (`literal`/`native`) |
+| `defaults` | `font` (complex-script family, default `Vazirmatn`), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align`, `list_numbering` (`literal`/`native`) |
 | `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
@@ -29,7 +29,7 @@ with the exact path of the problem.
 | `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`, `label` (anchor id), `unnumbered`; `heading` has `level` 1–6 |
 | `bullets` / `numbers` | `items` (strings or `{text|runs, bold, italic}`), `level` 0–8, `start`, `format` (`decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman`), `direction` |
 | `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
-| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `label`, `numbered` |
+| `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `alt` (screen-reader text; defaults to the caption), `label`, `numbered` |
 | `equation` | `latex` (LaTeX mathtext source), `label`, `numbered` (default true), optional `path` (pre-rendered PNG), `width_mm`, `height_mm` |
 | `page_break`, `spacer` (`height_pt`), `divider` (`color`, `width_pt`) | |
 

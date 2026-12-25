@@ -556,6 +556,8 @@ def _read_image(m: re.Match) -> dict:
         align = _text(parsed["align"]).lower()
         if align in ("left", "right", "center", "start", "end", "auto"):
             block["align"] = align
+    if parsed.get("alt"):
+        block["alt"] = _text(parsed["alt"]).strip()
     if parsed.get("label"):
         block["label"] = parsed["label"]
     if parsed.get("numbered") is False:

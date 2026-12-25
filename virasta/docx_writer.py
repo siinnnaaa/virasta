@@ -932,10 +932,19 @@ def add_image(doc, block: ImageBlock, ctx: _Ctx) -> None:
     run = p.add_run()
     stream = _image_stream(block)
     try:
-        run.add_picture(stream, width=Mm(width), height=Mm(height))
+        shape = run.add_picture(stream, width=Mm(width), height=Mm(height))
     finally:
         if block.data is None and hasattr(stream, "close"):
             stream.close()
+    alt_text = block.alt
+    if not alt_text and block.caption:
+        label, body = caption_text(ctx.spec, "figure", block.number, block.caption)
+        alt_text = f"{label}: {body}" if label and body else (label or body)
+    if alt_text:
+        try:
+            shape._inline.docPr.set("descr", alt_text)
+        except Exception:
+            pass
 
     if block.caption:
         _caption_paragraph(doc, block, ctx, "figure", keep_with_next=False,

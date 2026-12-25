@@ -16,6 +16,10 @@ from virasta.docx_writer import build_docx
 from virasta.model import parse_spec
 
 EXTRA_FAMILIES = ("Sahel", "Samim")
+BOOK_AND_DISPLAY_FAMILIES = (
+    "Amiri", "Lateef", "Scheherazade New",
+    "Lalezar", "Rakkas", "Jomhuria", "Gulzar",
+)
 
 
 def _spec(font: str) -> dict:
@@ -58,12 +62,58 @@ def test_extra_families_resolve_through_aliases(family):
     assert fontlib.canonical_family("nazanin") == "B Nazanin"
 
 
+@pytest.mark.parametrize("family", BOOK_AND_DISPLAY_FAMILIES)
+def test_new_persian_families_are_valid_and_embeddable(family):
+    assert family in fontlib.BUNDLED_FONTS
+    assert fontlib.is_bundled(family)
+    assert fontlib.is_installed(family)
+    assert fontlib.canonical_family(family.lower()) == family
+    files = fontlib.bundled_font_files(family)
+    assert "regular" in files
+    for path in files.values():
+        assert Path(path).exists()
+        assert fontlib.can_embed(path)
+        font = TTFont(path, lazy=True)
+        cmap = font.getBestCmap()
+        for cp in fontlib._PERSIAN_PROBES:
+            assert cp in cmap, (family, hex(cp))
+        assert int(font["OS/2"].fsType) == 0
+        font.close()
+
+
+def test_scheherazade_alias_and_book_bold_faces():
+    assert fontlib.canonical_family("scheherazade") == "Scheherazade New"
+    assert fontlib.canonical_family("ScheherazadeNew") == "Scheherazade New"
+    for family in ("Amiri", "Lateef", "Scheherazade New"):
+        assert set(fontlib.bundled_font_files(family)) == {"regular", "bold"}
+
+
+def test_default_latin_font_is_times_new_roman():
+    spec = parse_spec({"defaults": {"font": "Amiri", "size_pt": 12},
+                       "blocks": [{"type": "paragraph", "text": "متن English"}]})
+    assert spec.defaults.font == "Amiri"
+    assert spec.defaults.latin_font == "Times New Roman"
+    explicit = parse_spec({"defaults": {"font": "Amiri", "latin_font": "Arial"},
+                           "blocks": [{"type": "paragraph", "text": "x"}]})
+    assert explicit.defaults.latin_font == "Arial"
+
+
+def test_new_family_licenses_are_shipped():
+    folder = fontlib.FONT_DIR / "LICENSES"
+    for family in BOOK_AND_DISPLAY_FAMILIES:
+        fname = family.replace(" ", "") + "-OFL.txt"
+        text = (folder / fname).read_text(encoding="utf-8")
+        assert "SIL Open Font License" in text
+
+
 def test_available_fonts_lists_every_bundled_family():
     bundled = {item["family"]: item["styles"]
                for item in fontlib.available_fonts()["bundled"]}
-    assert set(bundled) >= {"Vazirmatn", *EXTRA_FAMILIES}
+    assert set(bundled) >= {"Vazirmatn", *EXTRA_FAMILIES,
+                            *BOOK_AND_DISPLAY_FAMILIES}
     for family in EXTRA_FAMILIES:
         assert bundled[family] == ["bold", "regular"]
+    assert bundled["Amiri"] == ["bold", "regular"]
 
 
 def test_fonts_command_lists_bundled_families(capsys):
@@ -71,7 +121,7 @@ def test_fonts_command_lists_bundled_families(capsys):
     data = json.loads(capsys.readouterr().out)
     assert code == 0 and data["ok"]
     names = {item["family"] for item in data["bundled"]}
-    assert names >= {"Vazirmatn", *EXTRA_FAMILIES}
+    assert names >= {"Vazirmatn", *EXTRA_FAMILIES, *BOOK_AND_DISPLAY_FAMILIES}
 
 
 def test_license_texts_are_shipped():

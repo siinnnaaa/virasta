@@ -74,7 +74,7 @@ _PLACEHOLDER_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.\-]*)\s*\}\}")
 
 #: The action keys of a patch, and what each one changes.
 ACTIONS = ("fill", "replace", "set", "insert", "append", "delete", "header",
-           "footer", "meta", "page")
+           "footer", "meta", "page", "comment")
 _RUN_KEYS = ("bold", "italic", "underline", "strike", "color", "size_pt",
              "font", "code")
 _PARA_KEYS = ("align", "direction", "style", "level", "space_before_pt",
@@ -926,7 +926,9 @@ def _document_defaults(doc, props: dict) -> Defaults:
     if sizes:
         defaults.size_pt = sizes.most_common(1)[0][0]
     if "font" in props:
-        defaults.font = defaults.latin_font = str(props["font"])
+        defaults.font = str(props["font"])
+    if "latin_font" in props:
+        defaults.latin_font = str(props["latin_font"])
     if "size_pt" in props:
         defaults.size_pt = float(props["size_pt"])
     if props.get("lists") in ("native", "literal"):
@@ -1102,7 +1104,7 @@ def _separate_tables(body) -> None:
 def _op_insert(doc, items, props: dict, action: str, op_no: int) -> dict:
     if not isinstance(props, dict):
         raise EditError(f"operation {op_no}: {action} needs an object")
-    allowed = {"md", "blocks", "font", "size_pt", "lists"} | ({"after"} if action == "insert" else set())
+    allowed = {"md", "blocks", "font", "latin_font", "size_pt", "lists"} | ({"after"} if action == "insert" else set())
     unknown = set(props) - allowed
     if unknown:
         raise EditError(f"unknown {action} option(s) {sorted(unknown)}; valid: {sorted(allowed)}")
@@ -1319,6 +1321,46 @@ def apply_ops(src, out, ops, *, pdf_out=None, engine: str = "auto", browser=None
     return result
 
 
+def _op_comment(doc, items, props) -> dict:
+    """Add a Word comment to a paragraph, or remove one by id."""
+    from .docx_review import add_comment, remove_comment
+
+    if not isinstance(props, dict):
+        raise EditError("comment needs an object, e.g. {\"block\": 2, "
+                        "\"text\": \"Please check this\", \"author\": \"Editor\"}")
+    if "remove" in props:
+        unknown = set(props) - {"remove"}
+        if unknown:
+            raise EditError(f"comment remove: unknown key(s) {sorted(unknown)}")
+        return remove_comment(doc, props["remove"])
+    allowed = {"block", "text", "author", "initials", "find"}
+    unknown = set(props) - allowed
+    if unknown:
+        raise EditError(f"unknown comment option(s) {sorted(unknown)}; valid: "
+                        + ", ".join(sorted(allowed)))
+    if "block" not in props:
+        raise EditError("comment needs 'block' (the block number from "
+                        "'virasta docx outline') and 'text'")
+    if "text" not in props:
+        raise EditError("comment needs a non-empty 'text'")
+    item = _item(items, props["block"], "block")
+    anchor = item["el"]
+    if item["kind"] != "paragraph" or anchor.tag != _t("p"):
+        raise EditError(f"block {props['block']} is a {item['kind']}; comments "
+                        "can only be anchored to a text paragraph")
+    result = add_comment(doc, anchor, text=props["text"],
+                         author=props.get("author") or "",
+                         initials=props.get("initials"),
+                         find=props.get("find"))
+    outcome = {"comment": props["block"], "id": result["id"],
+               "author": result["author"], "text": result["text"]}
+    if find_text := props.get("find"):
+        outcome["anchor"] = find_text
+    else:
+        outcome["anchor"] = result.get("anchor", "")
+    return outcome
+
+
 def _apply_one(doc, items, op, n: int) -> dict:
     if not isinstance(op, dict):
         raise EditError(f"operation {n} must be an object")
@@ -1349,6 +1391,8 @@ def _apply_one(doc, items, op, n: int) -> dict:
             return _op_hf(doc, action, value, n)
         if action == "meta":
             return _op_meta(doc, value, n)
+        if action == "comment":
+            return _op_comment(doc, items, value)
         return _op_page(doc, value, n)
     except EditError as exc:
         raise EditError(f"operation {n} ({action}): {exc}") from None

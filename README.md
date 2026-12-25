@@ -32,7 +32,7 @@
 - 📝 **مارک‌داون بنویس، Word + PDF بگیر** — یک فایل `.md`، یک دستور، دو خروجی هم‌شکل.
 - 🪄 **ویرایش درجای Word** — فقط چیزی که نام می‌برید عوض می‌شود؛ بقیهٔ سند دست نمی‌خورد.
 - 🖨️ **PDF با دو موتور** — Chrome/Edge برای نهایت دقت؛ موتور `lite` بدون مرورگر برای سندباکس‌ها و سرورها.
-- 🔤 **فونت‌هایی که همراه می‌آیند** — وزیرمتن، ساحل و صمیم (Regular + Bold) بدون نیاز به نصب؛ فونت‌های نصب‌شدهٔ ویندوز مثل B Nazanin هم پشتیبانی می‌شوند.
+- 🔤 **فونت‌هایی که همراه می‌آیند** — ده خانوادهٔ فارسی (وزیرمتن، ساحل، صمیم، امیری، لطیف، شهرزاد نو، لاله‌زار، رقاص، جمهوری، گلزار) بدون نیاز به نصب؛ متن انگلیسی با Times New Roman؛ فونت‌های نصب‌شدهٔ ویندوز مثل B Nazanin هم پشتیبانی می‌شوند.
 - 🧭 **راست‌به‌چپ واقعی** — bidi درست، اعداد فارسی، نیم‌فاصله و متن ترکیبی فارسی/انگلیسی.
 - ✍️ **ویراستاری فارسی** — `virasta lint` نیم‌فاصله، حروف عربی، فاصلهٔ علائم، کلمهٔ تکراری و اعداد مختلط را پیدا و با `--fix` اصلاح می‌کند.
 - 🤖 **ایجنت‌فرست** — هر دستور یک خط JSON فشرده؛ `virasta guide` کل دفترچه است و `virasta skill --install` مهارت را برای OpenCode / Claude Code / سایر ایجنت‌ها نصب می‌کند.
@@ -197,7 +197,7 @@ writes to, so the saved spec builds from where it is.
 | `size` | `A3` `A4` `A5` `B5` `Letter` `Legal` or `"210x297"` |
 | `landscape` | `true` / `false` |
 | `margin` (or `margins`) | one number, or `"top,right,bottom,left"` |
-| `font`, `latin_font`, `font_size` (or `size_pt`), `color`, `line_spacing`, `align` | document defaults |
+| `font`, `latin_font`, `font_size` (or `size_pt`), `color`, `line_spacing`, `align` | document defaults; `font` is the Persian family (default `Vazirmatn`, or any bundled/installed family), `latin_font` defaults to `Times New Roman` |
 | `header`, `footer` | text; a value containing `{page}` becomes the page-number line |
 | `page_numbers` | `true`, or a format such as `"صفحه {page} از {total}"` |
 | `digits` | `fa` / `en` for the digits in the text and the page numbers |
@@ -248,7 +248,10 @@ aspect ratio is always preserved (`width_mm` + `height_mm` is a contain box,
 never a stretch), automatic sizing uses native DPI/EXIF without blurry
 upscaling, oversized images shrink to the margins, `align=start/end` is logical
 in RTL, and the centred caption stays on the same page right below the image.
-Markdown accepts `![caption](img.png){width=80mm height=50mm align=center #fig1}`.
+Markdown accepts `![caption](img.png){width=80mm height=50mm align=center #fig1 alt="توضیح تصویر"}`;
+the `alt` text is written to the DOCX image description (`docPr descr`) and the
+HTML/PDF `alt` attribute (the caption is used when `alt` is omitted), and
+`virasta verify` warns when an image has neither.
 
 **Figures, tables, equations and references.** Captions are numbered
 automatically (`![کپشن](img.png){width=80mm #topo}` renders «شکل ۱: کپشن»,
@@ -277,6 +280,38 @@ with an array.
 
 `examples/fa_report.md` is a complete example with front matter, a table,
 lists, a code block, an image and two placeholders (see `examples/README.md`).
+
+---
+
+## 🚀 Starter templates and directory builds
+
+Create a complete Persian starter project in one command:
+
+```console
+virasta new --list                         # thesis, article, letter, cv, report, invoice
+virasta new thesis -o my-thesis            # thesis.md + refs.bib + assets/sample.png
+virasta new report -o my-report            # report.md + refs.bib + assets/sample.png
+virasta build my-thesis/thesis.md -o my-thesis/thesis.pdf
+```
+
+Templates contain ready front matter (RTL, fonts, captions, citations), a
+small sample figure where useful and a `next` command in the JSON result.
+Existing files are never overwritten without `--force`, and every template
+passes `virasta verify` with zero issues.
+
+Build a whole folder of Markdown files (recursively, hidden files skipped)
+while preserving the relative folder layout:
+
+```console
+virasta build docs/ -o built/                      # .docx + .pdf for every .md
+virasta build docs/ -o built/ --format pdf         # only PDFs (or --format docx)
+virasta build docs/ -o built/ --watch --interval 2 # rebuild on change; one JSON line per cycle
+```
+
+Directory mode takes exactly one `-o OUT_DIR`; it rejects `--data`,
+`--save-spec` and `--keep-html`.  A failing source does not stop the others: the
+command exits `2` with `built`, `errors` (each with `src` and `message`) and the
+files that did succeed.
 
 ---
 
@@ -330,10 +365,26 @@ $ virasta docx edit in.docx -o out.docx --ops patch.json
 | `header` / `footer` | text with `{page}` / `{total}` page-number fields; `""` removes it |
 | `meta` | title, author, subject, keywords, description, creator |
 | `page` | size, landscape, margin, rtl |
+| `comment` | add a comment anchored to a block or a `find` substring (`text`, `author`, `initials`), or remove one with `{"remove": id}` |
 
 `"if_missing": "ignore"` on a `fill` or `replace` op makes an unfilled
-placeholder or a non-matching text a no-op instead of an error.  The full op
+placeholder or a non-matching text a no-op instead of an error.  `insert` /
+`append` also accept `font`, `latin_font`, `size_pt` and `lists`.  The full op
 reference is `virasta guide docx`.
+
+### Review and compare
+
+```console
+virasta docx comments in.docx [-o comments.json]           # comments + the text they anchor
+virasta docx accept in.docx -o accepted.docx [--pdf out.pdf]   # keep tracked changes
+virasta docx reject in.docx -o rejected.docx [--pdf out.pdf]   # undo tracked changes
+virasta docx compare before.docx after.docx [-o diff.json] [--chars 80|--full]
+```
+
+`accept` / `reject` resolve insertions, deletions, moves, paragraph-mark and
+property changes across the body, headers, footers, footnotes and endnotes.
+`compare` is a semantic diff rather than raw text: added, removed,
+changed/moved blocks, retitled headings and changed table cells.
 
 ---
 
@@ -376,12 +427,45 @@ virasta pdf stamp in.pdf -o out/st.pdf --text 'خط اول\nخط دوم' --page 
   same as a real newline.  Without `--height-mm` the box is sized to the
   text; text that does not fit a fixed `--height-mm` is scaled down and
   reported in `warnings`.  `--page` takes one page or a range such as `1-3`.
+* `pdf forms` lists interactive fields (type, current value, choices, page,
+  `rect_mm`, max length).  `pdf fill` fills text, checkbox, radio and choice
+  fields from `--data` (JSON object/file/stdin or `key=value` pairs);
+  button and signature fields are rejected with a message.  `--flatten` bakes
+  the values into the page and removes the form; `-o` may equal the input.
+
+```console
+virasta pdf forms form.pdf -o fields.json
+virasta pdf fill form.pdf -o filled.pdf --data full_name=Sara,agree=yes,plan=Pro --flatten
+```
 
 `info`, `extract`, `merge`, `split`, `pages`, `delete`, `reorder`, `rotate`,
-`numbers`, `watermark`, `crop`, `metadata`, `toc`, `encrypt` and `decrypt` are
-listed below and described in `virasta guide pdf`.  After producing a file,
-check it cheaply: `pdf info` (page count), `pdf render` (look at the image),
-`docx outline` (did the edit land?), `pdf search` (is the text there?).
+`numbers`, `watermark`, `crop`, `metadata`, `toc`, `encrypt`, `decrypt` and
+`forms` / `fill` are listed below and described in `virasta guide pdf`.
+
+---
+
+## ✅ Verify before you deliver
+
+```console
+virasta verify report.md --engine lite --sheet out/sheet.png --thumbnails out/pages
+virasta verify out/report.pdf -o out/verify.json
+virasta verify out/report.pdf --ignore font_not_embedded --strict
+```
+
+`verify` renders a Markdown/JSON/DOCX source to a temporary PDF (or inspects a
+PDF directly), then runs both spec-level and PDF-level checks and prints one
+compact JSON report with `issues`, `errors`, `warnings`, `by_rule` and `items`
+(each with `severity`, `rule`, `page` and a fixable `message`).  Rules include
+blank/nearly blank pages, content outside margins, unembedded fonts,
+low-resolution or stretched images, orphaned/captioned figures, orphaned
+headings, missing alt text, skipped heading levels, unresolved references or
+citations, equations left as text, unfilled placeholders, empty documents and
+source text missing from the PDF.  Exit `0` when there are no errors, `2`
+(with `error: "VerificationFailed"` and the full report) when errors exist;
+`--strict` also fails on warnings.  `--thumbnails DIR` writes page PNGs,
+`--sheet FILE` writes a contact sheet of all pages to look at, and `-o` writes
+the full JSON report.  The cost of a bad print is higher than one verify call:
+run it after building or editing.
 
 ---
 
@@ -510,11 +594,14 @@ $ virasta --pretty doctor
 
 | Command | Purpose |
 |---|---|
-| `build IN -o OUT [OUT …]` | `.docx` / `.pdf` from Markdown (`.md`, `.txt`), a JSON spec or stdin (`-`); `--data`, `--save-spec`, `--format docx\|pdf`, `--no-embed`, `--engine auto\|native\|lite` (PDF), `--keep-html FILE`, `--browser PATH` |
+| `build IN -o OUT [OUT …]` | `.docx` / `.pdf` from Markdown (`.md`, `.txt`), a JSON spec or stdin (`-`); `--data`, `--save-spec`, `--format docx\|pdf`, `--no-embed`, `--engine auto\|native\|lite` (PDF), `--keep-html FILE`, `--browser PATH`. With a directory `IN` and one `-o OUT_DIR`: builds all `.md` recursively, preserves layout, optional `--format`, `--watch`, `--interval N` |
 | `read-docx IN [-o JSON]` (`read`) | turn a `.docx` into a spec |
 | `convert IN -o OUT [--engine auto\|word\|native\|lite] [--browser PATH]` | DOCX → PDF, `.doc` → `.docx`/`.pdf` (Word), same-format copy/normalise |
 | `docx outline IN [--chars N] [--full] [-o JSON]` | numbered blocks of a Word file |
-| `docx edit IN -o OUT --ops PATCH` | apply a JSON patch in place; `--fill`, `--find`/`--with`, `--regex`, `--scope all\|body`, `--if-missing error\|ignore`, `--pdf OUT`, `--engine`, `--browser` |
+| `docx edit IN -o OUT --ops PATCH` | apply a JSON patch in place; `--fill`, `--find`/`--with`, `--regex`, `--scope all\|body`, `--if-missing error\|ignore`, `--pdf OUT`, `--engine`, `--browser`; ops include `comment` |
+| `docx comments IN [-o JSON]` | list comments and the block/text they anchor |
+| `docx accept IN -o OUT [--pdf OUT]` / `docx reject …` | accept or reject tracked changes (nested, moved, table-row and property changes) |
+| `docx compare BEFORE AFTER [-o JSON] [--chars N\|--full]` | semantic diff: added, removed, changed/moved blocks, retitled headings, table cells |
 | `pdf info IN` | page count, size, metadata, fonts |
 | `pdf extract IN [--pages 1-3,5] [-o TXT]` | logical-order text extraction; table rows are tab-separated; `--no-repair` gives the raw PyMuPDF text and `--layout` sorts that by position |
 | `pdf search IN --text "…" [--pages RANGE] [--limit N] [--context N]` | hits with `page` and `bbox_mm`; Persian-aware |
@@ -535,6 +622,10 @@ $ virasta --pretty doctor
 | `pdf toc IN [--set toc.json -o OUT]` | read or write the outline/TOC |
 | `pdf encrypt IN -o OUT --user-password …` | `--owner-password`, `--permissions print,copy,…`, `--algorithm aes256\|aes128\|rc4_128\|rc4_40` |
 | `pdf decrypt IN -o OUT --password …` | remove password protection |
+| `pdf forms IN [-o JSON]` | list interactive form fields (type, value, choices, page, rect_mm) |
+| `pdf fill IN -o OUT --data DATA [--flatten]` | fill text/checkbox/radio/choice form fields; `--data` JSON object/file/stdin or `key=value`; `--flatten` bakes them before saving |
+| `new TEMPLATE -o DIR [--force]` / `new --list` | create a starter project (`thesis`, `article`, `letter`, `cv`, `report`, `invoice`) |
+| `verify INPUT [-o JSON] [--engine auto\|native\|lite] [--ignore rules] [--strict] [--max N] [--thumbnails DIR] [--sheet PNG] [--dpi N]` | print-readiness checks on `.md`/`.json`/`.docx`/`.pdf`; exit 2 on errors |
 | `fonts [--persian-only] [--refresh]` | list installed and bundled families |
 | `doctor [--browser PATH]` | report Python, fonts, Word, browser and library versions |
 | `lint FILE [--fix -o OUT \| --in-place] [--select …] [--ignore …] [--strict]` | Persian copy-editing: Arabic letters/digits, ZWNJ, punctuation spacing, repeated words, ellipsis; code/URLs/front matter untouched |
@@ -663,19 +754,26 @@ rejected with the exact path of the problem.
 
 * `defaults.font` is the complex-script (Persian) family; `defaults.latin_font`
   is used for Latin characters.  Word picks the right slot per character.
-* The default family is the bundled **Vazirmatn**, so a fresh install uses
-  the same face everywhere and embeds it in both DOCX and PDF.  Name an
+  **Latin text defaults to `Times New Roman`** (`DEFAULT_LATIN_FONT`); set
+  `latin_font:` in front matter or `defaults.latin_font` in a spec to change it.
+* The default Persian family is the bundled **Vazirmatn**, so a fresh install
+  uses the same face everywhere and embeds it in both DOCX and PDF.  Name an
   installed font such as `"B Nazanin"` in `defaults.font` (or `font:` in
   front matter) to use it instead; the PDF falls back to Vazirmatn when it is
   missing.
-* `virasta fonts` lists families, whether they cover Persian letters and
-  whether their licence allows embedding.  Set `defaults.font` to
-  `"Vazirmatn"`, `"Sahel"` or `"Samim"` for a fully portable result: each is
-  bundled with regular + bold faces, declared inline in the Chrome HTML (so
-  the PDF uses it on a machine where it is not installed) and embedded into
-  the DOCX (`ODTTF`), so Word displays it without installation too.  To pick
-  the family from Word's own font menu when editing, install the TTFs from
+* **Ten bundled Persian families** (all SIL OFL 1.1, in `virasta/fonts/` with
+  licence texts in `virasta/fonts/LICENSES/`):
+  * sans / UI: `Vazirmatn` (default, 4 weights), `Sahel`, `Samim`;
+  * book / Naskh: `Amiri`, `Lateef`, `Scheherazade New` (regular + bold);
+  * display / calligraphy: `Lalezar`, `Rakkas`, `Jomhuria`, `Gulzar`.
+  Every bundled family is declared inline in the Chrome HTML (only the
+  families a document uses, to keep files small) and embedded into the DOCX
+  (`ODTTF`), so Word displays it without installation too.  To pick the
+  family from Word's own font menu when editing, install the TTFs from
   `virasta/fonts/` (double-click → Install).
+* `virasta fonts` lists families, whether they cover Persian letters and
+  whether their licence allows embedding.  Installed Windows fonts of any
+  name are still resolved for both DOCX and PDF.
 * Font embedding respects `OS/2.fsType`; fonts that forbid embedding are left
   as references instead of being copied into the DOCX.
 
@@ -754,21 +852,24 @@ virasta/
   docx_writer.py              spec -> .docx (explicit OOXML for RTL)
   docx_reader.py              .docx -> spec
   docx_edit.py                in-place edit engine (apply_ops) and docx outline
+  docx_review.py              comments, tracked changes (accept/reject), semantic compare
   docx_embed.py               ODTTF font embedding
   html_render.py              spec -> HTML/CSS + header/footer overlay sheets
   pdf_writer.py               Chrome PDF printing, margin compositing, find_browser
   pdf_lite.py                 browser-free PDF engine (PyMuPDF Story)
-  pdf_tools.py                search / redact / highlight / render / stamp / merge / …
+  pdf_tools.py                search / redact / highlight / render / stamp / forms / merge / …
   convert.py                  DOCX <-> PDF engines (Word, native, lite) and legacy .doc
+  verify.py                   print-readiness checks (spec + PDF) and contact sheet
+  templates.py                starter projects for `virasta new`
   text.py                     bidi helpers; glyph boxes -> logical-order lines
-  fonts.py, fonts/            font resolution; bundled Vazirmatn, Sahel, Samim (SIL OFL)
+  fonts.py, fonts/            font resolution; ten bundled Persian families (SIL OFL)
   version.py                  __version__
   AGENT_GUIDE.md              the manual printed by `virasta guide`
   SPEC_REFERENCE.md           JSON spec reference (`virasta guide spec`)
   SKILL.md                    skill file printed / installed by `virasta skill`
 examples/                     fa_report.md, fa_report.json, en_letter.json, assets/sample.png
 docs/                         README banner and preview images
-tests/                        pytest suite (235 tests)
+tests/                        pytest suite (300+ tests)
 .github/workflows/ci.yml      pytest on Windows and Ubuntu (+ Chrome suite)
 CHANGELOG.md                  what changed in each version
 LICENSE                       MIT
@@ -778,7 +879,7 @@ LICENSE                       MIT
 
 | File | Content |
 |---|---|
-| `virasta/AGENT_GUIDE.md` | the complete command reference for agents; `virasta guide` prints it, `virasta guide <topic>` one section (`rules`, `md`, `docx`, `pdf`, `convert`, `verify`, `spec`) |
+| `virasta/AGENT_GUIDE.md` | the complete command reference for agents; `virasta guide` prints it, `virasta guide <topic>` one section (`rules`, `md`, `docx`, `pdf`, `convert`, `verify`, `new`, `lint`, `mcp`, `spec`) |
 | `virasta/SPEC_REFERENCE.md` | the JSON document spec (`virasta guide spec`) |
 | `virasta/SKILL.md` | the skill stub that tells an agent to run `virasta guide` (`virasta skill`) |
 | `examples/README.md` | the example documents and the `--data` template flow |
@@ -818,8 +919,10 @@ times.  Running the suite once more should settle it.
 
 Done:
 
-* Three bundled Persian families (Vazirmatn, Sahel, Samim) and the
-  browser-free `lite` PDF engine (`build --engine auto|native|lite`).
+* Ten bundled Persian families (Vazirmatn, Sahel, Samim, Amiri, Lateef,
+  Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) with Times New Roman as
+  the default Latin font, and the browser-free `lite` PDF engine
+  (`build --engine auto|native|lite`).
 * MIT licence (`LICENSE`).
 * Agent layer: standard skill package (`SKILL.md` + `references/`),
   `guide --brief`, `prompt --task`, `skill --format`, `virasta mcp`,
@@ -834,10 +937,16 @@ Done:
 * Markdown → DOCX + PDF (`build`) with front matter, `{{placeholder}}`
   templates and `--data` batches.
 * In-place DOCX editing: `docx outline` and `docx edit` with a JSON patch
-  (fill, replace, set, insert, append, delete, header, footer, meta, page).
-* PDF tools including logical-order Persian search, redact, highlight, render
-  and multi-line stamp.
-* The agent manual (`guide`) and the skill file (`skill`).
+  (fill, replace, set, insert, append, delete, header, footer, meta, page,
+  comment), plus review tools: `docx comments`, `docx accept`/`reject` for
+  tracked changes and `docx compare` semantic diffs.
+* PDF tools including logical-order Persian search, redact, highlight, render,
+  multi-line stamp, interactive forms (`pdf forms`, `pdf fill [--flatten]`).
+* Print-readiness verification (`virasta verify`), starter project templates
+  (`virasta new`), recursive directory builds with `--watch`, and image `alt`
+  text across Markdown, DOCX and HTML/PDF.
+* The agent manual (`guide`), the skill file (`skill`) and the MCP server
+  (`virasta mcp`).
 * Legacy `.doc` conversion through Word; `--engine auto|word|native|lite` for
   DOCX → PDF, and `build --engine auto|native|lite` (a browser-free `lite`
   engine covers sandboxes without Chrome).
@@ -851,21 +960,24 @@ Done:
 
 Next:
 
-* **Journal style presets** on top of the academic layer: ready templates
-  (page, margins, fonts, caption/citation style) per journal.
+* **Journal-specific style presets** and CSL (Citation Style Language) files
+  on top of the existing `ieee`, `persian-journal` and `thesis` presets.
 * `pdf edit`: several PDF operations in one command, without intermediate
   files.
-* An MCP server wrapper around the CLI.
+* Optional BibTeX/DOI checks in `virasta verify`.
 
 Known limits:
 
 * `header`, `footer` and `page` ops edit the first section of the document
   only.
+* `verify` checks structure and layout, not Persian grammar or journal style;
+  BibTeX/DOI checks are not included yet.
 * Table cells are plain text; `cell: [row, col]` counts `w:tc` elements and
   does not resolve merged cells.
 * No PDF → DOCX (deliberate, see Limitations); no OCR.
-* Documents with tracked changes, comments, text boxes or content controls
-  were not tested with `docx edit`.
+* `docx edit` on documents with text boxes or content controls is not tested;
+  tracked changes and comments have dedicated review commands (`docx accept`,
+  `docx reject`, `docx comments`).
 
 ## ⚠️ Limitations
 

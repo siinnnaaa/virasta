@@ -18,6 +18,8 @@ import locale
 import os
 import re
 import sys
+import tempfile
+import time
 import traceback
 from pathlib import Path
 
@@ -25,7 +27,10 @@ from . import __version__
 from . import fonts as fontlib
 from . import md
 from . import pdf_tools
+from . import verify as verifylib
+from . import templates as templatelib
 from . import docx_edit
+from . import docx_review
 from .convert import ConversionError, convert_file, word_available
 from .docx_reader import read_docx
 from .docx_writer import build_docx
@@ -163,6 +168,15 @@ def _warn(warnings: list, new) -> None:
             warnings.append(item)
 
 
+class ReportedError(ValueError):
+    """A verification failure whose JSON report should still be printed."""
+
+    def __init__(self, message: str, payload: dict, error: str = "VerificationFailed"):
+        super().__init__(message)
+        self.payload = payload
+        self.error = error
+
+
 # ---------------------------------------------------------------------------
 # build
 # ---------------------------------------------------------------------------
@@ -262,7 +276,189 @@ def _rebased(spec_dict: dict, base_dir, target: Path) -> dict:
     return out
 
 
+def _directory_sources(root: Path) -> list[Path]:
+    """Markdown files under *root*, sorted by relative path (hidden skipped)."""
+    found: list[Path] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        if path.suffix.lower() not in _MARKDOWN_SUFFIXES:
+            continue
+        found.append(path)
+    return found
+
+
+def _snapshot_tree(root: Path, out_dir: Path) -> dict[str, tuple[int, int]]:
+    """``relative path -> (size, mtime_ns)`` of the inputs that affect builds."""
+    resolved_out = out_dir.resolve()
+    snap: dict[str, tuple[int, int]] = {}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved == resolved_out or resolved_out in resolved.parents:
+            continue
+        rel = path.relative_to(root)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        snap[rel.as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return snap
+
+
+def _build_directory(source_dir: Path, out_dir: Path, args, *,
+                     changed: list[str] | None = None,
+                     cycle: int | None = None) -> dict:
+    """Build every Markdown file under *source_dir* into *out_dir*."""
+    sources = _directory_sources(source_dir)
+    if not sources:
+        raise ValueError(
+            f"{source_dir} contains no Markdown (.md) files to build")
+    formats = [args.format] if args.format else ["docx", "pdf"]
+    warnings: list[str] = []
+    outputs: list[str] = []
+    skipped: list[dict] = []
+    errors: list[dict] = []
+    docs: list[dict] = []
+
+    for src in sources:
+        rel = src.relative_to(source_dir)
+        rel_posix = rel.as_posix()
+        entry: dict = {"src": rel_posix, "out": []}
+        try:
+            spec, new, _ = _load_document(str(src), None)
+            _warn(warnings, [f"{rel_posix}: {item}" for item in new])
+            entry["blocks"] = len(spec.blocks)
+            pdf_reports: list[dict] = []
+            for fmt in formats:
+                out = out_dir / rel.with_suffix(f".{fmt}")
+                out.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    report = _write_output(spec, out, args)
+                except BrowserNotFound as exc:
+                    skipped.append({"src": rel_posix, "out": str(out),
+                                    "reason": str(exc)})
+                    continue
+                _warn(warnings, [f"{rel_posix}: {item}"
+                                 for item in report.get("warnings") or []])
+                outputs.append(str(out))
+                entry["out"].append(str(out))
+                if report.get("format") == "pdf":
+                    pdf_reports.append(report)
+            if pdf_reports:
+                entry["pages"] = pdf_reports[0].get("pages")
+                if pdf_reports[0].get("engine"):
+                    entry["engine"] = pdf_reports[0]["engine"]
+            if entry["out"]:
+                docs.append(entry)
+            elif skipped:
+                entry["skipped"] = True
+                docs.append(entry)
+        except (SpecError, pdf_tools.PdfError, ConversionError, RenderError,
+                ValueError, OSError) as exc:
+            errors.append({"src": rel_posix, "error": type(exc).__name__,
+                           "message": str(exc)})
+
+    result: dict = {
+        "source_dir": str(source_dir),
+        "out_dir": str(out_dir),
+        "documents": len(sources),
+        "built": len([doc for doc in docs if doc.get("out")]),
+        "out": outputs,
+        "results": docs,
+    }
+    if changed is not None:
+        result["changed"] = changed
+    if cycle is not None:
+        result["cycle"] = cycle
+    if skipped:
+        result["skipped"] = skipped
+    if errors:
+        result["errors"] = errors
+    if warnings:
+        result["warnings"] = warnings
+    return result
+
+
+def _watch_build(source_dir: Path, out_dir: Path, args, *,
+                 interval: float = 2.0, max_cycles: int | None = None):
+    """Yield one result per build: initially, then whenever inputs change."""
+    previous: dict | None = None
+    checks = 0
+    cycle = 0
+    while True:
+        snap = _snapshot_tree(source_dir, out_dir)
+        changed: list[str] | None = None
+        if previous is not None:
+            changed = sorted(
+                {key for key in snap
+                 if previous.get(key) != snap[key]}
+                | {key for key in previous if key not in snap})
+        if previous is None or changed:
+            cycle += 1
+            yield _build_directory(source_dir, out_dir, args,
+                                   changed=changed, cycle=cycle)
+        previous = snap
+        checks += 1
+        if max_cycles is not None and checks >= max_cycles:
+            return
+        time.sleep(max(0.01, interval))
+
+
+def _cmd_build_directory(args, source_dir: Path) -> dict | None:
+    if len(args.out) != 1:
+        raise ValueError("building a directory needs exactly one -o OUT_DIR")
+    if args.data:
+        raise ValueError("--data is for a single Markdown/JSON file, not a "
+                         "directory; build the file directly or run build per record")
+    if args.save_spec:
+        raise ValueError("--save-spec is for a single Markdown/JSON file, not a directory")
+    if args.keep_html:
+        raise ValueError("--keep-html is for a single file, not a directory")
+    out_dir = Path(args.out[0])
+    if out_dir.exists() and not out_dir.is_dir():
+        raise ValueError(f"{out_dir} exists and is not a directory; pass a folder "
+                         "to -o when building a directory")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.watch:
+        interval = max(0.05, float(args.interval))
+        try:
+            for result in _watch_build(source_dir, out_dir, args,
+                                       interval=interval):
+                _emit({"ok": True, **result})
+                sys.stdout.flush()
+        except KeyboardInterrupt:
+            pass
+        return None
+    result = _build_directory(source_dir, out_dir, args)
+    if result.get("errors"):
+        first = result["errors"][0]
+        message = (f"{len(result['errors'])} of {result['documents']} files failed "
+                   f"to build; first: {first['src']}: {first['message']}")
+        raise ReportedError(message, result, error="BuildFailed")
+    if not result["out"]:
+        if result.get("skipped"):
+            reason = result["skipped"][0]["reason"]
+            raise BrowserNotFound(
+                f"{reason} You asked for --engine native, which needs Chrome or "
+                "Edge. Use --engine lite (or auto) to build a simpler PDF without "
+                "a browser, or --format docx.")
+        raise ValueError("no outputs were produced; check the source files")
+    return result
+
+
 def cmd_build(args) -> dict:
+    if args.spec != "-" and Path(args.spec).is_dir():
+        return _cmd_build_directory(args, Path(args.spec))
     data = _load_data(args.data, "--data") if args.data else None
     records = data if isinstance(data, list) else [data or {}]
     if len(records) > 1 and not any(
@@ -388,6 +584,69 @@ def cmd_docx_edit(args) -> dict:
                          "(see 'virasta guide docx')")
     return docx_edit.apply_ops(args.input, args.out, ops, pdf_out=args.pdf,
                                engine=args.engine, browser=args.browser)
+
+
+def cmd_docx_comments(args) -> dict:
+    result = docx_review.list_comments(args.input)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        return {"path": result["path"], "count": result["count"],
+                "comments": result["comments"], "out": str(out)}
+    return result
+
+
+def _docx_review_changes(args, accept: bool) -> dict:
+    fn = docx_review.accept_changes if accept else docx_review.reject_changes
+    result = fn(args.input, args.out)
+    if args.pdf:
+        from .convert import convert_file
+        info = convert_file(args.out, args.pdf, engine=args.engine,
+                            browser=args.browser)
+        result["pdf"] = info["path"]
+        result["pages"] = info.get("pages")
+    return result
+
+
+def cmd_docx_accept(args) -> dict:
+    return _docx_review_changes(args, True)
+
+
+def cmd_docx_reject(args) -> dict:
+    return _docx_review_changes(args, False)
+
+
+def cmd_docx_compare(args) -> dict:
+    result = docx_review.compare(args.before, args.after, chars=0 if args.full else args.chars)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        summary = {k: v for k, v in result.items()
+                   if k not in ("added", "removed", "changed", "moved")}
+        summary["out"] = str(out)
+        return summary
+    return result
+
+
+# ---------------------------------------------------------------------------
+# new (starter templates)
+# ---------------------------------------------------------------------------
+
+
+def cmd_new(args) -> dict:
+    if getattr(args, "list", False):
+        return templatelib.list_templates()
+    if not args.template:
+        raise ValueError("new needs a template name (see 'virasta new --list'), "
+                         "e.g. 'virasta new report -o my-report'")
+    if not args.out:
+        raise ValueError("new needs -o DIR for the project folder, "
+                         "e.g. 'virasta new report -o my-report'")
+    return templatelib.create_project(args.template, args.out, force=args.force)
 
 
 # ---------------------------------------------------------------------------
@@ -587,6 +846,26 @@ def cmd_pdf_render(args) -> dict:
                             zoom=args.zoom, fmt=args.fmt, quality=args.quality)
 
 
+def cmd_pdf_forms(args) -> dict:
+    result = pdf_tools.list_forms(args.input)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        return {"path": result["path"], "count": result["count"],
+                "names": result["names"], "fields": result["fields"],
+                "out": str(out)}
+    return result
+
+
+def cmd_pdf_fill(args) -> dict:
+    data = _load_data(args.data, "--data")
+    if not isinstance(data, dict):
+        raise ValueError("--data for pdf fill must be an object of field name -> value")
+    return pdf_tools.fill_form(args.input, args.out, data, flatten=args.flatten)
+
+
 def cmd_pdf_watermark(args) -> dict:
     return pdf_tools.watermark(
         args.input, args.out, text=args.text, image=args.image,
@@ -664,6 +943,77 @@ def cmd_stats(args) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# verify
+# ---------------------------------------------------------------------------
+
+
+def _verify_rules(raw: str | None) -> set[str] | None:
+    if not raw:
+        return None
+    names = {part.strip().lower() for part in raw.split(",") if part.strip()}
+    unknown = names - set(verifylib.RULES)
+    if unknown:
+        raise ValueError(f"--ignore: unknown rule {unknown.pop()!r}; rules: "
+                         + ", ".join(sorted(verifylib.RULES)))
+    return names
+
+
+def cmd_verify(args) -> dict:
+    ignore = _verify_rules(args.ignore)
+    source = args.input
+    with tempfile.TemporaryDirectory(prefix="virasta-verify-") as tmp:
+        tmp_pdf = Path(tmp) / "document.pdf"
+        if source == "-":
+            spec, warnings, _ = _load_document("-", None)
+            report = verifylib.verify_source(
+                spec, dest_pdf=tmp_pdf, engine=args.engine,
+                browser=args.browser, kind="md", spec_warnings=warnings)
+            pdf_path = tmp_pdf
+        else:
+            report = verifylib.verify_source(
+                source, dest_pdf=tmp_pdf, engine=args.engine,
+                browser=args.browser)
+            path = Path(source)
+            if not path.exists():
+                raise FileNotFoundError(f"no such file: {source}")
+            pdf_path = path if path.suffix.lower() == ".pdf" else tmp_pdf
+        report = verifylib.filter_report(report, ignore)
+        if args.thumbnails:
+            rendered = pdf_tools.render(pdf_path, args.thumbnails,
+                                        dpi=int(round(args.dpi)))
+            report["thumbnails"] = {"dir": str(args.thumbnails),
+                                    "count": rendered["count"]}
+        if args.sheet:
+            sheet = verifylib.contact_sheet(pdf_path, args.sheet,
+                                            dpi=args.dpi)
+            report["contact_sheet"] = sheet["contact_sheet"]
+
+    full = dict(report)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(full, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        summary = {k: v for k, v in report.items() if k != "items"}
+        summary["report"] = str(out)
+    else:
+        summary = dict(report)
+        items = summary.get("items", [])
+        if len(items) > args.max:
+            summary["items"] = items[:args.max]
+            summary["truncated"] = True
+    failed = report["errors"] > 0 or (args.strict and report["issues"] > 0)
+    if failed:
+        rules = ", ".join(sorted(report.get("by_rule", {})))
+        kind = "error(s)" if report["errors"] else "issue(s)"
+        message = (f"verify found {report['issues']} {kind}"
+                   + (f" ({rules})" if rules else "")
+                   + ". Fix the items in 'items' and run verify again.")
+        raise ReportedError(message, summary)
+    return summary
+
+
+# ---------------------------------------------------------------------------
 # guide / skill
 # ---------------------------------------------------------------------------
 
@@ -721,7 +1071,7 @@ SKILL_DIRS = (
     ("gemini", Path.home() / ".gemini" / "skills" / "virasta"),
 )
 DEFAULT_SKILL_FORMATS = ("opencode", "claude", "agents")
-SKILL_REFERENCE_TOPICS = ("md", "docx", "pdf", "convert", "verify", "mcp")
+SKILL_REFERENCE_TOPICS = ("md", "docx", "pdf", "convert", "verify", "new", "mcp")
 
 
 def _skill_text() -> str:
@@ -841,10 +1191,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="indent the JSON output (default: one line)")
     sub = p.add_subparsers(dest="command", required=True)
 
-    b = sub.add_parser("build", help="build .docx/.pdf from Markdown or a JSON spec")
-    b.add_argument("spec", help=".md file, .json spec, or - for stdin")
+    b = sub.add_parser("build", help="build .docx/.pdf from Markdown, JSON or a directory")
+    b.add_argument("spec", help=".md file, .json spec, a directory of .md files, or - for stdin")
     b.add_argument("-o", "--out", required=True, nargs="+", action="extend",
-                   help="output .docx and/or .pdf file(s); repeat -o for more")
+                   help="output .docx and/or .pdf file(s), or one OUT_DIR for a directory")
     b.add_argument("--data", default=None,
                    help="JSON file or inline object of {{placeholder}} values; "
                         "an array builds one document per record")
@@ -859,6 +1209,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "native (Chrome/Edge), lite (browser-free, basic layout)")
     b.add_argument("--keep-html", default=None,
                    help="save the intermediate HTML (PDF output)")
+    b.add_argument("--watch", action="store_true",
+                   help="with a directory input: rebuild whenever files change")
+    b.add_argument("--interval", type=float, default=2.0,
+                   help="seconds between --watch checks (default 2)")
     b.set_defaults(func=cmd_build)
 
     r = sub.add_parser("read-docx", aliases=["read"],
@@ -906,6 +1260,41 @@ def build_parser() -> argparse.ArgumentParser:
     de.add_argument("--browser", default=None)
     de.set_defaults(func=cmd_docx_edit)
 
+    dc = dsub.add_parser("comments", help="list comments and the text they anchor")
+    dc.add_argument("input")
+    dc.add_argument("-o", "--out", default=None, help="write the full JSON here")
+    dc.set_defaults(func=cmd_docx_comments)
+
+    for name, help_text, fn in (
+        ("accept", "resolve tracked changes by keeping them", cmd_docx_accept),
+        ("reject", "resolve tracked changes by undoing them", cmd_docx_reject),
+    ):
+        dr = dsub.add_parser(name, help=help_text)
+        dr.add_argument("input")
+        dr.add_argument("-o", "--out", required=True)
+        dr.add_argument("--pdf", default=None, help="also produce this PDF")
+        dr.add_argument("--engine", choices=["auto", "word", "native", "lite"],
+                        default="auto")
+        dr.add_argument("--browser", default=None)
+        dr.set_defaults(func=fn)
+
+    dk = dsub.add_parser("compare", help="semantic diff of two .docx files")
+    dk.add_argument("before")
+    dk.add_argument("after")
+    dk.add_argument("-o", "--out", default=None, help="write the full diff JSON here")
+    dk.add_argument("--chars", type=int, default=80,
+                    help="characters of text per entry (default 80)")
+    dk.add_argument("--full", action="store_true", help="same as --chars 0")
+    dk.set_defaults(func=cmd_docx_compare)
+
+    nw = sub.add_parser("new", help="create a starter project from a template")
+    nw.add_argument("template", nargs="?", help="thesis, article, letter, cv, report or invoice")
+    nw.add_argument("-o", "--out", default=None, help="folder to create the project in")
+    nw.add_argument("--force", action="store_true",
+                    help="overwrite existing files in the folder")
+    nw.add_argument("--list", action="store_true", help="list templates and their files")
+    nw.set_defaults(func=cmd_new)
+
     f = sub.add_parser("fonts", help="list usable fonts")
     f.add_argument("--persian-only", action="store_true")
     f.add_argument("--refresh", action="store_true")
@@ -931,6 +1320,25 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("stats", help="word/figure/table/citation counts of a Markdown or .txt file")
     st.add_argument("input", help="Markdown or .txt file, or '-' for stdin")
     st.set_defaults(func=cmd_stats)
+
+    vf = sub.add_parser("verify", help="check print-readiness (blank pages, margins, fonts, images, captions, text)")
+    vf.add_argument("input", help=".md, .json, .docx, .pdf, or '-' for stdin Markdown/JSON")
+    vf.add_argument("-o", "--out", default=None, help="write the full JSON report to this file")
+    vf.add_argument("--engine", choices=["auto", "native", "lite"], default="auto",
+                    help="PDF renderer used for Markdown/JSON/DOCX (default: auto)")
+    vf.add_argument("--browser", default=None, help="path to Chrome/Edge")
+    vf.add_argument("--ignore", default=None, help="comma-separated rules to skip")
+    vf.add_argument("--strict", action="store_true",
+                    help="exit 2 on warnings as well as errors")
+    vf.add_argument("--max", type=int, default=100,
+                    help="maximum items to print (default 100)")
+    vf.add_argument("--thumbnails", default=None,
+                    help="render page PNGs into this folder")
+    vf.add_argument("--sheet", default=None,
+                    help="write a contact-sheet PNG of all pages here")
+    vf.add_argument("--dpi", type=float, default=60.0,
+                    help="DPI for --thumbnails/--sheet (default 60)")
+    vf.set_defaults(func=cmd_verify)
 
     g = sub.add_parser("guide", help="print the reference for agents")
     g.add_argument("topic", nargs="?", default=None,
@@ -1091,6 +1499,17 @@ def build_parser() -> argparse.ArgumentParser:
                     choices=["png", "jpg", "ppm", "pgm", "pbm", "pam"])
     rn.add_argument("--quality", type=int, default=95, help="JPEG quality")
 
+    fm = pdf_cmd("forms", cmd_pdf_forms,
+                 "list interactive form fields (write them to a file with -o)")
+    fm.add_argument("-o", "--out", default=None, help="write the full JSON here")
+
+    fl = pdf_cmd("fill", cmd_pdf_fill, "fill PDF form fields")
+    fl.add_argument("-o", "--out", required=True)
+    fl.add_argument("--data", required=True,
+                    help="JSON object, JSON file, or key=value pairs")
+    fl.add_argument("--flatten", action="store_true",
+                    help="bake the filled fields into the page (no longer editable)")
+
     wm = pdf_cmd("watermark", cmd_pdf_watermark,
                  "add a translucent text or image watermark")
     wm.add_argument("-o", "--out", required=True)
@@ -1131,6 +1550,10 @@ def main(argv: list[str] | None = None) -> int:
         if result is not None:
             _emit({"ok": True, **result})
         return 0
+    except ReportedError as exc:
+        _emit({"ok": False, **exc.payload, "error": exc.error,
+               "message": str(exc)})
+        return 2
     except (SpecError, pdf_tools.PdfError, ConversionError, RenderError,
             BrowserNotFound, FileNotFoundError, ValueError) as exc:
         _emit({"ok": False, "error": type(exc).__name__, "message": str(exc)})

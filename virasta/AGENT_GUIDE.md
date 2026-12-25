@@ -23,7 +23,8 @@ writing python-docx, PyMuPDF, openpyxl-style or ReportLab code.
   (fallback font, scaled stamp text, unfilled placeholder). Tell the user.
 - Start cheap: `virasta guide --brief` prints a ~35-line cheat sheet;
   `virasta guide <topic>` prints one section (`md`, `docx`, `pdf`, `convert`,
-  `verify`, `spec`).
+  `verify`, `new`, `lint`, `mcp`, `spec`). After building or editing a file
+  run `virasta verify FILE` to catch print-readiness problems.
 - In a browser chat with a Python sandbox (no skill file): `virasta prompt`
   prints the copy-paste bootstrap (install, `virasta guide`, build with
   `--engine lite`, return the files); `virasta prompt --lang fa --task lab-report`
@@ -47,6 +48,12 @@ JSON) fills `{{name}}` placeholders; a JSON **array** builds one document per
 record (then `-o` paths must contain a placeholder to tell them apart).
 PDF engine: `auto` = Chrome/Edge if found, else `lite`; `native` = Chrome/Edge;
 `lite` = browser-free MuPDF layout (simpler: no exact Chrome pagination).
+
+Directory build: `virasta build DIR -o OUT_DIR [--format docx|pdf] [--engine …]`
+builds every `.md` file under `DIR` recursively (hidden paths skipped),
+preserving the relative folder layout; default writes both docx and pdf. Add
+`--watch [--interval 2]` to rebuild on change (one JSON line per cycle).
+Directory mode rejects `--data`, `--save-spec` and `--keep-html`.
 
 Front matter (optional, first lines of the file; every key has a default):
 
@@ -74,9 +81,13 @@ refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 ---
 ```
 
-Bundled free families that need no installation: `Vazirmatn` (fallback),
-`Sahel`, `Samim` (regular + bold).  Any installed Windows font (`B Nazanin`,
-`B Yekan`, …) also works in `font:`; `virasta fonts` lists both sets.
+Bundled free families that need no installation (all SIL OFL):
+`Vazirmatn` (default/fallback), `Sahel`, `Samim` (regular + bold),
+`Amiri`, `Lateef`, `Scheherazade New` (book/Naskh, regular + bold), and
+`Lalezar`, `Rakkas`, `Jomhuria`, `Gulzar` (display/calligraphy, regular).
+Any installed Windows font (`B Nazanin`, `B Yekan`, …) also works in `font:`;
+`virasta fonts` lists both sets. `latin_font` defaults to **Times New Roman**
+for all Latin text (numbers, English words and equations) unless overridden.
 
 Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs ·
 `**bold**` `*italic*` `_italic_` `~~strike~~` `` `code` `` `[text](url)`
@@ -86,9 +97,10 @@ digits work; nest with 2+ spaces) · `> quote` · ```` ``` ```` code fences ·
 pipe tables with a `|---|` row (`:---:` per column sets alignment; column
 widths are computed from content, or from differing dash counts) ·
 `---` rule · `<!-- pagebreak -->` ·
-`![caption](img.png){width=80mm #fig1}` on its own line (`width` / `height` in
-mm/cm/px/pt, `align=left|right|center|start|end`, `#fig1`, `numbered=false`;
-the caption is numbered automatically: «شکل ۱: caption») ·
+`![caption](img.png){width=80mm #fig1 alt="optional screen-reader text"}` on
+its own line (`width` / `height` in mm/cm/px/pt, `align=left|right|center|start|end`,
+`alt="…"`, `#fig1`, `numbered=false`; the caption is numbered automatically:
+«شکل ۱: caption»; the caption is used as alt text when `alt` is omitted) ·
 a line `: caption {#tbl1}` directly below a table = its caption below the
 table (`table_caption: above` moves it above) · `@fig1`, `@tbl1`, `@eq1` = cross references («شکل ۱») ·
 `$$ E = mc^2 $$ {#eq1}` = numbered display equation and `$x^2$` inline math
@@ -123,6 +135,18 @@ rasters, oversized images are clamped to the printable width and height, and
 each image stays together with its centred caption below it; `align=start/end`
 is logical in RTL documents.
 
+## new
+
+```
+virasta new --list                                  list templates and their files
+virasta new TEMPLATE -o DIR [--force]               create a starter project
+```
+
+Templates: `thesis`, `article`, `letter`, `cv`, `report`, `invoice` — Persian
+RTL Markdown with `refs.bib` where needed and a tiny `assets/sample.png`
+chart; every template verifies clean. Existing files are never overwritten
+without `--force`. The result carries `files` and a ready `next` build command.
+
 ## docx
 
 Edit a Word file **in place**; everything you do not name stays untouched.
@@ -147,6 +171,9 @@ Ops (each has one action key; block numbers refer to the **original** file):
 {"set": {"block": 5, "cell": [row, col], "text": "…"}}  table cell (0-based)
 {"insert": {"after": 2, "md": "## عنوان\n- مورد"}}      Markdown; "after": "start" = top
 {"append": {"md": "…"}}                                 at the end
+{"comment": {"block": 2, "text": "بررسی شود", "author": "Editor",
+             "find": "optional substring"}}             anchor to block or substring
+{"comment": {"remove": 1}}                              delete comment id 1
 {"delete": 7}   {"delete": [2, 3]}   {"delete": {"from": 2, "to": 5}}
 {"header": {"text": "…"}}   {"footer": {"text": "صفحه {page} از {total}", "align": "center"}}
 {"meta": {"title": "…", "author": "…"}}
@@ -154,7 +181,22 @@ Ops (each has one action key; block numbers refer to the **original** file):
 ```
 
 Add `"if_missing": "ignore"` to a `fill`/`replace` op when unfilled placeholders
-or a non-matching text must not be an error.
+or a non-matching text must not be an error. `insert`/`append` also accept
+`"font"`, `"latin_font"`, `"size_pt"` and `"lists"` (`native`/`literal`).
+
+Review commands:
+
+```
+virasta docx comments in.docx [-o comments.json]           list comments + anchored text
+virasta docx accept in.docx -o out.docx [--pdf out.pdf]    keep tracked changes
+virasta docx reject in.docx -o out.docx [--pdf out.pdf]    undo tracked changes
+virasta docx compare before.docx after.docx [-o diff.json] [--chars 80|--full]
+```
+
+`accept`/`reject` resolve insertions, deletions, moves, paragraph-mark and
+property changes (body, headers, footers, notes). `compare` is a semantic
+diff: added, removed, changed/moved blocks, retitled headings and changed
+table cells, with block numbers tied to the files.
 
 ## pdf
 
@@ -183,7 +225,16 @@ virasta pdf toc in.pdf                                read the outline
 virasta pdf toc in.pdf --set toc.json -o out.pdf      [[level, title, page], …]
 virasta pdf encrypt in.pdf -o out.pdf --user-password pw [--owner-password pw --permissions print,copy]
 virasta pdf decrypt in.pdf -o out.pdf --password pw
+virasta pdf forms in.pdf [-o fields.json]                list interactive form fields
+virasta pdf fill in.pdf -o out.pdf --data data.json [--flatten]
+                                                         fill text/checkbox/radio/choice fields
 ```
+
+`pdf fill --data` takes a JSON object (file, stdin or inline) or
+`key=value,key=value`; checkbox values accept true/false/on/off/yes/no,
+choices must be one of the field's options, and `--flatten` bakes the values
+into the page so the form is no longer editable. Button and signature fields
+are rejected with a message.
 
 Limits: PDF text is stored visually; `extract`/`search` rebuild Persian lines
 well, but scanned PDFs contain no text (OCR is not included). PDF → DOCX is not
@@ -207,9 +258,33 @@ letters wrong (`این` → `ا…ن`); use Chrome/Edge when text must be search
 
 ## verify
 
-After producing a file, check it cheaply: `pdf info` (page count),
-`pdf render` + look at the image, `docx outline` (did the edit land?), and
-`pdf search` (is the text there?). Report the output paths to the user.
+```
+virasta verify INPUT [-o report.json] [--engine auto|native|lite]
+    [--ignore rule1,rule2] [--strict] [--max 100]
+    [--thumbnails DIR] [--sheet sheet.png] [--dpi 60]
+```
+
+`INPUT` is `.md`, `.json`, `.docx`, `.pdf` or `-` (Markdown/JSON). Sources are
+rendered to a temporary PDF (using `--engine`), then both the spec and the PDF
+are checked. Rules (`errors` fail with exit 2; `warnings` fail only with
+`--strict`; exit 0 when clean, `error: VerificationFailed` on failure):
+
+- spec: `unresolved_reference`, `unresolved_citation`, `equation_fallback`,
+  `unfilled_placeholder`, `image_no_alt`, `heading_level_skip`,
+  `empty_document`, `spec_warning`;
+- PDF: `blank_page`, `nearly_blank_page`, `content_outside_margins`,
+  `font_not_embedded`, `low_resolution_image`, `image_stretched`,
+  `orphan_caption`, `caption_above_image`, `caption_missing`,
+  `orphan_heading`, `text_missing_in_pdf`.
+
+Each item carries `severity`, `rule`, `page` and a concrete `message`.
+`--thumbnails DIR` writes page PNGs, `--sheet FILE` writes one contact sheet of
+all pages (look at it with your image tool), and `-o` writes the full report.
+Use `--ignore` to silence a rule you deliberately accept.
+
+For quick manual checks: `pdf info` (page count), `pdf render` + look at the
+image, `docx outline` (did the edit land?), and `pdf search` (is the text
+there?). Report the output paths, warnings and verify result to the user.
 
 ## lint
 
@@ -232,11 +307,13 @@ tables, equations, citations and `@label` cross references.
 `virasta mcp` runs a newline-delimited JSON-RPC 2.0 (MCP stdio) server for
 tool-calling agents.  Register it as `command: "virasta", args: ["mcp"]`.
 Tools: `guide`, `build` (pass Markdown or a JSON spec in `content` and output
-paths in `out`), `docx_outline`, `docx_edit`, `pdf_info`, `pdf_extract`,
-`pdf_search`, `doctor`, `fonts`.  Every tool delegates to the CLI, so the
-result is the same JSON and `warnings` as on the command line.  `initialize`,
-`tools/list`, `tools/call` and `ping` are supported; errors come back as
-`isError: true` with a message saying what to fix.
+paths in `out`), `verify`, `new_project`, `docx_outline`, `docx_edit`,
+`docx_comments`, `docx_accept`, `docx_reject`, `docx_compare`, `pdf_info`,
+`pdf_extract`, `pdf_search`, `pdf_forms`, `pdf_fill`, `doctor`, `fonts`.
+Every tool delegates to the CLI, so the result is the same JSON and `warnings`
+as on the command line.  `initialize`, `tools/list`, `tools/call` and `ping`
+are supported; errors come back as `isError: true` with a message saying what
+to fix.
 
 ## spec
 
