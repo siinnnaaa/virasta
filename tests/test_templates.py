@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 
 from PIL import Image
@@ -56,6 +57,10 @@ def test_create_template_and_force(tmp_path, capsys):
 
 def test_every_template_is_valid_and_builds(tmp_path):
     assert set(TEMPLATES) == {"thesis", "article", "letter", "cv", "report", "invoice"}
+    # Without the optional matplotlib extra the article's equation is written
+    # as text with the documented ``equation_fallback`` warning.
+    allowed = (set() if importlib.util.find_spec("matplotlib")
+               else {"equation_fallback"})
     for name in sorted(TEMPLATES):
         folder = tmp_path / name
         info = create_project(name, folder)
@@ -66,7 +71,10 @@ def test_every_template_is_valid_and_builds(tmp_path):
         report = verify_source(main_file, dest_pdf=folder / "out.pdf",
                                engine="lite")
         assert report["errors"] == 0, (name, report["items"])
-        assert report["warnings"] == 0, (name, report["items"])
+        unexpected = [i for i in report["items"]
+                      if i["severity"] == "warning"
+                      and i["rule"] not in allowed]
+        assert not unexpected, (name, report["items"])
 
 
 def test_create_project_default_listing(tmp_path):
