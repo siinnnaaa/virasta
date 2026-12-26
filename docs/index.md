@@ -37,4 +37,4 @@ Word و PDF فارسی است که از همان ابتدا برای ایجنت�
 | In-place Word editing | `virasta docx outline` → `virasta docx edit` (atomic JSON patch); review: `docx comments`, `docx accept`/`reject`, `docx compare` |
 | PDF tools | `info`, `extract`, `search`, `render`, `redact`, `highlight`, `stamp`, `watermark`, `merge`, `split`, `toc`, `encrypt`, `forms`, `fill --flatten` |
 | Agents | `guide --brief`, standard `skill`, `prompt`, `mcp`, `llms.txt` |
-| Fonts | ten bundled Persian families (Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar; SIL OFL 1.1), Times New Roman Latin default, embedded in DOCX/PDF |
+| Fonts | B Nazanin default for Persian when installed (bundled Vazirmatn fallback), ten bundled Persian families (Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar; SIL OFL 1.1), Times New Roman Latin default, embedded in DOCX/PDF |

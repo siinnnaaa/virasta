@@ -48,7 +48,8 @@ def render_chart_png(chart_type: str, labels: list[str],
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         from matplotlib.figure import Figure
 
-        # Use the bundled Persian font when matplotlib can find it.
+        # Use the bundled Persian font when matplotlib can find it.  (B Nazanin
+        # lacks Latin glyphs, so charts keep Vazirmatn for mixed labels.)
         font_path = Path(__file__).parent / "fonts" / "Vazirmatn-Regular.ttf"
         if font_path.exists():
             try:

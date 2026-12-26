@@ -22,14 +22,17 @@ during development; the package, CLI and skill are all `virasta`.
   ToUnicode text layer and header/footer compositing) and a browser-free
   PyMuPDF `Story` engine (`--engine lite`; `auto` falls back to `lite` with a
   warning when no browser is found).
-* **Bundled free fonts:** ten SIL OFL 1.1 Persian families with licence texts
-  — Vazirmatn (default, 4 weights), Sahel, Samim, Amiri, Lateef, Scheherazade
-  New (book/Naskh, regular + bold) and Lalezar, Rakkas, Jomhuria, Gulzar
-  (display, regular); inline `@font-face` for Chrome (only the families a
-  document uses, keeping HTML small), `ODTTF` embedding for Word, glyph
-  fallback in `lite`, and installed system fonts such as B Nazanin also
-  supported.  **Latin text defaults to Times New Roman** (`latin_font`), for
-  numbers, English words, equations and Word's Latin font slot.
+* **Persian fonts:** **B Nazanin** is the default Persian family when it is
+  installed (the common Persian document font on Windows); otherwise the
+  bundled Vazirmatn is used automatically.  Ten SIL OFL 1.1 Persian families
+  are bundled with licence texts — Vazirmatn (fallback, 4 weights), Sahel,
+  Samim, Amiri, Lateef, Scheherazade New (book/Naskh, regular + bold) and
+  Lalezar, Rakkas, Jomhuria, Gulzar (display, regular); inline `@font-face`
+  for Chrome (only the families a document uses, keeping HTML small), `ODTTF`
+  embedding for Word, glyph fallback in `lite`, and other installed system
+  fonts (B Yekan, IRANSans, B Zar, …) also supported.  **Latin text defaults
+  to Times New Roman** (`latin_font`), for numbers, English words, equations
+  and Word's Latin font slot.
 * **In-place DOCX editing:** `virasta docx outline` (numbered blocks) and
   `virasta docx edit` with atomic JSON patches (fill, replace, set, insert,
   append, delete, header, footer, meta, page, comment) and optional PDF

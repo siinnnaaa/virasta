@@ -32,10 +32,10 @@ or raw OOXML code.
    `virasta docx edit in.docx -o out.docx --ops patch.json`. Review:
    `docx comments`, `docx accept`, `docx reject`, `docx compare`.
    **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|…>`.
-   **Fonts:** Persian defaults to bundled Vazirmatn; nine more bundled
-   families (Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas,
-   Jomhuria, Gulzar) work by name in `font:`; Latin text defaults to Times
-   New Roman (`latin_font:`).
+   **Fonts:** Persian defaults to B Nazanin when installed, otherwise the
+   bundled Vazirmatn; nine more bundled families (Sahel, Samim, Amiri, Lateef,
+   Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) work by name in
+   `font:`; Latin text defaults to Times New Roman (`latin_font:`).
    **Verify:** `virasta verify doc.pdf` (or `doc.md`) checks blank pages,
    margins, fonts, images, captions, alt text, references and missing text;
    `--sheet sheet.png` renders a contact sheet to look at. Also

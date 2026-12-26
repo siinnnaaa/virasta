@@ -16,7 +16,6 @@ from PIL import Image, ImageDraw
 
 _HEADER = """---
 rtl: true
-font: Vazirmatn
 font_size: 12
 line_spacing: 1.5
 """

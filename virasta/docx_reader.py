@@ -991,7 +991,8 @@ def read_docx(path: str | Path) -> dict:
                 sizes_seen[round(r["size_pt"], 1)] += weight
             if r.get("color"):
                 colors_seen[r["color"]] += weight
-    default_font = fonts_seen.most_common(1)[0][0] if fonts_seen else fontlib.DEFAULT_FAMILY
+    default_font = (fonts_seen.most_common(1)[0][0] if fonts_seen
+                    else fontlib.default_family())
     default_size = sizes_seen.most_common(1)[0][0] if sizes_seen else 12.0
     default_color = colors_seen.most_common(1)[0][0] if colors_seen else None
     default_spacing = spacings_seen.most_common(1)[0][0] if spacings_seen else None

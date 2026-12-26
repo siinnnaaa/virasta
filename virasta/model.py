@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import fonts as fontlib
 from .text import (
     LIST_NUMBER_FORMATS,
     document_direction,
@@ -51,7 +52,7 @@ PAGE_SIZES_MM = {
     "legal": (215.9, 355.6),
 }
 
-DEFAULT_FONT = "Vazirmatn"
+DEFAULT_FONT = fontlib.PREFERRED_DEFAULT
 DEFAULT_LATIN_FONT = "Times New Roman"
 DEFAULT_SIZE_PT = 12.0
 
@@ -387,7 +388,7 @@ class PageSpec:
 
 @dataclass
 class Defaults:
-    font: str = DEFAULT_FONT
+    font: str = field(default_factory=fontlib.default_family)
     latin_font: str = DEFAULT_LATIN_FONT
     size_pt: float = DEFAULT_SIZE_PT
     color: str = "000000"
@@ -1070,7 +1071,8 @@ def _parse_defaults(raw: Any, path: str) -> Defaults:
     if raw is None:
         return d
     rd = _as_dict(raw, path)
-    d.font = _str(rd.get("font"), f"{path}.font", default=DEFAULT_FONT, allow_empty=False)
+    d.font = _str(rd.get("font"), f"{path}.font", default=fontlib.default_family(),
+                  allow_empty=False)
     d.latin_font = _str(rd.get("latin_font"), f"{path}.latin_font", default=DEFAULT_LATIN_FONT, allow_empty=False)
     d.size_pt = _num(rd.get("size_pt"), f"{path}.size_pt", default=DEFAULT_SIZE_PT, minimum=4, maximum=200)
     d.color = _color(rd.get("color"), f"{path}.color", default="000000")

@@ -14,14 +14,15 @@ you build.
 | `assets/sample.png` | The 600 × 220 image used by both reports (`assets/sample.png`, relative to the document file) |
 | `README.md` | This file |
 
-`fa_report.json` names B Nazanin, so it is used when installed and the
-bundled Vazirmatn stands in otherwise.  `fa_report.md` names no font, and
-`en_letter.json` uses Vazirmatn: both get the default bundled Vazirmatn and are
-fully portable.  Latin text (English words, numbers, equations) uses
-**Times New Roman** by default in every document; set `latin_font:` in front
-matter or `defaults.latin_font` in a spec to change it.  The other bundled
-Persian families (`Amiri`, `Lateef`, `Scheherazade New`, `Lalezar`, `Rakkas`,
-`Jomhuria`, `Gulzar`) are listed by `virasta fonts`.
+`fa_report.json` names B Nazanin, which is also the default Persian font when
+it is installed; the bundled Vazirmatn stands in otherwise.  `fa_report.md`
+names no font, so it uses that same default (B Nazanin when installed,
+Vazirmatn otherwise), and `en_letter.json` uses Vazirmatn explicitly.  Latin
+text (English words, numbers, equations) uses **Times New Roman** by default
+in every document; set `latin_font:` in front matter or `defaults.latin_font`
+in a spec to change it.  The other bundled Persian families (`Sahel`, `Samim`,
+`Amiri`, `Lateef`, `Scheherazade New`, `Lalezar`, `Rakkas`, `Jomhuria`,
+`Gulzar`) are listed by `virasta fonts`.
 
 ## Build them
 

@@ -665,8 +665,10 @@ def cmd_doctor(args) -> dict:
         "python": sys.version.split()[0],
         "platform": sys.platform,
         "fonts": {
-            "default": fontlib.DEFAULT_FAMILY,
-            "installed": fontlib.is_installed(fontlib.DEFAULT_FAMILY),
+            "default": fontlib.default_family(),
+            "preferred": fontlib.PREFERRED_DEFAULT,
+            "installed": fontlib.is_installed(fontlib.PREFERRED_DEFAULT),
+            "fallback": fontlib.FALLBACK_DEFAULT,
             "bundled_dir": str(fontlib.FONT_DIR),
         },
         "word": word_available(),

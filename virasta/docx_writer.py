@@ -258,7 +258,7 @@ class _NativeNumbering:
                 pass
         self.next_abstract = next_abstract
         self.next_num = next_num
-        self._cs_font = fontlib.DEFAULT_FAMILY
+        self._cs_font = fontlib.default_family()
         self._last_num_el = None
         existing = self.element.findall(qn("w:num"))
         self._last_num_el = existing[-1] if existing else None

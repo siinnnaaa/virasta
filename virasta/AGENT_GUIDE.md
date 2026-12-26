@@ -66,7 +66,7 @@ table_caption: below          # below | above (default: below, Persian standard)
 size: A4                      # A3 A4 A5 B5 Letter Legal, or "210x297"
 landscape: true
 margin: 20                    # or "20,25,20,25" = top,right,bottom,left
-font: Vazirmatn               latin_font, font_size: 12, color, line_spacing, align
+font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align
 header: متن سربرگ             # footer too; containing {page}/{total} = page numbers
 page_numbers: "صفحه {page} از {total}"    # or true
 digits: fa                    # fa|en for page numbers; quotes: true; lists: native
@@ -94,13 +94,16 @@ abbreviations: [{"short": "RTL", "long": "right-to-left"}]
 Statements are collected under an unnumbered «بیانیه‌ها» heading before the
 references.  `glossary`/`abbreviations` become tables with localized headings.
 
-Bundled free families that need no installation (all SIL OFL):
-`Vazirmatn` (default/fallback), `Sahel`, `Samim` (regular + bold),
-`Amiri`, `Lateef`, `Scheherazade New` (book/Naskh, regular + bold), and
-`Lalezar`, `Rakkas`, `Jomhuria`, `Gulzar` (display/calligraphy, regular).
-Any installed Windows font (`B Nazanin`, `B Yekan`, …) also works in `font:`;
-`virasta fonts` lists both sets. `latin_font` defaults to **Times New Roman**
-for all Latin text (numbers, English words and equations) unless overridden.
+The default Persian font is **B Nazanin** when it is installed (the common
+Persian document font on Windows); otherwise the bundled `Vazirmatn` is used
+automatically.  Bundled free families that need no installation (all SIL OFL):
+`Vazirmatn` (fallback), `Sahel`, `Samim` (regular + bold), `Amiri`, `Lateef`,
+`Scheherazade New` (book/Naskh, regular + bold), and `Lalezar`, `Rakkas`,
+`Jomhuria`, `Gulzar` (display/calligraphy, regular).  Any installed Windows
+font (`B Yekan`, `IRANSans`, `B Zar`, …) also works in `font:`; `virasta fonts`
+lists the common, bundled and installed sets.  `latin_font` defaults to
+**Times New Roman** for all Latin text (numbers, English words and equations)
+unless overridden.
 
 Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs ·
 `**bold**` `*italic*` `_italic_` `~~strike~~` `` `code` `` `[text](url)`

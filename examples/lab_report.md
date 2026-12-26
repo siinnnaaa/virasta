@@ -3,7 +3,6 @@ title: گزارش‌کار آزمایشگاه مخابرات پیشرفته
 author: نام دانشجو — شماره دانشجویی
 subject: آزمایش ۱ — مدولاسیون دیجیتال
 rtl: true
-font: Vazirmatn
 font_size: 12
 line_spacing: 1.5
 margin: 22,25,22,25

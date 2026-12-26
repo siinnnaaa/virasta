@@ -15,7 +15,7 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 `--engine lite` needs no browser; `auto` uses Chrome/Edge when found, else `lite` with a warning.
 Directory: `virasta build docs/ -o out/ [--format docx|pdf] [--watch]` builds every `.md` recursively.
 Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
-`font: Vazirmatn` (bundled: Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
+`font: B Nazanin` (default when installed; fallback/bundled: Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
 `latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
 `digits: fa|en`, `style: ieee|persian-journal|thesis`, `toc: true`,
 `heading_numbers: true`, `bookmarks: true`, `chapter_numbering: true`,

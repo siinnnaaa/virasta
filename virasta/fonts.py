@@ -2,13 +2,16 @@
 
 The tool ships with ten free Persian families (all SIL OFL):
 
-* sans / UI: Vazirmatn (default), Sahel, Samim, Lalezar (display)
+* sans / UI: Vazirmatn (bundled fallback), Sahel, Samim, Lalezar (display)
 * book / naskh: Amiri, Lateef, Scheherazade New
 * display / calligraphy: Rakkas, Jomhuria, Gulzar (nastaliq)
 
-It also uses any font installed in Windows, so users can work with
-B Nazanin, B Yekan, IRANSans, B Zar, ... in both DOCX and PDF output.
-Latin text uses Times New Roman by default (``defaults.latin_font``).
+The preferred default Persian family is **B Nazanin**, the most common
+Persian document font on Windows.  It is proprietary and not bundled, so when
+it is not installed the bundled Vazirmatn is used instead.  Any other font
+installed in Windows (B Yekan, IRANSans, B Zar, ...) also works in both DOCX
+and PDF output.  Latin text uses Times New Roman by default
+(``defaults.latin_font``).
 
 Windows fonts live in two places (system-wide and per-user).  We index them
 once and cache the result in the user's cache directory.
@@ -74,8 +77,6 @@ BUNDLED_FONTS: dict[str, dict[str, str]] = {
 ALIASES = {
     "vazir": "Vazirmatn",
     "vazirmatn": "Vazirmatn",
-    "persian": "Vazirmatn",
-    "default": "Vazirmatn",
     "sahel": "Sahel",
     "samim": "Samim",
     "amiri": "Amiri",
@@ -97,9 +98,19 @@ ALIASES = {
     "bmitra": "B Mitra",
 }
 
-#: The default is the bundled Vazirmatn, so a fresh install renders and embeds
-#: the same family everywhere (B Nazanin is proprietary and not in the repo).
-DEFAULT_FAMILY = "Vazirmatn"
+#: Preferred default Persian family: B Nazanin is the common Persian document
+#: font on Windows.  It is proprietary and not bundled, so machines without it
+#: fall back to the bundled Vazirmatn.
+PREFERRED_DEFAULT = "B Nazanin"
+FALLBACK_DEFAULT = "Vazirmatn"
+DEFAULT_FAMILY = PREFERRED_DEFAULT
+
+#: Well-known Persian families shown by ``virasta fonts`` even when they are
+#: not installed on the current machine.
+COMMON_FAMILIES = (
+    "B Nazanin", "B Yekan", "B Zar", "B Titr", "B Mitra", "IRANSans",
+    "Vazirmatn", "Sahel", "Samim", "Amiri",
+)
 
 #: Characters that indicate real Persian support (پ چ ژ گ ک ی).
 _PERSIAN_PROBES = (0x067E, 0x0686, 0x0698, 0x06AF, 0x06A9, 0x06CC)
@@ -121,10 +132,24 @@ _STYLE_KEYS = {
 }
 
 
+def default_family() -> str:
+    """Return the default Persian family for this machine.
+
+    B Nazanin when it is installed, otherwise the bundled Vazirmatn so a fresh
+    install still renders and embeds the same family everywhere.
+    """
+    if _lookup(PREFERRED_DEFAULT) is not None:
+        return PREFERRED_DEFAULT
+    return FALLBACK_DEFAULT
+
+
 def canonical_family(name: str | None) -> str:
     if not name:
-        return DEFAULT_FAMILY
-    return ALIASES.get(name.strip().lower(), name.strip())
+        return default_family()
+    key = name.strip().lower()
+    if key in ("default", "persian"):
+        return default_family()
+    return ALIASES.get(key, name.strip())
 
 
 # ---------------------------------------------------------------------------
@@ -418,5 +443,17 @@ def available_fonts(persian_only: bool = False, refresh: bool = False) -> dict:
         })
     bundled = [{"family": fam, "styles": sorted(files)}
                for fam, files in BUNDLED_FONTS.items()]
-    return {"default": DEFAULT_FAMILY, "bundled": bundled,
-            "installed": system, "font_dir": str(FONT_DIR)}
+    common = []
+    for family in COMMON_FAMILIES:
+        info = _lookup(family)
+        common.append({
+            "family": family,
+            "installed": info is not None,
+            "bundled": family in BUNDLED_FONTS,
+            "styles": sorted(info["styles"]) if info else sorted(
+                BUNDLED_FONTS.get(family, {})),
+        })
+    return {"default": default_family(), "preferred": PREFERRED_DEFAULT,
+            "fallback": FALLBACK_DEFAULT, "common": common,
+            "bundled": bundled, "installed": system,
+            "font_dir": str(FONT_DIR)}
