@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import zipfile
 
 from virasta.docx_writer import build_docx
@@ -76,10 +77,14 @@ def test_chapter_numbering_resets_counters_per_chapter(tmp_path):
     equations = [b for b in spec.blocks if isinstance(b, EquationBlock)]
     assert [b.number for b in figures] == ["1-1", "2-1"]
     assert [b.number for b in tables] == ["1-1", "2-1"]
-    assert [b.number for b in equations] == ["2-1"]
+    # Without matplotlib an equation falls back to plain text (with a warning).
+    if importlib.util.find_spec("matplotlib"):
+        assert [b.number for b in equations] == ["2-1"]
+        assert [b.label for b in equations] == ["eq-2-1"]
+    else:
+        assert equations == []
     assert [b.label for b in figures] == ["fig-1-1", "fig-2-1"]
     assert [b.label for b in tables] == ["tbl-1-1", "tbl-2-1"]
-    assert [b.label for b in equations] == ["eq-2-1"]
 
     refs_blocks = [b for b in spec.blocks if isinstance(b, TextBlock)
                    and b.text and ("متن اول" in b.text or "متن دوم" in b.text)]

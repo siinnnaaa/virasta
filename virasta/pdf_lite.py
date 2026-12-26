@@ -974,6 +974,15 @@ def build_pdf_lite(spec, out_path: str | Path, *,
         changed = fill_toc_pages(doc, spec, lite=True)
         if not changed:
             break
+    # MuPDF Story can leave an empty trailing page when the last block fills
+    # the page exactly; drop it before drawing headers/footers.
+    while doc.page_count > 1:
+        last = doc[doc.page_count - 1]
+        if (last.get_text().strip() or last.get_images(full=True)
+                or last.get_drawings()):
+            break
+        doc.delete_page(doc.page_count - 1)
+
     if keep_html:
         Path(keep_html).write_text(document, encoding="utf-8")
 
