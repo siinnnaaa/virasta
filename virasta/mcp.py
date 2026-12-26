@@ -102,7 +102,8 @@ TOOLS = [
      }, ["input"])},
     {"name": "new_project",
      "description": "Create a starter project from a template (thesis, article, "
-                    "letter, cv, report, invoice) or list templates.",
+                    "letter, cv, report, invoice, proforma, memo, proposal, "
+                    "minutes, sop) or list templates.",
      "inputSchema": _obj({
          "template": {"type": "string"},
          "out": {"type": "string"},

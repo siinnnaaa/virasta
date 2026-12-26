@@ -470,7 +470,7 @@ def _pdf_issues(doc, pdf_path: str | Path, spec: DocumentSpec | None, *,
 
     if spec is not None:
         issues.extend(_layout_issues(doc, spec, image_pages,
-                                     text_chars_by_page, all_page_lines))
+                                     text_chars_by_page, all_page_lines, engine))
         if (engine or "native") != "lite":
             issues.extend(_coverage_issues(doc, spec))
     return issues
@@ -478,24 +478,35 @@ def _pdf_issues(doc, pdf_path: str | Path, spec: DocumentSpec | None, *,
 
 def _layout_issues(doc, spec: DocumentSpec, image_pages: set[int],
                    text_chars_by_page: list[str],
-                   per_page: list[list[dict]]) -> list[dict]:
+                   per_page: list[list[dict]],
+                   engine: str | None = None) -> list[dict]:
     """Caption placement/missing checks and orphan headings."""
     issues: list[dict] = []
     page_count = doc.page_count
     margins = spec.page.margins
     top = margins.top * PT_PER_MM
     bottom = margins.bottom * PT_PER_MM
+    # The MuPDF lite engine maps a few shaped glyphs to unrelated Unicode
+    # code points in the text layer, so a caption label can arrive with a
+    # stray character inside it ("جدول ң ۲").  For lite, accept a line whose
+    # first characters contain every token of the label.
+    relaxed = (engine or "native") == "lite"
 
     def find_caption(label: str, body: str) -> list[tuple[int, dict]]:
         label_norm = _norm(label)
         if not label_norm:
             return []
+        parts = [_norm(p) for p in label.split() if _norm(p)]
         hits = []
         for index, lines in enumerate(per_page):
             for line in lines:
                 norm = _norm(line["text"])
                 if norm.startswith(label_norm):
                     hits.append((index + 1, line))
+                elif relaxed and parts:
+                    head = norm[:max(16, len(label_norm) + 8)]
+                    if all(part in head for part in parts):
+                        hits.append((index + 1, line))
         return hits
 
     def caption_present_in_text(label: str, body: str) -> bool:
@@ -503,7 +514,12 @@ def _layout_issues(doc, spec: DocumentSpec, image_pages: set[int],
         if not needle:
             return True
         joined = "".join(_norm(t) for t in text_chars_by_page)
-        return needle[:max(8, len(needle) // 2)] in joined
+        if needle[:max(8, len(needle) // 2)] in joined:
+            return True
+        if relaxed:
+            parts = [_norm(p) for p in f"{label} {body}".split() if _norm(p)]
+            return bool(parts) and all(part in joined for part in parts)
+        return False
 
     for block in spec.blocks:
         if isinstance(block, ImageBlock) and block.caption and block.number:

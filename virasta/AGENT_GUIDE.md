@@ -78,8 +78,21 @@ figure_label: "شکل {n}"       # table_label, equation_label, references_title
 style: ieee                  # preset: ieee, persian-journal, thesis (explicit keys win)
 citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name, 2020)
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
----
+chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
 ```
+Paper metadata (any JSON value may span several lines after its `key:`):
+```
+abstract: "چکیدهٔ مقاله …"    # shown on the cover page when cover: true
+keywords: پردازش متن، ویرایش  # comma/، separated, or a JSON array
+authors: [{"name": "…", "affiliation": "…", "email": "…", "orcid": "…", "corresponding": true}]
+affiliations: ["دانشگاه …"]
+funding: "…"                  # statements: competing_interests, data_availability,
+author_contributions: "…"     # acknowledgements, ai_statement, ethics, license
+glossary: [{"term": "…", "definition": "…"}]   # auto واژه‌نامه table at the end
+abbreviations: [{"short": "RTL", "long": "right-to-left"}]
+```
+Statements are collected under an unnumbered «بیانیه‌ها» heading before the
+references.  `glossary`/`abbreviations` become tables with localized headings.
 
 Bundled free families that need no installation (all SIL OFL):
 `Vazirmatn` (default/fallback), `Sahel`, `Samim` (regular + bold),
@@ -106,7 +119,23 @@ table (`table_caption: above` moves it above) · `@fig1`, `@tbl1`, `@eq1` = cros
 `$$ E = mc^2 $$ {#eq1}` = numbered display equation and `$x^2$` inline math
 (LaTeX via matplotlib: `pip install "virasta[math]"`; without it they are
 written as text with a warning) · `[@key]` or `[@a; @b]` = citation from
-`refs:` (the references section is generated at the end).
+`refs:` (the references section is generated at the end) · `> [!TIP] optional
+title` on a quote block = callout box (variants: `NOTE`, `TIP`, `IMPORTANT`,
+`WARNING`, `CAUTION`, `EXAMPLE`, `DEFINITION`, `THEOREM`, `KEY`, `OBJECTIVE`,
+`EXERCISE`, `SUMMARY`).
+
+Fenced ```` ```invoice ```` and ```` ```chart ```` blocks hold JSON:
+* `invoice`/`proforma`: `kind`, `number`, `date`, `due_date`, `order_no`,
+  `contract_no`, `seller`, `buyer` (string or `{name, address, phone, email,
+  national_id, economic_code, registration}`), `items` (`[{description, qty,
+  unit, unit_price, discount, tax_rate, code}]`), `discount` (amount or `"5%"`),
+  `tax_rate`, `shipping`, `currency`, `incoterms`, `delivery`, `payment_terms`,
+  `validity`, `notes`, `exclusions`, `show_signatures`; the tables, totals and
+  «مبلغ به حروف» are computed automatically.
+* `chart`: `chart` (`bar`/`line`/`pie`), `labels`, `series`
+  (`[{name, values}]` or `values`), `title`, `caption`, `x_label`, `y_label`,
+  `width_mm`; rendered with matplotlib (`pip install "virasta[math]"`);
+  without it the data is shown as a table with a warning.
 
 One resolver (`virasta.refs`) numbers figures/tables/equations, replaces
 cross references and citations, numbers headings and builds the TOC, lists and
@@ -142,10 +171,12 @@ virasta new --list                                  list templates and their fil
 virasta new TEMPLATE -o DIR [--force]               create a starter project
 ```
 
-Templates: `thesis`, `article`, `letter`, `cv`, `report`, `invoice` — Persian
-RTL Markdown with `refs.bib` where needed and a tiny `assets/sample.png`
-chart; every template verifies clean. Existing files are never overwritten
-without `--force`. The result carries `files` and a ready `next` build command.
+Templates: `thesis`, `article`, `letter`, `cv`, `report`, `invoice`,
+`proforma`, `memo`, `proposal`, `minutes`, `sop` — Persian RTL Markdown with
+`refs.bib` where needed, a tiny `assets/sample.png` chart and computed
+invoice/proforma tables; every template verifies clean. Existing files are
+never overwritten without `--force`. The result carries `files` and a ready
+`next` build command.
 
 ## docx
 

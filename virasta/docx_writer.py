@@ -53,7 +53,7 @@ from .model import (
     parse_spec,
 )
 from .images import image_align, image_size_mm
-from .refs import caption_text, labels_for, localize_digits
+from .refs import callout_style, caption_text, labels_for, localize_digits
 from .text import (
     auto_column_widths_pct,
     detect_direction,
@@ -687,6 +687,31 @@ def add_text_block(doc, block: TextBlock, ctx: _Ctx, container=None) -> None:
             pBdr.append(_make("w:right" if rtl else "w:left",
                               **{"w:val": "single", "w:sz": "20",
                                  "w:space": "8", "w:color": "D0D0D0"}))
+
+    if block.kind == "callout":
+        title_text, bg, border = callout_style(block.variant, rtl=rtl,
+                                               title=block.title)
+        pPr = p._p.get_or_add_pPr()
+        shd = _ensure(pPr, "w:shd", PPR_ORDER)
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), (block.background or bg).upper())
+        pBdr = _ensure(pPr, "w:pBdr", PPR_ORDER)
+        pBdr.append(_make("w:right" if rtl else "w:left",
+                          **{"w:val": "single", "w:sz": "24",
+                             "w:space": "8", "w:color": border.upper()}))
+        p.paragraph_format.space_before = Pt(6)
+        p.paragraph_format.space_after = Pt(8)
+        p.paragraph_format.keep_together = True
+        title_run = p.add_run(title_text)
+        latin_family = fontlib.canonical_family(ctx.spec.defaults.latin_font)
+        cs_family = fontlib.canonical_family(ctx.spec.defaults.font)
+        format_run(title_run, rtl=rtl, latin_font=latin_family,
+                   cs_font=cs_family,
+                   size_pt=block.size_pt or ctx.spec.defaults.size_pt,
+                   color=block.color or ctx.spec.defaults.color,
+                   bold=True, italic=False, underline=False, strike=False)
+        title_run.add_break()
 
     if block.list_kind:
         level = block.list_level
@@ -1418,10 +1443,14 @@ def _apply_metadata(doc, spec: DocumentSpec) -> None:
         cp.title = meta["title"]
     if meta.get("subject"):
         cp.subject = meta["subject"]
-    if meta.get("author"):
+    if spec.authors:
+        cp.author = "; ".join(author["name"] for author in spec.authors)
+    elif meta.get("author"):
         cp.author = meta["author"]
     if meta.get("keywords"):
         cp.keywords = meta["keywords"]
+    elif spec.keywords:
+        cp.keywords = ", ".join(spec.keywords)
     if meta.get("description"):
         cp.comments = meta["description"]
     if meta.get("creator"):

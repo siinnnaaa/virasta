@@ -15,8 +15,8 @@ Markdown instead (`virasta guide md`).
 | `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
-| `meta` | `title`, `subject`, `author`, `keywords`, `creator`, `description`, `language` |
-| generated parts | `toc` (bool), `toc_levels` (1–6, default 3), `heading_numbers` (bool), `heading_number_depth` (default 3), `bookmarks` (bool, PDF outline), `list_of_figures`, `list_of_tables` (bool), `labels` (`figure`/`table`/`equation`/`toc`/`list_of_figures`/`list_of_tables`/`references` templates with `{n}`), `citation_style` (`numeric`/`author-year`), `references` (`{key: {type, author, title, journal, year, ...}}` or an array with `key`) |
+| `meta` | `title`, `subject`, `author`, `keywords` (string or array), `creator`, `description`, `language`, `abstract`, `authors` (`[{name, affiliation(s), email, orcid, corresponding}]`), `affiliations` (array), `statements` (`{funding, competing_interests, data_availability, author_contributions, acknowledgements, ai_statement, ethics, license}`), plus `date`/`institution` for the cover |
+| generated parts | `toc` (bool), `toc_levels` (1–6, default 3), `heading_numbers` (bool), `heading_number_depth` (default 3), `bookmarks` (bool, PDF outline), `list_of_figures`, `list_of_tables` (bool), `labels` (`figure`/`table`/`equation`/`toc`/`list_of_figures`/`list_of_tables`/`references`/`footnotes`/`abstract`/`keywords`/`declarations`/`glossary`/`abbreviations` templates with `{n}`), `citation_style` (`numeric`/`vancouver`/`author-year`/`apa`), `references` (`{key: {type, author, title, journal, year, ...}}` or an array with `key`), `chapter_numbering` (bool: number figures/tables/equations per chapter as `chapter-n`), `glossary` (`[{term, definition}]`), `abbreviations` (`[{short, long}]`) |
 | `blocks` | array, see below |
 
 Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected
@@ -31,6 +31,9 @@ with the exact path of the problem.
 | `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
 | `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `alt` (screen-reader text; defaults to the caption), `label`, `numbered` |
 | `equation` | `latex` (LaTeX mathtext source), `label`, `numbered` (default true), optional `path` (pre-rendered PNG), `width_mm`, `height_mm` |
+| `callout` | `variant` (`note`/`tip`/`important`/`warning`/`caution`/`example`/`definition`/`theorem`/`key`/`objective`/`exercise`/`summary`), `title`, `text`/`runs`, plus paragraph fields |
+| `chart` | `chart` (`bar`/`line`/`pie`), `labels`, `series` (`[{name, values}]`) or `values`, `title`, `caption`, `alt`, `x_label`, `y_label`, `width_mm`, `height_mm`, `label`, `numbered` |
+| `invoice` | `kind` (`invoice`/`proforma`), `lang` (`fa`/`en`), `title`, `seller`, `buyer`, `items` (`[{description, code, qty, unit, unit_price, discount, tax_rate}]`), `discount`, `tax_rate`, `shipping`, `currency`, `number`, `date`, `due_date`, `order_no`, `contract_no`, `incoterms`, `delivery`, `payment_terms`, `validity`, `notes`, `exclusions`, `show_signatures` — expands to tables, totals and amount in words |
 | `page_break`, `spacer` (`height_pt`), `divider` (`color`, `width_pt`) | |
 
 A block that is a plain string is a paragraph. A run object accepts `text`,

@@ -56,7 +56,9 @@ def test_create_template_and_force(tmp_path, capsys):
 
 
 def test_every_template_is_valid_and_builds(tmp_path):
-    assert set(TEMPLATES) == {"thesis", "article", "letter", "cv", "report", "invoice"}
+    assert set(TEMPLATES) == {
+        "thesis", "article", "letter", "cv", "report", "invoice", "proforma",
+        "memo", "proposal", "minutes", "sop"}
     # Without the optional matplotlib extra the article's equation is written
     # as text with the documented ``equation_fallback`` warning.
     allowed = (set() if importlib.util.find_spec("matplotlib")

@@ -90,6 +90,36 @@ during development; the package, CLI and skill are all `virasta`.
 * **Other RTL languages:** Arabic, Kurdish and Urdu examples in the test
   suite.
 
+### Academic and business documents
+
+* **Structured paper metadata:** `authors` (name, affiliations, e-mail, ORCID,
+  corresponding), `affiliations`, `abstract` and `keywords` render a title
+  page with the cover; `funding`, `competing_interests`, `data_availability`,
+  `author_contributions`, `acknowledgements`, `ai_statement`, `ethics` and
+  `license` become a «بیانیه‌ها» section before the references.  Front matter
+  values may be multi-line JSON.
+* **Chapter-scoped numbering:** `chapter_numbering: true` numbers figures,
+  tables and equations per chapter (`۲-۱`, labels `fig-2-1`) and resets the
+  counters at every level-1 heading.
+* **Glossary and abbreviations:** `glossary` (`term`/`definition`) and
+  `abbreviations` (`short`/`long`) generate localized tables at the end.
+* **Educational callout boxes:** `> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION|
+  EXAMPLE|DEFINITION|THEOREM|KEY|OBJECTIVE|EXERCISE|SUMMARY] optional title`
+  in Markdown (or `callout` blocks in JSON) render as coloured boxes in DOCX,
+  Chrome PDF and the lite PDF engine.
+* **Data charts:** fenced `chart` blocks (JSON `labels`, `series`/`values`,
+  `bar`/`line`/`pie`, optional title/axis labels) become numbered figures via
+  matplotlib (`virasta[math]`); without matplotlib the data falls back to a
+  table with a warning.
+* **Computed invoices and proforma invoices:** a fenced `invoice` JSON block
+  (seller/buyer details, items, line/document discounts, tax rates, shipping,
+  currency, Incoterms, validity, payment/delivery terms, notes, exclusions,
+  signatures) generates party/terms tables, item and totals tables and the
+  amount in Persian or English words (`virasta.business`).
+* **New starter templates:** `proforma`, `memo`, `proposal`, `minutes` and
+  `sop` (11 total); `invoice` and `article` upgraded to computed tables and
+  structured paper metadata.
+
 ### Verification, templates and accessibility
 
 * **`virasta verify INPUT`** checks `.md`/`.json`/`.docx`/`.pdf` print

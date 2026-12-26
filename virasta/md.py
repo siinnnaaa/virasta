@@ -35,7 +35,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .model import PAGE_SIZES_MM, SpecError, parse_spec
+from .model import CALLOUT_VARIANTS, PAGE_SIZES_MM, SpecError, parse_spec
 from .text import rtl_ratio, to_latin_digits
 
 # ---------------------------------------------------------------------------
@@ -46,6 +46,7 @@ _RE_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)(.*?)[ \t]*$")
 _RE_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _RE_HR = re.compile(r"^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _RE_QUOTE = re.compile(r"^ {0,3}>(?:[ \t]?)(.*)$")
+_RE_CALLOUT = re.compile(r"^ {0,3}>[ \t]*\[!([A-Za-z]+)\](?:[ \t]+(.*))?$")
 _RE_LIST = re.compile(r"^([ \t]*)([-*+]|[0-9]{1,9}[.)]|[۰-۹]{1,9}[.)])[ \t]+(.*)$")
 _RE_IMAGE = re.compile(
     r"^[ \t]*!\[([^\]]*)\]\(([^)\s]+)((?:[ \t]+\"[^\"]*\")?)\)(\{[^}]*\})?[ \t]*$")
@@ -367,6 +368,29 @@ def _read_paragraph(lines: list[str], i: int) -> tuple[dict, int]:
 
 def _read_quote(lines: list[str], i: int) -> tuple[dict, int]:
     start = i
+    # GitHub-style alert: ``> [!TIP] optional title`` followed by lines.
+    cm = _RE_CALLOUT.match(lines[i])
+    if cm and cm.group(1).lower() in CALLOUT_VARIANTS:
+        variant = cm.group(1).lower()
+        title = (cm.group(2) or "").strip()
+        i += 1
+        buf: list[str] = []
+        while i < len(lines) and not _is_blank(lines[i]):
+            m = _RE_QUOTE.match(lines[i])
+            if m:
+                buf.append(m.group(1))
+            elif buf and not _starts_block(lines[i]) and not _opens_table(lines, i):
+                buf.append(lines[i])
+            else:
+                break
+            i += 1
+        block = _content(_join(buf), start + 1)
+        block["type"] = "callout"
+        block["variant"] = variant
+        if title:
+            block["title"] = inline(title)[0]
+        return block, i
+
     buf: list[str] = []
     while i < len(lines) and not _is_blank(lines[i]):
         m = _RE_QUOTE.match(lines[i])
@@ -384,7 +408,9 @@ def _read_quote(lines: list[str], i: int) -> tuple[dict, int]:
 
 def _read_code(lines: list[str], i: int) -> tuple[dict, int]:
     start = i
-    fence = _RE_FENCE.match(lines[i]).group(1)
+    match = _RE_FENCE.match(lines[i])
+    fence = match.group(1)
+    info = (match.group(2) or "").strip().lower()
     char = fence[0]
     i += 1
     body: list[str] = []
@@ -397,7 +423,23 @@ def _read_code(lines: list[str], i: int) -> tuple[dict, int]:
         i += 1
     while body and not body[-1].strip():
         body.pop()
-    return {"type": "code", "text": "\n".join(body), "line": start + 1}, i
+    text = "\n".join(body)
+    info_kind = info.split()[0] if info else ""
+    if info_kind in ("invoice", "chart"):
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise SpecError(f"{info_kind} block starting at line {start + 1} is not "
+                            f"valid JSON: {exc.msg} (line {exc.lineno}, column "
+                            f"{exc.colno})", info_kind) from None
+        if not isinstance(data, dict):
+            raise SpecError(f"{info_kind} block at line {start + 1} must be a JSON "
+                            "object", info_kind)
+        data = dict(data)
+        data["type"] = info_kind
+        data["line"] = start + 1
+        return data, i
+    return {"type": "code", "text": text, "line": start + 1}, i
 
 
 def _read_table(lines: list[str], i: int) -> tuple[dict, int]:
@@ -730,6 +772,31 @@ def _parse_scalar(raw: str) -> Any:
     return raw
 
 
+def _json_balanced(text: str) -> bool:
+    """True when brackets/braces outside JSON strings are balanced."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0 and not in_string
+
+
 def _read_front_matter(lines: list[str]) -> tuple[dict, int]:
     """``(options, index of the first body line)``."""
     if not lines or lines[0].strip() != "---":
@@ -746,6 +813,19 @@ def _read_front_matter(lines: list[str]) -> tuple[dict, int]:
             raise SpecError(f"front matter line {i + 1} must look like 'key: value', "
                             f"got {line.strip()!r}; close the front matter with a "
                             "'---' line before the document starts", "front matter")
+        # A JSON array/object may span several lines:
+        #   glossary: [
+        #     {"term": "...", "definition": "..."}
+        #   ]
+        if value.strip()[:1] in "[{":
+            start_line = i + 1
+            while (i + 1 < len(lines) and lines[i + 1].strip() != "---"
+                   and not _json_balanced(value)):
+                i += 1
+                value += "\n" + lines[i]
+            if not _json_balanced(value):
+                raise SpecError(f"front matter value starting at line {start_line} "
+                                "is not closed (missing ']' or '}')", "front matter")
         options[key.strip().lower()] = _parse_scalar(value)
         i += 1
     if i >= len(lines):
@@ -821,9 +901,30 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
     references: dict | None = None
 
     for key, value in options.items():
-        if key in ("title", "subject", "author", "keywords", "description",
-                   "creator"):
+        if key in ("title", "subject", "author", "description", "creator"):
             meta[key] = _text(value)
+        elif key == "keywords":
+            meta["keywords"] = ("، ".join(str(v).strip() for v in value if str(v).strip())
+                                if isinstance(value, list) else _text(value))
+        elif key == "abstract":
+            meta["abstract"] = _text(value)
+        elif key in ("authors", "affiliations"):
+            meta[key] = value
+        elif key == "statements":
+            if not isinstance(value, dict):
+                raise SpecError("statements must be a JSON object of name -> text",
+                                "front matter")
+            spec["statements"] = {**spec.get("statements", {}), **value}
+        elif key in ("funding", "competing_interests", "data_availability",
+                     "author_contributions", "acknowledgements", "ai_statement",
+                     "ethics", "license"):
+            if value is not None and _text(value):
+                spec["statements"] = {**spec.get("statements", {}),
+                                      key: _text(value)}
+        elif key in ("glossary", "abbreviations"):
+            spec[key] = value
+        elif key == "chapter_numbering":
+            spec["chapter_numbering"] = bool(value)
         elif key in ("lang", "language"):
             meta["language"] = _text(value)
         elif key == "rtl":
@@ -960,15 +1061,18 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
 
 
 OPTION_KEYS = (
-    "align", "author", "bookmarks", "citation_style", "color", "cover",
-    "creator", "date", "description", "digits", "equation_label",
-    "figure_label", "font", "institution",
-    "font_size", "footer", "header", "heading_number_depth", "heading_numbers",
-    "keywords", "lang", "language", "landscape", "latin_font", "line_spacing",
-    "list_of_figures", "list_of_tables", "lists", "margin", "margins",
-    "page_numbers", "quotes", "references_title", "refs", "rtl", "size",
-    "size_pt", "spec", "style", "subject", "table_caption", "table_label", "title", "toc",
-    "toc_levels", "toc_title", "word_toc",
+    "abbreviations", "abstract", "acknowledgements", "ai_statement", "align",
+    "author", "author_contributions", "authors", "affiliations", "bookmarks",
+    "chapter_numbering", "citation_style", "color", "competing_interests",
+    "cover", "creator", "data_availability", "date", "description", "digits",
+    "equation_label", "ethics", "figure_label", "font", "font_size", "footer",
+    "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
+    "institution", "keywords", "lang", "language", "landscape", "latin_font",
+    "license", "line_spacing", "list_of_figures", "list_of_tables", "lists",
+    "margin", "margins", "page_numbers", "quotes", "references_title", "refs",
+    "rtl", "size", "size_pt", "spec", "statements", "style", "subject",
+    "table_caption", "table_label", "title", "toc", "toc_levels", "toc_title",
+    "word_toc",
 )
 
 

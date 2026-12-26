@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .model import (
+    CALLOUT_VARIANTS,
+    ChartBlock,
     DocumentSpec,
     EquationBlock,
     ImageBlock,
@@ -57,11 +59,44 @@ def labels_for(spec: DocumentSpec) -> dict[str, str]:
         "list_of_tables": "فهرست جدول‌ها" if rtl else "List of Tables",
         "references": "مراجع" if rtl else "References",
         "footnotes": "پانویس" if rtl else "Footnotes",
+        "abstract": "چکیده" if rtl else "Abstract",
+        "keywords": "واژگان کلیدی" if rtl else "Keywords",
+        "declarations": "بیانیه‌ها" if rtl else "Declarations",
+        "glossary": "واژه‌نامه" if rtl else "Glossary",
+        "abbreviations": "فهرست اختصارات" if rtl else "List of Abbreviations",
     }
     for key, value in spec.labels.items():
         if value:
             defaults[key] = value
     return defaults
+
+
+_DECLARATION_LABELS = {
+    "funding": ("تأمین مالی", "Funding"),
+    "competing_interests": ("تعارض منافع", "Competing interests"),
+    "data_availability": ("دسترس‌پذیری داده و کد", "Data and code availability"),
+    "author_contributions": ("سهم نویسندگان", "Author contributions"),
+    "acknowledgements": ("قدردانی", "Acknowledgements"),
+    "ai_statement": ("استفاده از هوش مصنوعی", "AI use statement"),
+    "ethics": ("ملاحظات اخلاقی", "Ethics statement"),
+    "license": ("مجوز", "License"),
+}
+
+
+def callout_style(variant: str | None, *, rtl: bool = True,
+                  title: str | None = None) -> tuple[str, str, str]:
+    """``(title, background, border)`` colours for a callout block."""
+    key = (variant or "note").lower()
+    fa, en, bg, border = CALLOUT_VARIANTS.get(key, CALLOUT_VARIANTS["note"])
+    return (title or (fa if rtl else en)), bg, border
+
+
+def declaration_label(key: str, *, rtl: bool = True) -> str:
+    """Human label for a paper/report declaration key."""
+    pair = _DECLARATION_LABELS.get(str(key).strip().lower())
+    if pair:
+        return pair[0] if rtl else pair[1]
+    return str(key).replace("_", " ").strip().title()
 
 
 def localize_digits(spec: DocumentSpec, text: str) -> str:
@@ -74,7 +109,7 @@ def localize_digits(spec: DocumentSpec, text: str) -> str:
     return text
 
 
-def caption_label(spec: DocumentSpec, kind: str, number: int | None,
+def caption_label(spec: DocumentSpec, kind: str, number: int | str | None,
                   labels: dict[str, str] | None = None) -> str:
     """``شکل ۱`` / ``Figure 1`` for a figure, table or equation number."""
     if number is None:
@@ -84,7 +119,7 @@ def caption_label(spec: DocumentSpec, kind: str, number: int | None,
     return template.replace("{n}", localize_digits(spec, str(number)))
 
 
-def caption_text(spec: DocumentSpec, kind: str, number: int | None,
+def caption_text(spec: DocumentSpec, kind: str, number: int | str | None,
                  caption: str | None, labels: dict[str, str] | None = None):
     """``(label, caption)``: the rendered bold label and the caption body."""
     label = caption_label(spec, kind, number, labels)
@@ -500,7 +535,7 @@ def _cite_author_year(key: str, entry: dict[str, str], *, apa: bool = False) -> 
 @dataclass
 class _Target:
     kind: str
-    number: int | None
+    number: int | str | None
     title: str
 
 
@@ -550,39 +585,103 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         targets[shared] = info
         return shared
 
+    # -- 0. data charts -> image (or a data table when matplotlib is absent)
+    if any(isinstance(b, ChartBlock) for b in spec.blocks):
+        from .charts import chart_table_rows, render_chart_png
+        converted = []
+        chart_warned = False
+        for block in spec.blocks:
+            if not isinstance(block, ChartBlock):
+                converted.append(block)
+                continue
+            caption = block.caption if block.caption is not None else block.title
+            try:
+                path, width, height = render_chart_png(
+                    block.chart_type, block.labels, block.series,
+                    title=block.title, x_label=block.x_label,
+                    y_label=block.y_label)
+            except ImportError:
+                if not chart_warned:
+                    warnings.append(
+                        "charts are shown as data tables: install matplotlib "
+                        "for chart images (pip install \"virasta[math]\")")
+                chart_warned = True
+                converted.append(TableBlock(
+                    rows=chart_table_rows(block.labels, block.series),
+                    header=True, numbered=False))
+                continue
+            except Exception as exc:
+                warnings.append(
+                    f"chart could not be rendered ({exc}); shown as a data table")
+                converted.append(TableBlock(
+                    rows=chart_table_rows(block.labels, block.series),
+                    header=True, numbered=False))
+                continue
+            converted.append(ImageBlock(
+                path=path,
+                width_mm=block.width_mm or width,
+                height_mm=block.height_mm or height,
+                caption=caption,
+                label=block.label,
+                alt=block.alt or caption or block.title,
+                numbered=block.numbered))
+        spec.blocks = converted
+
     # -- 1. number figures, tables and equations ---------------------------
     fig_no = tbl_no = eq_no = 0
+    chapter = 0
     figures: list[tuple[str, str]] = []
     tables: list[tuple[str, str]] = []
     new_blocks = []
     eq_failed = False
+
+    def scoped(counter: int) -> int | str:
+        if spec.chapter_numbering:
+            return f"{chapter or 1}-{counter}"
+        return counter
+
+    def scoped_label(kind: str, counter: int) -> str:
+        if spec.chapter_numbering:
+            return f"{kind}-{chapter or 1}-{counter}"
+        return f"{kind}-{counter}"
+
     for block in spec.blocks:
+        if (isinstance(block, TextBlock) and block.kind == "heading"
+                and (block.level or 1) == 1 and not block.unnumbered):
+            chapter += 1
+            if spec.chapter_numbering:
+                fig_no = tbl_no = eq_no = 0
+            new_blocks.append(block)
+            continue
         if isinstance(block, ImageBlock):
             if block.caption and block.numbered:
                 fig_no += 1
-                block.number = fig_no
-                label = register(block, block.label or f"fig-{fig_no}",
-                                 _Target("figure", fig_no, block.caption))
-                figures.append((label, f"{caption_label(spec, 'figure', fig_no, labels)}: {block.caption}"))
+                number = scoped(fig_no)
+                block.number = number
+                label = register(block, block.label or scoped_label("fig", fig_no),
+                                 _Target("figure", number, block.caption))
+                figures.append((label, f"{caption_label(spec, 'figure', number, labels)}: {block.caption}"))
             elif block.label:
                 block.label = unique_id(block.label)
             new_blocks.append(block)
         elif isinstance(block, TableBlock):
             if block.caption and block.numbered:
                 tbl_no += 1
-                block.number = tbl_no
-                label = register(block, block.label or f"tbl-{tbl_no}",
-                                 _Target("table", tbl_no, block.caption))
-                tables.append((label, f"{caption_label(spec, 'table', tbl_no, labels)}: {block.caption}"))
+                number = scoped(tbl_no)
+                block.number = number
+                label = register(block, block.label or scoped_label("tbl", tbl_no),
+                                 _Target("table", number, block.caption))
+                tables.append((label, f"{caption_label(spec, 'table', number, labels)}: {block.caption}"))
             elif block.label:
                 block.label = unique_id(block.label)
             new_blocks.append(block)
         elif isinstance(block, EquationBlock):
             if block.numbered:
                 eq_no += 1
-                block.number = eq_no
-                register(block, block.label or f"eq-{eq_no}",
-                         _Target("equation", eq_no, block.latex))
+                number = scoped(eq_no)
+                block.number = number
+                register(block, block.label or scoped_label("eq", eq_no),
+                         _Target("equation", number, block.latex))
             elif block.label:
                 block.label = unique_id(block.label)
             if block.path is None:
@@ -737,6 +836,22 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 size_pt=size, indent_left_mm=6, indent_first_mm=-6,
                 space_after_pt=2))
 
+    # -- 2c. declarations (funding, competing interests, data, AI, ...) ----
+    if spec.statements:
+        rtl_doc = spec.page.rtl or spec.defaults.direction == "rtl"
+        title = labels["declarations"]
+        spec.blocks.append(TextBlock(
+            kind="heading", level=1, text=title, runs=[Run(text=title)],
+            unnumbered=True))
+        for key, text in spec.statements.items():
+            if not text.strip():
+                continue
+            label = declaration_label(key, rtl=rtl_doc)
+            body_runs = [Run(text=label + ": ", bold=True), Run(text=text)]
+            spec.blocks.append(TextBlock(
+                kind="paragraph", text=label + ": " + text, runs=body_runs,
+                space_after_pt=4))
+
     # -- 3. bibliography ---------------------------------------------------
     if spec.references:
         keys = list(spec.references)
@@ -765,6 +880,26 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
             spec.blocks.append(TextBlock(
                 kind="paragraph", text=text, runs=[Run(text=text)],
                 indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))
+
+    # -- 3b. glossary and abbreviations ------------------------------------
+    rtl_back = spec.page.rtl or spec.defaults.direction == "rtl"
+    for kind, entries, header in (
+        ("glossary", spec.glossary,
+         ["واژه", "تعریف"] if rtl_back else ["Term", "Definition"]),
+        ("abbreviations", spec.abbreviations,
+         ["اختصار", "معنی"] if rtl_back else ["Abbreviation", "Meaning"]),
+    ):
+        if not entries:
+            continue
+        title = labels[kind]
+        key_a, key_b = (("short", "long") if kind == "abbreviations"
+                        else ("term", "definition"))
+        spec.blocks.append(TextBlock(
+            kind="heading", level=1, text=title, runs=[Run(text=title)],
+            unnumbered=True))
+        rows = [header] + [[entry.get(key_a, ""), entry.get(key_b, "")]
+                           for entry in entries]
+        spec.blocks.append(TableBlock(rows=rows, header=True, numbered=False))
 
     # -- 4. headings: numbering, anchors, TOC source -----------------------
     counters = [0] * 7
@@ -815,19 +950,59 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     cover_blocks: list = []
     if spec.cover:
         meta = spec.meta
+        rtl_doc = spec.page.rtl or spec.defaults.direction == "rtl"
+        base = spec.defaults.size_pt
         cover_parts = [
-            (meta.get("title", ""), "title", (spec.defaults.size_pt * 2.2), 0, 16),
-            (meta.get("subject", ""), "paragraph", (spec.defaults.size_pt * 1.4), 0, 10),
-            (meta.get("institution", ""), "paragraph", (spec.defaults.size_pt * 1.2), 0, 10),
-            (meta.get("author", ""), "paragraph", (spec.defaults.size_pt * 1.1), 20, 6),
-            (meta.get("date", ""), "paragraph", spec.defaults.size_pt, 0, 6),
+            (meta.get("title", ""), "title", (base * 2.2), 0, 16, False),
+            (meta.get("subject", ""), "paragraph", (base * 1.4), 0, 10, False),
+            (meta.get("institution", ""), "paragraph", (base * 1.2), 0, 10, False),
         ]
-        for text, kind, size, before, after in cover_parts:
+        if spec.authors:
+            names = "، ".join(a["name"] for a in spec.authors) if rtl_doc else \
+                ", ".join(a["name"] for a in spec.authors)
+            cover_parts.append((names, "paragraph", base * 1.15, 20, 6, False))
+            affiliation_lines: list[str] = []
+            for author in spec.authors:
+                for aff in author.get("affiliations", []):
+                    if aff not in affiliation_lines:
+                        affiliation_lines.append(aff)
+            for aff in spec.affiliations:
+                if aff not in affiliation_lines:
+                    affiliation_lines.append(aff)
+            for line in affiliation_lines:
+                cover_parts.append((line, "paragraph", base, 0, 4, False))
+            corresponding = [a["email"] for a in spec.authors
+                             if a.get("corresponding") and a.get("email")]
+            if not corresponding:
+                corresponding = [a["email"] for a in spec.authors if a.get("email")][:1]
+            for email in corresponding:
+                label = ("رایانامهٔ نویسندهٔ مسئول" if rtl_doc
+                         else "Corresponding author")
+                cover_parts.append((f"{label}: {email}", "paragraph", base * 0.95,
+                                    4, 4, False))
+            for author in spec.authors:
+                if author.get("orcid"):
+                    cover_parts.append((f"ORCID: {author['orcid']}", "paragraph",
+                                        base * 0.9, 0, 2, False))
+        else:
+            cover_parts.append((meta.get("author", ""), "paragraph", base * 1.1,
+                                20, 6, False))
+        cover_parts.append((meta.get("date", ""), "paragraph", base, 6, 6, False))
+        if spec.abstract:
+            cover_parts.append((labels["abstract"], "paragraph", base * 1.15,
+                                16, 4, True))
+            cover_parts.append((spec.abstract, "paragraph", base, 0, 8, False))
+        if spec.keywords:
+            sep = "، " if rtl_doc else ", "
+            cover_parts.append((f"{labels['keywords']}: {sep.join(spec.keywords)}",
+                                "paragraph", base, 4, 6, False))
+        for text, kind, size, before, after, bold in cover_parts:
             if not text:
                 continue
             cover_blocks.append(TextBlock(
                 kind=kind, text=text, runs=[Run(text=text)], align="center",
-                size_pt=size, space_before_pt=before, space_after_pt=after))
+                bold=bold, size_pt=size, space_before_pt=before,
+                space_after_pt=after))
         cover_blocks.append(PageBreakBlock())
 
     if generated or cover_blocks:

@@ -29,8 +29,9 @@ Word و PDF فارسی است که از همان ابتدا برای ایجنت�
 
 | Area | Commands / features |
 |---|---|
-| Build | `virasta build report.md -o report.docx -o report.pdf`; directories: `virasta build docs/ -o out/ [--watch]`; templates: `virasta new --list`, `virasta new thesis -o my-thesis` |
-| Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|thesis` |
+| Build | `virasta build report.md -o report.docx -o report.pdf`; directories: `virasta build docs/ -o out/ [--watch]`; 11 templates: `virasta new --list`, `virasta new thesis -o my-thesis`, `virasta new proforma -o my-proforma` |
+| Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|thesis`; structured authors/ORCID/abstract/statements, chapter numbering (`۲-۱`), glossary and abbreviations, callout boxes, data charts |
+| Business & industrial | computed `invoice`/`proforma` blocks (discount, tax, shipping, amount in words), templates for memo, proposal, meeting minutes and SOP |
 | Verification | `virasta verify report.md` — blank pages, margins, fonts, images, captions, alt text, references, missing text; `--sheet` contact sheet |
 | Copy-editing | `virasta lint report.md --fix -o clean.md`, `virasta stats report.md` |
 | In-place Word editing | `virasta docx outline` → `virasta docx edit` (atomic JSON patch); review: `docx comments`, `docx accept`/`reject`, `docx compare` |

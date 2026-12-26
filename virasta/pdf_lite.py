@@ -60,7 +60,7 @@ from .model import (
 )
 from .pdf_writer import (RenderError, _font_warnings, apply_outline,
                          fill_toc_pages)
-from .refs import caption_text, localize_digits
+from .refs import callout_style, caption_text, localize_digits
 from .text import segment_runs, to_persian_digits
 from .version import __version__
 
@@ -378,6 +378,14 @@ def _paragraph_styles(block: TextBlock, ctx: _Direction, section_font: str) -> l
         styles.append(f"padding-{side}:8pt")
         styles.append("font-style:italic")
         styles.append("color:#444444")
+    if block.kind == "callout":
+        _, bg, border = callout_style(block.variant, rtl=ctx.rtl_doc)
+        text = block.text or "".join(r.text for r in block.runs)
+        side = "right" if ctx.of(text, block.direction) == "rtl" else "left"
+        styles.append(f"background-color:#{block.background or bg}")
+        styles.append(f"border-{side}:3pt solid #{border}")
+        styles.append("padding:5pt")
+        styles.append(f"color:#{block.color or spec.defaults.color}")
     return styles
 
 
@@ -441,6 +449,11 @@ def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str,
         return f'<h{level}{id_attr} dir="{direction}"{style_attr}>{body}</h{level}>'
     if block.kind == "quote":
         return f'<blockquote dir="{direction}"{style_attr}>{body}</blockquote>'
+    if block.kind == "callout":
+        title_text = callout_style(block.variant, rtl=ctx.rtl_doc,
+                                   title=block.title)[0]
+        return (f'<div dir="{direction}"{style_attr}>'
+                f'<b>{_esc(title_text)}</b><br>{body}</div>')
     return f'<p dir="{direction}"{style_attr}>{body}</p>'
 
 

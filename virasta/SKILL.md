@@ -18,8 +18,16 @@ or raw OOXML code.
    `virasta build doc.md -o doc.docx -o doc.pdf`
    (use `--engine lite` when no Chrome/Edge is available). Starter projects:
    `virasta new --list`, `virasta new TEMPLATE -o DIR` (thesis, article,
-   letter, cv, report, invoice). Folders build recursively:
-   `virasta build DIR -o OUT [--watch]`.
+   letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
+   Folders build recursively: `virasta build DIR -o OUT [--watch]`.
+   **Paper metadata:** front matter `authors`/`affiliations`/`abstract`/
+   `keywords`/`funding`/`competing_interests`/`data_availability`/`ai_statement`
+   (JSON values may span lines); `chapter_numbering: true` gives `۲-۱`
+   captions; `glossary`/`abbreviations` add back-matter tables.
+   **Rich blocks:** `> [!TIP]`/`[!THEOREM]`/`[!EXAMPLE]`/`[!WARNING]`/… callout
+   boxes; fenced `invoice` JSON (invoice/proforma with computed totals and
+   amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs
+   matplotlib; otherwise a table with a warning).
    **Edit Word in place:** `virasta docx outline in.docx` →
    `virasta docx edit in.docx -o out.docx --ops patch.json`. Review:
    `docx comments`, `docx accept`, `docx reject`, `docx compare`.

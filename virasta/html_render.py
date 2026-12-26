@@ -31,7 +31,7 @@ from .model import (
     TocBlock,
 )
 from .images import image_align, image_size_mm
-from .refs import caption_text, localize_digits
+from .refs import callout_style, caption_text, localize_digits
 from .text import (
     auto_column_widths_pct,
     detect_direction,
@@ -193,6 +193,13 @@ def _style_for_block(block: TextBlock, ctx: _Direction, section_font: str) -> li
         styles.append("padding-inline-start:8pt")
         styles.append("font-style:italic")
         styles.append("color:#444444")
+    if block.kind == "callout":
+        _, bg, border = callout_style(block.variant, rtl=ctx.rtl_doc)
+        styles.append(f"background-color:#{block.background or bg}")
+        styles.append(f"border-inline-start:3pt solid #{border}")
+        styles.append("padding:5pt 8pt")
+        styles.append("break-inside:avoid")
+        styles.append(f"color:#{block.color or ctx.spec.defaults.color}")
     if block.kind == "code":
         styles.append("font-family:'Cascadia Mono','Consolas',monospace")
         styles.append("background:#f5f5f5")
@@ -337,6 +344,11 @@ def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> st
         return f'<pre dir="{direction}"{style_attr}>{body}</pre>'
     if block.kind == "quote":
         return f'<blockquote dir="{direction}"{style_attr}>{body}</blockquote>'
+    if block.kind == "callout":
+        title_text = callout_style(block.variant, rtl=ctx.rtl_doc,
+                                   title=block.title)[0]
+        return (f'<div dir="{direction}"{style_attr}>'
+                f'<b>{esc(title_text)}</b><br>{body}</div>')
     return f'<p dir="{direction}"{style_attr}>{body}</p>'
 
 

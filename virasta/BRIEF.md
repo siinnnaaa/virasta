@@ -18,18 +18,21 @@ Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `m
 `font: Vazirmatn` (bundled: Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
 `latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
 `digits: fa|en`, `style: ieee|persian-journal|thesis`, `toc: true`,
-`heading_numbers: true`, `bookmarks: true`,
+`heading_numbers: true`, `bookmarks: true`, `chapter_numbering: true`,
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
 `citation_style: numeric|vancouver|author-year|apa`, `refs: refs.bib`.
+Paper metadata: `abstract`, `keywords`, JSON `authors`/`affiliations`, statement keys (`funding`, `competing_interests`, `data_availability`, `author_contributions`, `acknowledgements`, `ai_statement`), `glossary`, `abbreviations` (JSON may span lines).
 Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` `[text](url)`,
 `-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`,
 `![caption](img.png){width=120mm #fig1 alt="text"}` (numbered: «شکل ۱: caption»; `numbered=false` off),
 `: caption {#tbl1}` below a table, `@fig1`/`@tbl1`/`@eq1` cross references,
 `$$ E = mc^2 $$ {#eq1}` and `$x^2$` equations (optional `pip install "virasta[math]"`),
-`[@key]` citations from `refs.bib` (bibliography generated at the end), `{{placeholder}}` with `--data`.
+`[@key]` citations from `refs.bib` (bibliography generated at the end), `{{placeholder}}` with `--data`,
+`> [!TIP]` callout boxes (`NOTE`/`WARNING`/`EXAMPLE`/`DEFINITION`/`THEOREM`/`KEY`/`OBJECTIVE`/`EXERCISE`/`SUMMARY`),
+fenced `invoice` (invoice/proforma with computed totals and amount in words) and `chart` (`bar`/`line`/`pie`) blocks.
 
 ## DOCX, PDF and agents
-- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, letter, cv, report, invoice).
+- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
   (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`, `comment`; atomic).
 - Review: `docx comments`, `docx accept`, `docx reject`, `docx compare before.docx after.docx`.

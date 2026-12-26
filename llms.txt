@@ -32,7 +32,12 @@ PyMuPDF code.
    citations `[@key]` with `refs: refs.bib`; Persian font `Vazirmatn` or any
    of the ten bundled families; Latin text defaults to Times New Roman).
    Need a starting point? `virasta new --list` and `virasta new TEMPLATE -o DIR`
-   (thesis, article, letter, cv, report, invoice).
+   (thesis, article, letter, cv, report, invoice, proforma, memo, proposal,
+   minutes, sop). Paper metadata: `authors`/`affiliations`/`abstract`/
+   `keywords`/`funding`/`competing_interests`/`data_availability`; use
+   `> [!THEOREM]`/`[!TIP]`/`[!EXAMPLE]`/`[!WARNING]` callout boxes, fenced
+   `chart` JSON for data charts and fenced `invoice` JSON for computed
+   invoices/proformas (amount in words).
 2. `virasta build report.md -o report.docx -o report.pdf --engine lite`
    (`--engine lite` needs no browser; use `auto` when Chrome/Edge exists).
    A folder builds recursively with `virasta build DIR -o OUT --watch`.

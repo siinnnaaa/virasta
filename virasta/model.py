@@ -57,6 +57,23 @@ DEFAULT_SIZE_PT = 12.0
 
 ALIGNMENTS = {"left", "right", "center", "justify", "start", "end", "auto"}
 
+#: Educational / advisory callout boxes: variant -> (fa label, en label,
+#: background colour, border colour).
+CALLOUT_VARIANTS: dict[str, tuple[str, str, str, str]] = {
+    "note": ("یادداشت", "Note", "EAF2FF", "2F6FE4"),
+    "tip": ("نکته", "Tip", "E8F7EE", "1F9D55"),
+    "important": ("مهم", "Important", "F3ECFF", "7A4FD8"),
+    "warning": ("هشدار", "Warning", "FFF4E5", "D97706"),
+    "caution": ("احتیاط", "Caution", "FDECEC", "D64545"),
+    "example": ("مثال", "Example", "EEF7F6", "0F8B8D"),
+    "definition": ("تعریف", "Definition", "F1F5F9", "475569"),
+    "theorem": ("قضیه", "Theorem", "F5F3FF", "5B52C9"),
+    "key": ("نکتهٔ کلیدی", "Key point", "FFF9DB", "B08900"),
+    "objective": ("هدف یادگیری", "Learning objective", "EAF6FF", "0B74B8"),
+    "exercise": ("تمرین", "Exercise", "F0FDF4", "2E7D32"),
+    "summary": ("خلاصه", "Summary", "F7F7F2", "6B7280"),
+}
+
 _HEX_COLOR_RE = re.compile(r"^(?:#|0x)?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
@@ -230,6 +247,10 @@ class TextBlock(Block):
     list_first: bool = False
     background: str | None = None
     border: bool = False
+    #: Callout box variant (``note``, ``tip``, ``warning``, ``example`` …) and
+    #: optional title overriding the variant's default label.
+    variant: str | None = None
+    title: str | None = None
     #: Cross-reference label / anchor id (``{#sec-intro}`` in Markdown).
     label: str | None = None
     #: Generated headings (references) stay out of heading numbering.
@@ -258,7 +279,7 @@ class TableBlock(Block):
     cell_padding_pt: float = 4.0
     caption: str | None = None
     label: str | None = None
-    number: int | None = None
+    number: int | str | None = None
     numbered: bool = True
     kind: str = "table"
 
@@ -274,9 +295,28 @@ class ImageBlock(Block):
     alt: str | None = None
     caption: str | None = None
     label: str | None = None
-    number: int | None = None
+    number: int | str | None = None
     numbered: bool = True
     kind: str = "image"
+
+
+@dataclass
+class ChartBlock(Block):
+    """A data-driven chart (bar / line / pie) rendered to an image."""
+
+    chart_type: str = "bar"
+    labels: list[str] = field(default_factory=list)
+    series: list[dict] = field(default_factory=list)
+    title: str | None = None
+    x_label: str | None = None
+    y_label: str | None = None
+    width_mm: float | None = None
+    height_mm: float | None = None
+    caption: str | None = None
+    label: str | None = None
+    alt: str | None = None
+    numbered: bool = True
+    kind: str = "chart"
 
 
 @dataclass
@@ -285,7 +325,7 @@ class EquationBlock(Block):
 
     latex: str = ""
     label: str | None = None
-    number: int | None = None
+    number: int | str | None = None
     numbered: bool = True
     path: str | None = None           # rendered PNG, or a user-supplied image
     width_mm: float | None = None
@@ -458,6 +498,23 @@ class DocumentSpec:
     footnotes: dict[str, str] = field(default_factory=dict)
     cover: bool = False
     word_toc: bool = False
+    #: Structured author metadata for papers, theses and reports.  Each entry
+    #: is ``{"name", "affiliations": [str], "email", "orcid",
+    #: "corresponding": bool}``.
+    authors: list[dict] = field(default_factory=list)
+    affiliations: list[str] = field(default_factory=list)
+    abstract: str | None = None
+    keywords: list[str] = field(default_factory=list)
+    #: Paper/report declarations (funding, competing interests, data
+    #: availability, author contributions, acknowledgements, AI statement).
+    statements: dict[str, str] = field(default_factory=dict)
+    #: Empty lines that precede a figure/table/equation with its chapter number
+    #: (``۲-۱``) instead of a document-wide counter.
+    chapter_numbering: bool = False
+    #: Back-matter entries: ``[{"term": "...", "definition": "..."}]`` and
+    #: ``[{"short": "...", "long": "..."}]``.
+    glossary: list[dict[str, str]] = field(default_factory=list)
+    abbreviations: list[dict[str, str]] = field(default_factory=list)
     #: Where table captions go: ``"below"`` (Persian standard) or ``"above"``.
     table_caption: str = "below"
     warnings: list[str] = field(default_factory=list)
@@ -548,7 +605,7 @@ def _parse_runs(d: dict, path: str, norm: Normalization) -> tuple[str, list[Run]
 
 def _parse_text_block(raw: dict, path: str, norm: Normalization) -> TextBlock:
     kind = _choice(raw.get("type"), f"{path}.type",
-                   {"paragraph", "heading", "quote", "code", "title"},
+                   {"paragraph", "heading", "quote", "code", "title", "callout"},
                    default="paragraph")
     text, runs = _parse_runs(raw, path, norm)
     b = TextBlock(kind=kind, text=text, runs=runs)
@@ -586,6 +643,12 @@ def _parse_text_block(raw: dict, path: str, norm: Normalization) -> TextBlock:
     b.page_break_before = _bool(raw.get("page_break_before"), f"{path}.page_break_before")
     b.background = _color(raw["background"], f"{path}.background") if raw.get("background") else None
     b.border = _bool(raw.get("border"), f"{path}.border")
+    if kind == "callout":
+        b.variant = _choice(raw.get("variant"), f"{path}.variant",
+                            set(CALLOUT_VARIANTS), default="note")
+        if raw.get("title") is not None:
+            b.title = _normalize(_str(raw["title"], f"{path}.title"), norm,
+                                 f"{path}.title")
     b.label = _label(raw.get("label"), f"{path}.label")
     b.unnumbered = _bool(raw.get("unnumbered"), f"{path}.unnumbered")
 
@@ -703,6 +766,55 @@ def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> 
     return img
 
 
+def _parse_chart(raw: dict, path: str, norm: Normalization) -> ChartBlock:
+    chart = ChartBlock()
+    chart.chart_type = _choice(
+        raw.get("chart", raw.get("chart_type", raw.get("kind"))),
+        f"{path}.chart", {"bar", "line", "pie"}, default="bar")
+    labels = raw.get("labels")
+    if not isinstance(labels, list) or not labels:
+        _fail(f"{path}.labels", "expected a non-empty array of category labels")
+    chart.labels = [str(label) for label in labels]
+    series_raw = raw.get("series")
+    if series_raw is None and raw.get("values") is not None:
+        series_raw = [{"name": raw.get("name", ""), "values": raw["values"]}]
+    if not isinstance(series_raw, list) or not series_raw:
+        _fail(f"{path}.series", "expected a non-empty array of {name, values} objects")
+    n = len(chart.labels)
+    for i, item in enumerate(series_raw):
+        p = f"{path}.series[{i}]"
+        if isinstance(item, list):
+            item = {"name": "", "values": item}
+        d = _as_dict(item, p)
+        values = d.get("values")
+        if not isinstance(values, list):
+            _fail(f"{p}.values", "expected an array of numbers")
+        nums: list[float] = []
+        for j, v in enumerate(values):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                _fail(f"{p}.values[{j}]", f"expected a number, got {type(v).__name__}")
+            nums.append(float(v))
+        if len(nums) != n:
+            _fail(f"{p}.values", f"expected {n} values to match labels, got {len(nums)}")
+        chart.series.append({"name": _str(d.get("name", ""), f"{p}.name"),
+                             "values": nums})
+    if chart.chart_type == "pie" and len(chart.series) != 1:
+        _fail(path, "a pie chart needs exactly one series")
+    for key in ("title", "x_label", "y_label", "caption", "alt"):
+        if raw.get(key) is not None:
+            setattr(chart, key, _normalize(_str(raw[key], f"{path}.{key}"), norm,
+                                           f"{path}.{key}"))
+    if chart.title is None and chart.caption is None:
+        chart.caption = None
+    chart.label = _label(raw.get("label"), f"{path}.label")
+    chart.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
+    if raw.get("width_mm") is not None:
+        chart.width_mm = _num(raw["width_mm"], f"{path}.width_mm", minimum=10, maximum=2000)
+    if raw.get("height_mm") is not None:
+        chart.height_mm = _num(raw["height_mm"], f"{path}.height_mm", minimum=10, maximum=2000)
+    return chart
+
+
 def _parse_equation(raw: dict, path: str, norm: Normalization, source_dir: str) -> EquationBlock:
     eq = EquationBlock()
     latex = raw.get("latex", raw.get("text"))
@@ -778,11 +890,12 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
         return [TextBlock(text=text, runs=[Run(text=text)])]
     d = _as_dict(raw, path)
     btype = _choice(d.get("type"), f"{path}.type",
-                    {"paragraph", "heading", "quote", "code", "title", "table",
-                     "image", "equation", "page_break", "spacer", "divider",
-                     "bullets", "numbers", "ordered_list", "bullet_list"},
+                    {"paragraph", "heading", "quote", "code", "title", "callout",
+                     "table", "image", "equation", "chart", "page_break",
+                     "spacer", "divider", "bullets", "numbers", "ordered_list",
+                     "bullet_list", "invoice"},
                     default="paragraph")
-    if btype in ("paragraph", "heading", "quote", "code", "title"):
+    if btype in ("paragraph", "heading", "quote", "code", "title", "callout"):
         return [_parse_text_block(d, path, norm)]
     if btype == "table":
         return [_parse_table(d, path, norm)]
@@ -790,6 +903,8 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
         return [_parse_image(d, path, norm, source_dir)]
     if btype == "equation":
         return [_parse_equation(d, path, norm, source_dir)]
+    if btype == "chart":
+        return [_parse_chart(d, path, norm)]
     if btype == "page_break":
         return [PageBreakBlock()]
     if btype == "spacer":
@@ -801,6 +916,18 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
                                            default=0.75, minimum=0.1, maximum=12))]
     if btype in ("bullets", "bullet_list"):
         return _parse_list_block(d, path, norm, "bullet", doc_direction)
+    if btype == "invoice":
+        from .business import invoice_blocks
+        try:
+            generated = invoice_blocks(d, path)
+        except ValueError as exc:
+            _fail(path, str(exc))
+            return []  # pragma: no cover
+        out: list[Block] = []
+        for j, block in enumerate(generated):
+            out.extend(_parse_block(block, f"{path}.invoice[{j}]", norm,
+                                    source_dir, doc_direction))
+        return out
     return _parse_list_block(d, path, norm, "number", doc_direction)
 
 
@@ -960,10 +1087,196 @@ def _parse_meta(raw: Any, path: str) -> dict[str, str]:
         return {}
     d = _as_dict(raw, path)
     out: dict[str, str] = {}
-    for k in ("title", "subject", "author", "keywords", "creator", "description",
+    for k in ("title", "subject", "author", "creator", "description",
               "language", "date", "institution"):
         if d.get(k) is not None:
             out[k] = _str(d[k], f"{path}.{k}")
+    if d.get("keywords") is not None:
+        value = d["keywords"]
+        if isinstance(value, list):
+            out["keywords"] = "، ".join(str(v).strip() for v in value if str(v).strip())
+        else:
+            out["keywords"] = _str(value, f"{path}.keywords")
+    return out
+
+
+def _parse_keywords(raw: Any, path: str) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return []
+        if raw[:1] == "[":
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, list):
+                return _parse_keywords(parsed, path)
+        return [part.strip() for part in re.split(r"[،,;؛\n]", raw)
+                if part.strip()]
+    if isinstance(raw, list):
+        return [str(item).strip() for item in raw if str(item).strip()]
+    _fail(path, "expected a string or an array of keywords")
+    return []  # pragma: no cover
+
+
+def _parse_affiliations(raw: Any, path: str) -> list[str]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        return [part.strip() for part in raw.split(";") if part.strip()]
+    if not isinstance(raw, list):
+        _fail(path, "expected an array of affiliation names")
+    out: list[str] = []
+    for i, item in enumerate(raw):
+        if isinstance(item, str):
+            out.append(item.strip())
+            continue
+        if isinstance(item, dict):
+            parts = [str(item[k]).strip() for k in
+                     ("name", "organization", "department", "institution",
+                      "address", "country")
+                     if item.get(k)]
+            if not parts:
+                _fail(f"{path}[{i}]", "affiliation needs a name or organization")
+            out.append("، ".join(parts) if any(
+                re.search(r"[\u0600-\u06FF]", p) for p in parts
+            ) else ", ".join(parts))
+            continue
+        _fail(f"{path}[{i}]", "expected a string or an object")
+    return out
+
+
+def _parse_authors(raw: Any, path: str) -> list[dict]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        if text[:1] == "[":
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, list):
+                return _parse_authors(parsed, path)
+        return [{"name": name.strip(), "affiliations": [], "email": None,
+                 "orcid": None, "corresponding": False}
+                for name in re.split(r"[;؛]", text) if name.strip()]
+    if not isinstance(raw, list):
+        _fail(path, "expected an array of authors")
+    out: list[dict] = []
+    for i, item in enumerate(raw):
+        p = f"{path}[{i}]"
+        if isinstance(item, str):
+            if not item.strip():
+                _fail(p, "author name must not be empty")
+            out.append({"name": item.strip(), "affiliations": [],
+                        "email": None, "orcid": None, "corresponding": False})
+            continue
+        d = _as_dict(item, p)
+        name = d.get("name", d.get("author"))
+        if not isinstance(name, str) or not name.strip():
+            _fail(f"{p}.name", "author needs a non-empty name")
+        aff_full = d.get("affiliation", d.get("affiliations"))
+        if aff_full is None:
+            affiliations: list[str] = []
+        elif isinstance(aff_full, str):
+            affiliations = [part.strip() for part in aff_full.split(";") if part.strip()]
+        elif isinstance(aff_full, list):
+            affiliations = _parse_affiliations(aff_full, f"{p}.affiliation")
+        else:
+            _fail(f"{p}.affiliation", "expected a string or an array")
+        email = d.get("email")
+        if email is not None and not isinstance(email, str):
+            _fail(f"{p}.email", "expected an email address string")
+        orcid = d.get("orcid")
+        if orcid is not None and not isinstance(orcid, str):
+            _fail(f"{p}.orcid", "expected an ORCID string")
+        out.append({
+            "name": name.strip(),
+            "affiliations": affiliations,
+            "email": email.strip() if email and email.strip() else None,
+            "orcid": orcid.strip() if orcid and orcid.strip() else None,
+            "corresponding": _bool(d.get("corresponding"), f"{p}.corresponding"),
+        })
+    return out
+
+
+_STATEMENT_ALIASES = {
+    "conflicts": "competing_interests",
+    "conflict_of_interest": "competing_interests",
+    "conflict_of_interests": "competing_interests",
+    "competing_interests": "competing_interests",
+    "data": "data_availability",
+    "data_availability": "data_availability",
+    "data_and_code_availability": "data_availability",
+    "contributions": "author_contributions",
+    "author_contributions": "author_contributions",
+    "acknowledgments": "acknowledgements",
+    "acknowledgements": "acknowledgements",
+    "ai_use": "ai_statement",
+    "ai": "ai_statement",
+    "ai_statement": "ai_statement",
+    "funding": "funding",
+    "ethics": "ethics",
+    "license": "license",
+}
+
+
+def _parse_statements(raw: Any, path: str) -> dict[str, str]:
+    if raw is None:
+        return {}
+    d = _as_dict(raw, path)
+    out: dict[str, str] = {}
+    for key, value in d.items():
+        if value is None:
+            continue
+        name = _STATEMENT_ALIASES.get(str(key).strip().lower(), str(key).strip().lower())
+        out[name] = _str(value, f"{path}.{key}")
+    return out
+
+
+def _parse_glossary(raw: Any, path: str, *, kind: str) -> list[dict[str, str]]:
+    """Glossary entries (term/definition) or abbreviations (short/long)."""
+    if raw is None:
+        return []
+    key_a, key_b = ("short", "long") if kind == "abbreviations" else ("term", "definition")
+    aliases_b = (("meaning", "expansion", "description") if kind == "abbreviations"
+                 else ("meaning", "description"))
+    out: list[dict[str, str]] = []
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            out.append({key_a: _str(str(key), path, allow_empty=False),
+                        key_b: _str(value, f"{path}.{key}")})
+        return out
+    if not isinstance(raw, list):
+        _fail(path, "expected an object or an array of entries")
+    for i, item in enumerate(raw):
+        p = f"{path}[{i}]"
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            out.append({key_a: _str(str(item[0]), p, allow_empty=False),
+                        key_b: _str(str(item[1]), p)})
+            continue
+        d = _as_dict(item, p)
+        first = d.get(key_a)
+        if first is None and kind == "abbreviations":
+            first = d.get("abbreviation", d.get("term"))
+        second = d.get(key_b)
+        if second is None:
+            for alias in aliases_b:
+                if d.get(alias) is not None:
+                    second = d[alias]
+                    break
+        if first is None:
+            _fail(f"{p}.{key_a}", "entry needs this field")
+        out.append({key_a: _str(str(first), f"{p}.{key_a}", allow_empty=False),
+                    key_b: _str(second if second is not None else
+                                d.get("meaning", d.get("description", "")),
+                                f"{p}.{key_b}")})
     return out
 
 
@@ -987,7 +1300,8 @@ def _parse_normalization(raw: Any, path: str) -> Normalization:
 
 
 _LABEL_KEYS = ("figure", "table", "equation", "toc", "list_of_figures",
-               "list_of_tables", "references", "footnotes")
+               "list_of_tables", "references", "footnotes", "abstract",
+               "keywords", "declarations", "glossary", "abbreviations")
 
 
 def _parse_labels(raw: Any, path: str) -> dict[str, str]:
@@ -1122,11 +1436,25 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     citation_style = _choice(raw.get("citation_style"), "citation_style",
                              {"numeric", "author-year", "apa", "vancouver"},
                              default="numeric")
+    meta_raw = raw.get("meta") if isinstance(raw.get("meta"), dict) else {}
+    meta = _parse_meta(raw.get("meta"), "meta")
+    abstract = meta_raw.get("abstract")
+    if abstract is not None:
+        abstract = _str(abstract, "meta.abstract")
+    keywords = _parse_keywords(
+        meta_raw.get("keywords", raw.get("keywords")), "meta.keywords")
+    authors = _parse_authors(meta_raw.get("authors", raw.get("authors")),
+                             "meta.authors")
+    affiliations = _parse_affiliations(
+        meta_raw.get("affiliations", raw.get("affiliations")),
+        "meta.affiliations")
+    statements = _parse_statements(
+        meta_raw.get("statements", raw.get("statements")), "meta.statements")
     spec = DocumentSpec(
         blocks=blocks,
         page=_parse_page(raw.get("page"), "page"),
         defaults=_parse_defaults(raw.get("defaults"), "defaults"),
-        meta=_parse_meta(raw.get("meta"), "meta"),
+        meta=meta,
         header=_parse_header_footer(raw.get("header"), "header", norm),
         footer=_parse_header_footer(raw.get("footer"), "footer", norm),
         page_numbers=_parse_page_numbers(raw.get("page_numbers"), "page_numbers"),
@@ -1147,6 +1475,15 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         footnotes=_parse_footnotes(raw.get("footnotes"), "footnotes", norm),
         cover=_bool(raw.get("cover"), "cover"),
         word_toc=_bool(raw.get("word_toc"), "word_toc"),
+        authors=authors,
+        affiliations=affiliations,
+        abstract=abstract,
+        keywords=keywords,
+        statements=statements,
+        chapter_numbering=_bool(raw.get("chapter_numbering"), "chapter_numbering"),
+        glossary=_parse_glossary(raw.get("glossary"), "glossary", kind="glossary"),
+        abbreviations=_parse_glossary(raw.get("abbreviations"), "abbreviations",
+                                       kind="abbreviations"),
         table_caption=_choice(raw.get("table_caption"), "table_caption",
                               {"above", "below"}, default="below"),
     )

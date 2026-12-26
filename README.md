@@ -288,9 +288,10 @@ lists, a code block, an image and two placeholders (see `examples/README.md`).
 Create a complete Persian starter project in one command:
 
 ```console
-virasta new --list                         # thesis, article, letter, cv, report, invoice
+virasta new --list                         # thesis, article, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop
 virasta new thesis -o my-thesis            # thesis.md + refs.bib + assets/sample.png
-virasta new report -o my-report            # report.md + refs.bib + assets/sample.png
+virasta new proforma -o my-proforma        # industrial proforma with Incoterms, validity and computed totals
+virasta new proposal -o my-proposal        # cover, executive summary, timeline, pricing and signature page
 virasta build my-thesis/thesis.md -o my-thesis/thesis.pdf
 ```
 
@@ -298,6 +299,57 @@ Templates contain ready front matter (RTL, fonts, captions, citations), a
 small sample figure where useful and a `next` command in the JSON result.
 Existing files are never overwritten without `--force`, and every template
 passes `virasta verify` with zero issues.
+
+### Paper metadata, chapters and back matter
+
+```yaml
+# front matter (JSON values may span several lines)
+cover: true
+authors: [{"name": "سینا رضایی", "affiliation": "دانشگاه تهران", "email": "sina@example.com", "orcid": "0000-0002-1825-0097", "corresponding": true}]
+affiliations: ["دانشگاه تهران"]
+abstract: "چکیدهٔ مقاله …"
+keywords: پردازش متن، ویرایش
+funding: "گرنت شمارهٔ ۱۲۳۴"
+competing_interests: "نویسندگان تعارض منافعی ندارند."
+chapter_numbering: true          # figures/tables/equations: ۲-۱ instead of ۲
+glossary: [{"term": "RTL", "definition": "راست‌به‌چپ"}]
+abbreviations: [{"short": "PDF", "long": "Portable Document Format"}]
+```
+
+The cover page renders authors, affiliations, corresponding e-mail, ORCID,
+abstract and keywords; the statement keys (`funding`, `competing_interests`,
+`data_availability`, `author_contributions`, `acknowledgements`,
+`ai_statement`, `ethics`, `license`) become a «بیانیه‌ها» section before the
+references; `glossary` and `abbreviations` become tables at the end.
+
+### Callouts, charts and computed invoices
+
+Markdown supports GitHub-style callout boxes (`note`, `tip`, `important`,
+`warning`, `caution`, `example`, `definition`, `theorem`, `key`, `objective`,
+`exercise`, `summary`), data charts and computed invoice/proforma documents:
+
+````markdown
+> [!THEOREM] قضیهٔ اصلی
+> برای هر $x$، تابع $f$ پیوسته است.
+
+```chart
+{"chart": "bar", "title": "فروش فصلی", "labels": ["بهار", "تابستان"],
+ "values": [120, 150], "y_label": "میلیون تومان"}
+```
+
+```invoice
+{"kind": "proforma", "number": "PI-1405-001", "validity": "۳۰ روز",
+ "seller": {"name": "شرکت نمونه"}, "buyer": {"name": "کارخانهٔ نمونه"},
+ "tax_rate": 10, "items": [{"description": "دستگاه CNC", "qty": 2,
+ "unit": "دستگاه", "unit_price": 5000000000}]}
+```
+````
+
+The `invoice` block computes line amounts, discounts, tax, shipping and the
+amount in Persian/English words (and accepts `notes`, `exclusions`,
+`incoterms`, `payment_terms`, `show_signatures`). Charts need the optional
+`matplotlib` extra (`pip install "virasta[math]"`); without it the data is
+shown as a table with a warning.
 
 Build a whole folder of Markdown files (recursively, hidden files skipped)
 while preserving the relative folder layout:
@@ -624,7 +676,7 @@ $ virasta --pretty doctor
 | `pdf decrypt IN -o OUT --password …` | remove password protection |
 | `pdf forms IN [-o JSON]` | list interactive form fields (type, value, choices, page, rect_mm) |
 | `pdf fill IN -o OUT --data DATA [--flatten]` | fill text/checkbox/radio/choice form fields; `--data` JSON object/file/stdin or `key=value`; `--flatten` bakes them before saving |
-| `new TEMPLATE -o DIR [--force]` / `new --list` | create a starter project (`thesis`, `article`, `letter`, `cv`, `report`, `invoice`) |
+| `new TEMPLATE -o DIR [--force]` / `new --list` | create a starter project (`thesis`, `article`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop`) |
 | `verify INPUT [-o JSON] [--engine auto\|native\|lite] [--ignore rules] [--strict] [--max N] [--thumbnails DIR] [--sheet PNG] [--dpi N]` | print-readiness checks on `.md`/`.json`/`.docx`/`.pdf`; exit 2 on errors |
 | `fonts [--persian-only] [--refresh]` | list installed and bundled families |
 | `doctor [--browser PATH]` | report Python, fonts, Word, browser and library versions |
@@ -943,8 +995,15 @@ Done:
 * PDF tools including logical-order Persian search, redact, highlight, render,
   multi-line stamp, interactive forms (`pdf forms`, `pdf fill [--flatten]`).
 * Print-readiness verification (`virasta verify`), starter project templates
-  (`virasta new`), recursive directory builds with `--watch`, and image `alt`
-  text across Markdown, DOCX and HTML/PDF.
+  (`virasta new`: thesis, article, letter, cv, report, invoice, proforma,
+  memo, proposal, minutes, sop), recursive directory builds with `--watch`,
+  and image `alt` text across Markdown, DOCX and HTML/PDF.
+* Academic paper metadata (structured authors, affiliations, ORCID,
+  corresponding e-mail, abstract, keywords, funding/competing-interest/data/AI
+  statements), chapter-scoped numbering (۲-۱), automatic glossary and list of
+  abbreviations, callout boxes (theorem, definition, example, warning,
+  objective, exercise …), data charts (`bar`/`line`/`pie`) and computed
+  invoice/proforma tables with the amount in words.
 * The agent manual (`guide`), the skill file (`skill`) and the MCP server
   (`virasta mcp`).
 * Legacy `.doc` conversion through Word; `--engine auto|word|native|lite` for
@@ -960,8 +1019,11 @@ Done:
 
 Next:
 
-* **Journal-specific style presets** and CSL (Citation Style Language) files
-  on top of the existing `ieee`, `persian-journal` and `thesis` presets.
+* **Two-column journal layout** and journal-specific style presets with CSL
+  (Citation Style Language) files.
+* **Thesis front matter sections** with Roman page numbers and restart at
+  chapter 1, plus a topic index.
+* **Tagged/accessible PDF** output and native Word (OMML) equations.
 * `pdf edit`: several PDF operations in one command, without intermediate
   files.
 * Optional BibTeX/DOI checks in `virasta verify`.
