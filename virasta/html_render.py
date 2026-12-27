@@ -126,12 +126,19 @@ class _Direction:
             return "rtl"
         return detect_direction(text, default=base)
 
-    def align(self, align: str, direction: str) -> str:
+    def align(self, align: str, direction: str, *, body: bool = True) -> str:
+        """Resolve logical alignment to a visual one.
+
+        ``auto`` means justified on body text (both edges, last line on the
+        start edge); structural blocks (headings, titles, code, list markers
+        and table cells) pass ``body=False`` and resolve to the start edge.
+        An explicit ``defaults.align`` still overrides both.
+        """
         if align == "auto":
             if self.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = self.spec.defaults.align
             else:
-                align = "right" if direction == "rtl" else "left"
+                align = "justify" if body else "start"
         if align == "start":
             return "right" if direction == "rtl" else "left"
         if align == "end":
@@ -326,7 +333,8 @@ def _plain_segments_html(text: str, direction: str, cs_family: str,
 def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
     text = block.text or "".join(r.text for r in block.runs)
     direction = ctx.of(text, block.direction)
-    align = ctx.align(block.align, direction)
+    body_text = not (block.is_heading or block.kind in ("title", "code"))
+    align = ctx.align(block.align, direction, body=body_text)
     styles = _style_for_block(block, ctx, section_font)
     styles.append(f"text-align:{'justify' if align == 'justify' else align}")
     if align == "justify":
@@ -409,7 +417,7 @@ def _list_marker_html(block: TextBlock, direction: str, spec: DocumentSpec,
 def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
                     number: int) -> str:
     direction = ctx.of(block.text or "".join(r.text for r in block.runs), block.direction)
-    align = ctx.align("auto", direction)
+    align = ctx.align(block.align, direction, body=False)
     marker = _list_marker_html(block, direction, ctx.spec, number)
     styles = _style_for_block(block, ctx, section_font)
     styles = [s for s in styles if not s.startswith("margin:")]
@@ -481,7 +489,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
             if is_header:
                 align = "center"
             elif col_align and col_align != "auto":
-                align = ctx.align(col_align, direction)
+                align = ctx.align(col_align, direction, body=False)
             elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = ctx.spec.defaults.align
             else:
@@ -946,7 +954,7 @@ def _hf_inner(spec: DocumentSpec, text: str, align: str, size_pt: float,
         return ""
     ctx = _Direction(spec)
     direction = ctx.of(text, direction_hint)
-    align_v = ctx.align(align, direction)
+    align_v = ctx.align(align, direction, body=False)
     if runs:
         body = _hf_runs_html(runs, direction, spec)
     else:

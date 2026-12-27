@@ -371,7 +371,11 @@ def _para_alignment(p_el, bidi: bool) -> str | None:
     pPr = p_el.find(qn("w:pPr"))
     jc = pPr.find(qn("w:jc")) if pPr is not None else None
     if jc is None:
-        return "right" if bidi else None
+        # Without a w:jc a bidi paragraph starts on the right and an LTR
+        # paragraph on the left.  The spec's default body alignment is
+        # justify, so the reader must state "left" explicitly to keep an
+        # ordinary Word paragraph left-aligned on a rebuild.
+        return "right" if bidi else "left"
     val = jc.get(qn("w:val"))
     if val in ("left", "start"):
         return "right" if bidi else "left"

@@ -398,7 +398,7 @@ def _code_html(block: TextBlock, ctx: _Direction, section_font: str) -> str:
     lines are joined with <br> and their spaces become &nbsp;."""
     text = block.text or "".join(r.text for r in block.runs)
     direction = ctx.of(text, block.direction)
-    align = ctx.align(block.align, direction)
+    align = ctx.align(block.align, direction, body=False)
     styles = [
         f"font-family:{_CODE_STACK}",
         "font-size:9.5pt",
@@ -425,7 +425,8 @@ def _text_block_html(block: TextBlock, ctx: _Direction, section_font: str,
                      image_names: dict[str, str] | None = None) -> str:
     text = block.text or "".join(r.text for r in block.runs)
     direction = ctx.of(text, block.direction)
-    align = ctx.align(block.align, direction)
+    body_text = not (block.is_heading or block.kind in ("title", "code"))
+    align = ctx.align(block.align, direction, body=body_text)
     styles = _paragraph_styles(block, ctx, section_font)
     styles.append(f"text-align:{align}")
     if block.page_break_before:
@@ -465,7 +466,7 @@ def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
                     number: int, image_names: dict[str, str] | None = None) -> str:
     direction = ctx.of(block.text or "".join(r.text for r in block.runs),
                        block.direction)
-    align = ctx.align("auto", direction)
+    align = ctx.align(block.align, direction, body=False)
     marker = _list_marker_html(block, direction, ctx.spec, number)
     styles = _paragraph_styles(block, ctx, section_font)
     styles = [s for s in styles if not s.startswith("margin:")]
@@ -549,7 +550,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
             if is_header:
                 align = "center"
             elif col_align and col_align != "auto":
-                align = ctx.align(col_align, direction)
+                align = ctx.align(col_align, direction, body=False)
             elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = ctx.spec.defaults.align
             else:
@@ -756,7 +757,7 @@ def _hf_box_html(spec: DocumentSpec, text: str, align: str, size_pt: float,
         return ""
     ctx = _Direction(spec)
     direction = ctx.of(text, direction_hint)
-    align_v = ctx.align(align, direction)
+    align_v = ctx.align(align, direction, body=False)
     if runs:
         body = _hf_runs_html(runs, direction, spec)
     else:

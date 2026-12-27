@@ -436,7 +436,8 @@ def test_forced_ltr_direction_survives_roundtrip(tmp_path):
     # alignment in the file and is read back as the default.
     assert back["blocks"][0].get("align") in (None, "left")
     assert back["blocks"][1]["direction"] == "rtl"
-    assert back["blocks"][1]["align"] == "right"
+    # Body text defaults to justified in both writers.
+    assert back["blocks"][1]["align"] == "justify"
 
 
 def test_image_roundtrip_adds_no_extra_paragraph(tmp_path, examples_dir):

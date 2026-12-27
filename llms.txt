@@ -45,7 +45,10 @@ PyMuPDF code.
    Need a starting point? `virasta new --list` and `virasta new TEMPLATE -o DIR`
    (thesis, article, letter, cv, report, invoice, proforma, memo, proposal,
    minutes, sop). Paper metadata: `authors`/`affiliations`/`abstract`/
-   `keywords`/`funding`/`competing_interests`/`data_availability`; use
+   `keywords`/`funding`/`competing_interests`/`data_availability`; body
+   paragraphs (and cover abstract/keywords) are justified by default
+   (`align: auto`; headings, lists, code and table cells stay start-aligned;
+   override with `align:`); use
    `> [!THEOREM]`/`[!TIP]`/`[!EXAMPLE]`/`[!WARNING]` callout boxes, fenced
    `chart` JSON for data charts and fenced `invoice` JSON for computed
    invoices/proformas (amount in words).

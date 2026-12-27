@@ -1010,14 +1010,15 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         rtl_doc = spec.page.rtl or spec.defaults.direction == "rtl"
         base = spec.defaults.size_pt
         cover_parts = [
-            (meta.get("title", ""), "title", (base * 2.2), 0, 16, False),
-            (meta.get("subject", ""), "paragraph", (base * 1.4), 0, 10, False),
-            (meta.get("institution", ""), "paragraph", (base * 1.2), 0, 10, False),
+            (meta.get("title", ""), "title", (base * 2.2), 0, 16, False, "center"),
+            (meta.get("subject", ""), "paragraph", (base * 1.4), 0, 10, False, "center"),
+            (meta.get("institution", ""), "paragraph", (base * 1.2), 0, 10, False, "center"),
         ]
         if spec.authors:
             names = "، ".join(a["name"] for a in spec.authors) if rtl_doc else \
                 ", ".join(a["name"] for a in spec.authors)
-            cover_parts.append((names, "paragraph", base * 1.15, 20, 6, False))
+            cover_parts.append((names, "paragraph", base * 1.15, 20, 6, False,
+                                "center"))
             affiliation_lines: list[str] = []
             for author in spec.authors:
                 for aff in author.get("affiliations", []):
@@ -1027,7 +1028,7 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 if aff not in affiliation_lines:
                     affiliation_lines.append(aff)
             for line in affiliation_lines:
-                cover_parts.append((line, "paragraph", base, 0, 4, False))
+                cover_parts.append((line, "paragraph", base, 0, 4, False, "center"))
             corresponding = [a["email"] for a in spec.authors
                              if a.get("corresponding") and a.get("email")]
             if not corresponding:
@@ -1036,28 +1037,30 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 label = ("رایانامهٔ نویسندهٔ مسئول" if rtl_doc
                          else "Corresponding author")
                 cover_parts.append((f"{label}: {email}", "paragraph", base * 0.95,
-                                    4, 4, False))
+                                    4, 4, False, "center"))
             for author in spec.authors:
                 if author.get("orcid"):
                     cover_parts.append((f"ORCID: {author['orcid']}", "paragraph",
-                                        base * 0.9, 0, 2, False))
+                                        base * 0.9, 0, 2, False, "center"))
         else:
             cover_parts.append((meta.get("author", ""), "paragraph", base * 1.1,
-                                20, 6, False))
-        cover_parts.append((meta.get("date", ""), "paragraph", base, 6, 6, False))
+                                20, 6, False, "center"))
+        cover_parts.append((meta.get("date", ""), "paragraph", base, 6, 6, False,
+                            "center"))
         if spec.abstract:
             cover_parts.append((labels["abstract"], "paragraph", base * 1.15,
-                                16, 4, True))
-            cover_parts.append((spec.abstract, "paragraph", base, 0, 8, False))
+                                16, 4, True, "center"))
+            cover_parts.append((spec.abstract, "paragraph", base, 0, 8, False,
+                                "justify"))
         if spec.keywords:
             sep = "، " if rtl_doc else ", "
             cover_parts.append((f"{labels['keywords']}: {sep.join(spec.keywords)}",
-                                "paragraph", base, 4, 6, False))
-        for text, kind, size, before, after, bold in cover_parts:
+                                "paragraph", base, 4, 6, False, "justify"))
+        for text, kind, size, before, after, bold, align in cover_parts:
             if not text:
                 continue
             cover_blocks.append(TextBlock(
-                kind=kind, text=text, runs=[Run(text=text)], align="center",
+                kind=kind, text=text, runs=[Run(text=text)], align=align,
                 bold=bold, size_pt=size, space_before_pt=before,
                 space_after_pt=after))
         cover_blocks.append(PageBreakBlock())

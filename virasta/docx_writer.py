@@ -218,13 +218,19 @@ class _Ctx:
             return "rtl"
         return detect_direction(text, default=base)
 
-    def align(self, align: str, direction: str) -> str:
-        """Resolve 'auto'/'start'/'end' to a *visual* alignment."""
+    def align(self, align: str, direction: str, *, body: bool = True) -> str:
+        """Resolve 'auto'/'start'/'end' to a *visual* alignment.
+
+        ``auto`` is justified for body text (last line on the start edge) and
+        start-aligned for structural blocks (``body=False``: headings, titles,
+        lists, code, table cells).  An explicit ``defaults.align`` overrides
+        both.
+        """
         if align == "auto":
             if self.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = self.spec.defaults.align
             else:
-                align = "right" if direction == "rtl" else "left"
+                align = "justify" if body else "start"
         if align == "start":
             return "right" if direction == "rtl" else "left"
         if align == "end":
@@ -684,7 +690,9 @@ def add_text_block(doc, block: TextBlock, ctx: _Ctx, container=None) -> None:
     text = block.text or "".join(r.text for r in block.runs)
     direction = ctx.direction(text, block.direction)
     rtl = direction == "rtl"
-    align = ctx.align(block.align, direction)
+    body_text = not (block.is_heading or block.kind in ("title", "code")
+                     or block.list_kind)
+    align = ctx.align(block.align, direction, body=body_text)
 
     if block.is_heading:
         style = f"Heading {min(block.level or 1, 6)}"
@@ -916,7 +924,7 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
     size = block.size_pt or ctx.spec.defaults.size_pt
     font_family = fontlib.canonical_family(block.font or ctx.spec.defaults.font)
     latin_family = fontlib.canonical_family(ctx.spec.defaults.latin_font or font_family)
-    cell_align = ctx.align(block.align, direction)
+    cell_align = ctx.align(block.align, direction, body=False)
     if cell_align == "justify":
         cell_align = "right" if direction == "rtl" else "left"
 
@@ -953,7 +961,7 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             if is_header:
                 jc = WD_ALIGN_PARAGRAPH.CENTER
             else:
-                effective = ctx.align(col_align or "auto", direction)
+                effective = ctx.align(col_align or "auto", direction, body=False)
                 jc = _visual_align(effective, cell_rtl)
             if jc is not None:
                 p.alignment = jc
@@ -1363,7 +1371,7 @@ def _add_header_footer(section, spec: DocumentSpec, ctx: _Ctx) -> None:
         for idx, line in enumerate(lines):
             text = line.text or "".join(r.text for r in line.runs)
             direction = ctx.direction(text, line.direction)
-            align = ctx.align(line.align or content.align, direction)
+            align = ctx.align(line.align or content.align, direction, body=False)
             if idx == 0 and container.paragraphs:
                 p = container.paragraphs[0]
             else:
@@ -1377,7 +1385,7 @@ def _add_header_footer(section, spec: DocumentSpec, ctx: _Ctx) -> None:
     def fill_numbers(container, numbers: PageNumbers):
         text_sample = numbers.format.replace("{page}", "1").replace("{total}", "1")
         direction = ctx.direction(text_sample, numbers.direction)
-        align = ctx.align(numbers.align, direction)
+        align = ctx.align(numbers.align, direction, body=False)
         p = container.add_paragraph()
         pPr = p._p.get_or_add_pPr()
         if direction == "rtl":

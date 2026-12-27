@@ -116,13 +116,18 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 | Captions, numbering, cross references | `![کپشن](img.png){width=80mm #fig1}`, `: کپشن جدول {#tbl1}`, `@fig1` / `@tbl1` / `@eq1` |
 | Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`); DOCX uses native Word OMML by default (`equations: omml\|image`, image fallback with warning) |
 | Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` or `csl: style.csl` (CSL subset; samples `examples/ieee.csl`, `apa.csl`) |
-| Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
+| Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align` (body default `justify`; headings/lists/code/tables start), `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
 | Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman` / `sections` + `<!-- section: name -->` (Roman/arabic page numbers), `{{index:term}}` + `index` (topic index), `equations: omml\|image`, `tagged: true\|false` |
 | Placeholders | `{{name}}` with `--data` (JSON file, inline, stdin, `key=value`, or array → batch) |
 | Images | `width`, `height`, `align`, `alt`; aspect ratio always kept |
 | Callouts | `> [!NOTE\|TIP\|WARNING\|EXAMPLE\|DEFINITION\|THEOREM\|KEY\|OBJECTIVE\|EXERCISE\|SUMMARY] Title` |
 | Charts | fenced ```` ```chart ```` JSON (`bar`/`line`/`pie`; falls back to a table without matplotlib) |
 | Invoices | fenced ```` ```invoice ```` JSON (computed totals, tax, discount, amount in words) |
+
+Body paragraphs (and cover abstracts/keywords) are justified by default in
+both RTL and LTR documents (`align: auto` → `justify`; last line on the start
+edge); headings, lists, code and table cells stay start-aligned, table headers
+centred. Set `align` on any block or `defaults.align` to override.
 
 ### Paper metadata, chapters and back matter
 

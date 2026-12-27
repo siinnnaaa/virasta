@@ -66,7 +66,7 @@ table_caption: below          # below | above (default: below, Persian standard)
 size: A4                      # A3 A4 A5 B5 Letter Legal, or "210x297"
 landscape: true
 margin: 20                    # or "20,25,20,25" = top,right,bottom,left
-font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align
+font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align  # default align: justify
 header: متن سربرگ             # footer too; containing {page}/{total} = page numbers
 page_numbers: "صفحه {page} از {total}"    # or true
 digits: fa                    # fa|en for page numbers; quotes: true; lists: native
@@ -209,12 +209,16 @@ bibliography before any writer runs, so DOCX, Chrome PDF and lite PDF always
 agree.  Warnings cover duplicate labels, unknown `@label`s, citations with no
 `refs:`, missing citation keys, and equations without matplotlib.
 
-Persian layout standard (all three writers): an RTL document keeps RTL
-paragraph direction for every block, including mixed Persian/English sentences
-and Latin-only headings such as «۶-۳ IPv6», so mixed text stays readable and
-right-aligned; set `direction: ltr` on a single block to override.  Table
-captions sit below the table, header cells are centred, body cells are
-right-aligned (start) and vertically centred, and column widths are computed
+Layout standard (all three writers): body paragraphs are **justified** by
+default in both RTL and LTR documents (`align: auto` → `justify`; the last
+line stays on the start edge).  Headings, titles, list items, code blocks and
+table body cells stay start-aligned (right in RTL, left in LTR), table header
+cells are centred, and table captions sit below the table; cover-page abstract
+and keywords are justified too.  Set `align: left|right|center` on a block (or
+`defaults.align`) to override.  An RTL document keeps RTL paragraph direction
+for every block, including mixed Persian/English sentences and Latin-only
+headings such as «۶-۳ IPv6», so mixed text stays readable; set
+`direction: ltr` on a single block to override.  Column widths are computed
 from content so Latin terms in parentheses do not break awkwardly.  A number
 followed by a Latin unit is joined as one LTR token with ASCII digits
 («۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and

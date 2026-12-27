@@ -26,7 +26,9 @@ or raw OOXML code.
    captions; `glossary`/`abbreviations` add back-matter tables; `columns: 2`
    or `style: journal` gives two-column layout in Chrome/DOCX (lite warns);
    `csl: style.csl` (subset, inline XML allowed; samples `examples/ieee.csl`,
-   `apa.csl`) overrides `citation_style`; `front_matter_roman: true` or
+   `apa.csl`) overrides `citation_style`; body paragraphs are justified by
+   default (`align: auto`; headings, lists, code and table cells stay
+   start-aligned); `front_matter_roman: true` or
    `sections:` + `<!-- section: name -->` markers give Roman/arabic page
    sections; `{{index:term}}` markers generate a topic index; `equations: omml`
    (default) writes native Word math for the supported LaTeX subset, falling

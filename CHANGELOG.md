@@ -10,6 +10,14 @@ during development; the package, CLI and skill are all `virasta`.
 
 ### Core document engine
 
+* **Justified body text by default:** all three writers (DOCX, Chrome PDF and
+  lite PDF) resolve `align: auto` on body paragraphs to `justify` in both RTL
+  and LTR documents (last line on the start edge); headings, titles, list
+  items, code blocks and table body cells stay start-aligned, table header
+  cells are centred, and cover-page abstracts/keywords are justified.  Set
+  `align` on a block or `defaults.align` to override; `read-docx` keeps
+  untagged LTR paragraphs explicitly left-aligned so roundtrips preserve their
+  alignment.
 * **Markdown → DOCX + PDF** (`virasta build doc.md -o doc.docx -o doc.pdf`)
   with flat front matter, auto RTL detection, headings, inline formatting,
   nested lists, pipe tables with widths, quotes, code fences, rules, page

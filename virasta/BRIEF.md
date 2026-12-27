@@ -8,6 +8,7 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 - One compact JSON line per command; exit `0` ok, `2` bad input (`message` says what to change), `1` bug.
 - Results go to files (`-o`); read commands print content only without `-o`.
 - Always surface `warnings`. Never guess a document's contents: `docx outline`, `pdf info`, `pdf extract` first.
+- Layout rule: body paragraphs are justified by default (`align: auto`); headings, titles, lists, code and table cells are start-aligned (right in RTL), table headers centred. Override with `align:` on a block.
 - On Windows PowerShell: inline JSON loses quotes → pass JSON via `-`, a file, or `key=value,key=value`; for Persian stdin set `$OutputEncoding = [Text.Encoding]::UTF8`.
 
 ## Markdown → DOCX + PDF
