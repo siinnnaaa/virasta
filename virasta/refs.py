@@ -31,8 +31,12 @@ from .model import (
     DocumentSpec,
     EquationBlock,
     ImageBlock,
+    IndexBlock,
+    IndexEntry,
     PageBreakBlock,
     Run,
+    SectionBreakBlock,
+    SpecError,
     TableBlock,
     TextBlock,
     TocBlock,
@@ -65,6 +69,7 @@ def labels_for(spec: DocumentSpec) -> dict[str, str]:
         "declarations": "بیانیه‌ها" if rtl else "Declarations",
         "glossary": "واژه‌نامه" if rtl else "Glossary",
         "abbreviations": "فهرست اختصارات" if rtl else "List of Abbreviations",
+        "index": "نمایه" if rtl else "Index",
     }
     for key, value in spec.labels.items():
         if value:
@@ -1066,4 +1071,130 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 position += 1
             spec.blocks[position:position] = generated
 
+    _resolve_page_sections(spec)
+    _resolve_index(spec, labels)
     return warnings
+
+
+def _resolve_index(spec: DocumentSpec, labels: dict[str, str]) -> None:
+    """Collect ``{{index:term}}`` runs and append the generated IndexBlock."""
+    from .text import fold_for_match
+
+    display: dict[str, str] = {}
+    block_terms: dict[int, list[str]] = {}
+    for index, block in enumerate(spec.blocks):
+        if not isinstance(block, TextBlock):
+            continue
+        for run in block.runs:
+            if not run.index:
+                continue
+            term = run.index.strip()
+            if not term:
+                continue
+            norm = fold_for_match(term)
+            display.setdefault(norm, term)
+            block_terms.setdefault(index, [])
+            if norm not in block_terms[index]:
+                block_terms[index].append(norm)
+    if not block_terms:
+        return
+    spec.index = True
+    section_anchor = {sec["start"]: f"__vsec-{i + 1}"
+                      for i, sec in enumerate(spec.page_sections)}
+    term_anchors: dict[str, list[str]] = {}
+    counter = 0
+    for block_index in sorted(block_terms):
+        anchor = section_anchor.get(block_index)
+        if anchor is None:
+            counter += 1
+            anchor = f"idx-{counter}"
+        setattr(spec.blocks[block_index], "index_anchor", anchor)
+        for norm in block_terms[block_index]:
+            term_anchors.setdefault(norm, []).append(anchor)
+    entries = [
+        IndexEntry(term=display[norm], anchors=term_anchors[norm])
+        for norm in sorted(term_anchors, key=lambda n: (n, display[n]))
+    ]
+    spec.blocks.append(IndexBlock(entries=entries, title=labels["index"]))
+
+
+def _resolve_page_sections(spec: DocumentSpec) -> None:
+    """Turn section markers / ``front_matter_roman`` into ``page_sections``.
+
+    Every entry is ``{"start", "name", "numbering", "restart"}`` where
+    ``start`` indexes into the final ``spec.blocks``.  Marker blocks are
+    removed from the document so writers never see them.
+    """
+    blocks = spec.blocks
+    definitions = {s["name"]: s for s in spec.sections}
+    markers = [(index, block.name) for index, block in enumerate(blocks)
+               if isinstance(block, SectionBreakBlock)]
+    for _index, name in markers:
+        if name not in definitions:
+            raise SpecError(
+                f"section marker 'section: {name}' has no definition; add "
+                f"sections: [{{name: \"{name}\", numbering: \"roman\" or "
+                "\"arabic\"}}] to the front matter/spec", "sections")
+    if not markers and not spec.sections and not spec.front_matter_roman:
+        spec.page_sections = []
+        return
+
+    def entry(start: int, definition: dict) -> dict:
+        return {"start": start, "name": definition["name"],
+                "numbering": definition.get("numbering", "arabic"),
+                "restart": definition.get("restart")}
+
+    out: list[dict] = []
+    if markers:
+        ordered: list[tuple[int, str]] = []
+        kept = []
+        for block in blocks:
+            if isinstance(block, SectionBreakBlock):
+                index = len(kept)
+                if ordered and ordered[-1][0] == index:
+                    ordered[-1] = (index, block.name)
+                else:
+                    ordered.append((index, block.name))
+            else:
+                kept.append(block)
+        spec.blocks = blocks = kept
+        if ordered and ordered[0][0] == 0:
+            out.append(entry(0, definitions[ordered[0][1]]))
+            ordered = ordered[1:]
+        else:
+            used = {name for _, name in ordered}
+            unused = [s for s in spec.sections if s["name"] not in used]
+            if spec.front_matter_roman:
+                pick = {"name": "front", "numbering": "roman", "restart": 1}
+            elif "front" in definitions and "front" not in used:
+                pick = definitions["front"]
+            elif unused:
+                pick = unused[0]
+            else:
+                pick = {"name": "start", "numbering": "arabic", "restart": None}
+            out.append(entry(0, pick))
+        for start, name in ordered:
+            out.append(entry(max(start, out[-1]["start"]), definitions[name]))
+    elif spec.front_matter_roman:
+        body_start = None
+        for index, block in enumerate(blocks):
+            if (isinstance(block, TextBlock) and block.kind == "heading"
+                    and (block.level or 1) == 1 and not block.unnumbered):
+                body_start = index
+                break
+        if body_start is None:
+            out.append({"start": 0, "name": "front", "numbering": "roman",
+                        "restart": 1})
+        elif body_start > 0:
+            out.append({"start": 0, "name": "front", "numbering": "roman",
+                        "restart": 1})
+            out.append({"start": body_start, "name": "body",
+                        "numbering": "arabic", "restart": 1})
+    elif spec.sections:
+        if len(spec.sections) == 1:
+            out.append(entry(0, spec.sections[0]))
+        else:
+            raise SpecError(
+                "sections with several entries needs '<!-- section: NAME -->' "
+                "markers in the text, or front_matter_roman: true", "sections")
+    spec.page_sections = out

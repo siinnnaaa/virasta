@@ -23,6 +23,7 @@ from .model import (
     DocumentSpec,
     EquationBlock,
     ImageBlock,
+    IndexBlock,
     PageBreakBlock,
     PageSpec,
     SpacerBlock,
@@ -30,6 +31,7 @@ from .model import (
     TextBlock,
     TocBlock,
     block_spans_columns,
+    page_number_labels,
 )
 from .images import image_align, image_size_mm
 from .refs import callout_style, caption_text, localize_digits
@@ -604,6 +606,33 @@ def _toc_html(block: TocBlock, ctx: _Direction, spec: DocumentSpec) -> str:
             + "".join(rows) + "</table>")
 
 
+def _index_html(block: IndexBlock, ctx: _Direction, spec: DocumentSpec) -> str:
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    direction = "rtl" if rtl else "ltr"
+    title_size = max(spec.defaults.size_pt + 3, 15.0)
+    title = (f'<div dir="{direction}" style="font-size:{title_size:.1f}pt;'
+             f'font-weight:700;margin:14pt 0 8pt 0;break-after:avoid">'
+             f'{esc(block.title)}</div>')
+    if not block.entries:
+        return title
+    sep = "، " if rtl else ", "
+    rows = []
+    for entry in block.entries:
+        pages = sep.join(localize_digits(spec, str(page))
+                         for page in (entry.pages or []))
+        rows.append(
+            f'<tr style="break-inside:avoid">'
+            f'<td style="padding:1.5pt 0;text-align:{("right" if rtl else "left")}">'
+            f'{esc(entry.term)}</td>'
+            f'<td style="width:22%;padding:1.5pt 0;'
+            f'text-align:{("left" if rtl else "right")};direction:ltr">{esc(pages)}</td>'
+            "</tr>")
+    return (title + f'<table dir="{direction}" style="width:100%;'
+            f'border-collapse:collapse;'
+            f'font-size:{max(spec.defaults.size_pt - 0.5, 8.0):g}pt;'
+            f'margin:0 0 8pt 0">' + "".join(rows) + "</table>")
+
+
 def _sniff_mime(data: bytes) -> str:
     if data.startswith(b"\x89PNG"):
         return "image/png"
@@ -641,6 +670,9 @@ table {{ border-spacing:0; }}
 img {{ max-width:100%; }}
 hr {{ border:0; border-top:0.75pt solid #cccccc; margin:8pt 0; }}
 .pb {{ break-after:page; height:0; }}
+.secmark {{ display:inline-block; width:1px; height:1px; overflow:hidden;
+            color:transparent; font-size:1px; line-height:1px;
+            text-decoration:none; }}
 {columns_css}"""
 
 
@@ -678,10 +710,23 @@ def render_html(spec: DocumentSpec) -> str:
                 in_cols = True
             body.append(fragment)
 
+    section_at = {sec["start"]: idx for idx, sec in enumerate(spec.page_sections)}
     i = 0
     while i < len(blocks):
         block = blocks[i]
         span = i <= cover_end or block_spans_columns(block, spec)
+        sec_idx = section_at.get(i)
+        if sec_idx is not None:
+            if i > 0 and not isinstance(blocks[i - 1], PageBreakBlock):
+                emit('<div class="pb"></div>', True)
+            emit(f'<a id="__vsec-{sec_idx + 1}" '
+                 f'href="#__vsec-{sec_idx + 1}" class="secmark">&#8203;</a>',
+                 True)
+        idx_anchor = getattr(block, "index_anchor", None)
+        if idx_anchor and not idx_anchor.startswith("__vsec-"):
+            emit(f'<a id="{html.escape(idx_anchor, quote=True)}" '
+                 f'href="#{html.escape(idx_anchor, quote=True)}" '
+                 'class="secmark">&#8203;</a>', span)
         if isinstance(block, TextBlock) and block.list_kind:
             emit(_list_item_html(block, ctx, section_font,
                                  numbers.number(block)), span)
@@ -698,6 +743,8 @@ def render_html(spec: DocumentSpec) -> str:
             fragment = _equation_html(block, spec)
         elif isinstance(block, TocBlock):
             fragment = _toc_html(block, ctx, spec)
+        elif isinstance(block, IndexBlock):
+            fragment = _index_html(block, ctx, spec)
         elif isinstance(block, PageBreakBlock):
             fragment = '<div class="pb"></div>'
         elif isinstance(block, SpacerBlock):
@@ -726,18 +773,22 @@ def render_html(spec: DocumentSpec) -> str:
 # ---------------------------------------------------------------------------
 
 
-def render_chrome_html(spec: DocumentSpec, page_count: int) -> str | None:
+def render_chrome_html(spec: DocumentSpec, page_count: int,
+                       section_pages: list[int] | None = None) -> str | None:
     """Build a one-page-per-document-page sheet with header/footer content.
 
     Chrome cannot print CSS margin boxes, so the header/footer are rendered as
     normal absolutely positioned elements on their own pages and then
-    composited into the page margins with PyMuPDF.
+    composited into the page margins with PyMuPDF.  *section_pages* are the
+    1-based physical pages where each ``spec.page_sections`` entry starts.
     """
     hdr = spec.header
     ftr = spec.footer
     pn = spec.page_numbers
     if not (hdr or ftr or (pn and pn.enabled)):
         return None
+    labels = (page_number_labels(spec, section_pages, page_count)
+              if spec.page_sections and section_pages else None)
 
     w = spec.page.width_mm
     h = spec.page.height_mm
@@ -815,7 +866,9 @@ def render_chrome_html(spec: DocumentSpec, page_count: int) -> str | None:
                     line_size(line, ftr), line.color or ftr.color, top, w,
                     direction_hint=line.direction, runs=line.runs))
         if pn and pn.enabled and (n > 1 or pn.show_on_first_page):
-            text = pn.format.replace("{page}", str(n)).replace("{total}", str(page_count))
+            page_token, total_token = (labels[n - 1] if labels
+                                       else (str(n), str(page_count)))
+            text = pn.format.replace("{page}", page_token).replace("{total}", total_token)
             if pn.digits == "fa":
                 text = to_persian_digits(text)
             content.append(_hf_inner(spec, text, pn.align, pn.size_pt, pn.color,

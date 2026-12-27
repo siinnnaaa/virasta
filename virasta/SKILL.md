@@ -26,7 +26,9 @@ or raw OOXML code.
    captions; `glossary`/`abbreviations` add back-matter tables; `columns: 2`
    or `style: journal` gives two-column layout in Chrome/DOCX (lite warns);
    `csl: style.csl` (subset, inline XML allowed; samples `examples/ieee.csl`,
-   `apa.csl`) overrides `citation_style`.
+   `apa.csl`) overrides `citation_style`; `front_matter_roman: true` or
+   `sections:` + `<!-- section: name -->` markers give Roman/arabic page
+   sections; `{{index:term}}` markers generate a topic index.
    **Rich blocks:** `> [!TIP]`/`[!THEOREM]`/`[!EXAMPLE]`/`[!WARNING]`/… callout
    boxes; fenced `invoice` JSON (invoice/proforma with computed totals and
    amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs

@@ -81,6 +81,9 @@ citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name
 csl: ieee.csl                 # CSL subset file (overrides citation_style); examples/ieee.csl, apa.csl
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
+front_matter_roman: true      # Roman front matter, Arabic body from first numbered chapter
+sections: [{"name": "front", "numbering": "roman"}, {"name": "body", "numbering": "arabic", "restart": 1}]
+index: true                   # topic index at the end (auto-enabled by {{index:term}} markers)
 ```
 Paper metadata (any JSON value may span several lines after its `key:`):
 ```
@@ -121,13 +124,31 @@ genre, DOI, URL, year/issued; `prefix`, `suffix`, `quotes`, `text-case`),
 terms and month/day dates are outside the subset and fail with the element
 path (exit 2); working samples are `examples/ieee.csl` and `examples/apa.csl`.
 
+Page sections: a marker line `<!-- section: NAME -->` starts a new page and
+uses the properties of `sections: [{name, numbering, restart}]` (`numbering`:
+`arabic`, `roman`, `upper-roman`; `restart`: page number, `true` = 1, or
+`false` = continue).  The first part before any marker uses `front` (or the
+first unused definition); `front_matter_roman: true` is the shortcut that
+splits automatically at the first level-1 heading not marked unnumbered, with
+Roman front matter and Arabic body from 1.  `{#id .unnumbered}` on a heading
+keeps it out of heading numbering and the auto split.  Page numbers use the
+section format and `{total}` is the page count of the current section.
+Chrome, DOCX (`w:pgNumType` + `SECTIONPAGES`) and lite all support it.
+
+Topic index: wrap terms as `{{index:term}}` in text (the term is printed
+normally and collected); the index is generated at the end (after references
+and glossary) as an unnumbered heading (`labels.index`, default «نمایه»/Index)
+with terms sorted and their page numbers; `index: true` is optional because
+markers enable it.  DOCX uses PAGEREF fields and bookmarks (Word fills the
+pages; fields refresh on open).
+
 Two-column layout: `columns: 2` (or `style: journal`) lays paragraphs,
 headings, lists, callouts and small tables in two columns in Chrome/Edge and
 DOCX; the title, cover, code blocks, tables with 4+ columns and wide figures
 span the full width.  The `lite` engine does not support columns: it stays
 single-column and reports a warning (use Chrome/Edge for submission PDFs).
 
-Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs ·
+Body syntax: `#`…`######` headings (optional `{#sec-id}` label, `{#sec-id .unnumbered}`) · paragraphs ·
 `**bold**` `*italic*` `_italic_` `~~strike~~` `` `code` `` `[text](url)`
 `<u>underline</u>` `<sup>1</sup>` `<sub>2</sub>` `<br>` · hard line break =
 two trailing spaces · `-` `*` `+` bullets · `1.` / `1)` numbers (Persian

@@ -50,16 +50,18 @@ from .model import (
     DocumentSpec,
     EquationBlock,
     ImageBlock,
+    IndexBlock,
     PageBreakBlock,
     SpacerBlock,
     TableBlock,
     TextBlock,
     TocBlock,
     load_spec,
+    page_number_labels,
     parse_spec,
 )
 from .pdf_writer import (RenderError, _font_warnings, apply_outline,
-                         fill_toc_pages)
+                         fill_toc_pages, lite_marker_pages)
 from .refs import callout_style, caption_text, localize_digits
 from .text import segment_runs, to_persian_digits
 from .version import __version__
@@ -667,6 +669,41 @@ def _toc_html(block: TocBlock, ctx: _Direction, spec: DocumentSpec) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _index_html(block: IndexBlock, ctx: _Direction, spec: DocumentSpec) -> str:
+    rtl = spec.page.rtl or spec.defaults.direction == "rtl"
+    direction = "rtl" if rtl else "ltr"
+    cs_family = _css_family(spec.defaults.font)
+    title_size = max(spec.defaults.size_pt + 3, 15.0)
+    title = (f'<div dir="{direction}" style="font-size:{title_size:.1f}pt;'
+             f'font-weight:bold;margin:14pt 0 8pt 0;font-family:{cs_family}">'
+             f'{_esc(block.title)}</div>')
+    if not block.entries:
+        return title
+    size = max(spec.defaults.size_pt - 0.5, 8.0)
+    sep = "، " if rtl else ", "
+    widths = [78, 22]
+    cols = list(widths)[::-1] if rtl else list(widths)
+    parts = [title, f'<table style="width:100%;border-collapse:collapse;'
+             f'font-size:{size:g}pt;font-family:{cs_family};margin:0 0 8pt 0">',
+             "<colgroup>"]
+    for w in cols:
+        parts.append(f'<col style="width:{w}%">')
+    parts.append("</colgroup>")
+    for entry in block.entries:
+        pages = sep.join(_esc(localize_digits(spec, str(page)))
+                         for page in (entry.pages or []))
+        term_td = (f'<td dir="{direction}" style="padding:1.5pt 0;'
+                   f'text-align:{"right" if rtl else "left"}">'
+                   f'{_esc(entry.term)}</td>')
+        pages_td = (f'<td dir="ltr" style="padding:1.5pt 0;'
+                    f'text-align:{"left" if rtl else "right"}">'
+                    f'{pages}</td>')
+        cells = [pages_td, term_td] if rtl else [term_td, pages_td]
+        parts.append("<tr>" + "".join(cells) + "</tr>")
+    parts.append("</table>")
+    return "".join(parts)
+
+
 def _hf_runs_html(runs, direction: str, spec: DocumentSpec) -> str:
     out: list[str] = []
     for run in runs:
@@ -783,11 +820,14 @@ def _hf_plan(spec: DocumentSpec):
 
 
 def _draw_header_footer(doc: pymupdf.Document, spec: DocumentSpec,
-                        fonts: _FontSet, page_count: int) -> None:
+                        fonts: _FontSet, page_count: int,
+                        section_pages: list[int] | None = None) -> None:
     (hdr, ftr, pn, header_lines, footer_lines, header_tops,
      footer_tops, pn_top, pn_header, pn_footer) = _hf_plan(spec)
     if not (hdr or ftr or (pn and pn.enabled)):
         return
+    labels = (page_number_labels(spec, section_pages, page_count)
+              if spec.page_sections and section_pages else None)
     w = spec.page.width_mm
     css = "\n".join(fonts.rules) + "\n* {margin:0;padding:0;}"
 
@@ -824,7 +864,9 @@ def _draw_header_footer(doc: pymupdf.Document, spec: DocumentSpec,
                                    direction_hint=line.direction, runs=line.runs)
                 put(page, box, top, line.size_pt or ftr.size_pt)
         if pn and pn.enabled and (n > 1 or pn.show_on_first_page):
-            text = pn.format.replace("{page}", str(n)).replace("{total}", str(page_count))
+            page_token, total_token = (labels[n - 1] if labels
+                                       else (str(n), str(page_count)))
+            text = pn.format.replace("{page}", page_token).replace("{total}", total_token)
             if pn.digits == "fa":
                 text = to_persian_digits(text)
             box = _hf_box_html(spec, text, pn.align, pn.size_pt, pn.color,
@@ -872,7 +914,22 @@ def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
     doc_dir = ctx.default
     body: list[str] = []
     numbers = _ListNumbers()
+    section_at = {sec["start"]: idx for idx, sec in enumerate(spec.page_sections)}
     for index, block in enumerate(spec.blocks):
+        sec_idx = section_at.get(index)
+        if sec_idx is not None:
+            if index > 0 and not isinstance(spec.blocks[index - 1], PageBreakBlock):
+                body.append('<div style="page-break-before:always"></div>')
+            body.append(
+                f'<a id="__vsec-{sec_idx + 1}" href="#__vsec-{sec_idx + 1}" '
+                'style="font-size:1pt;line-height:1pt;color:#ffffff;'
+                'text-decoration:none">&#8203;</a>')
+        idx_anchor = getattr(block, "index_anchor", None)
+        if idx_anchor and not idx_anchor.startswith("__vsec-"):
+            body.append(
+                f'<a id="{_esc(idx_anchor)}" href="#{_esc(idx_anchor)}" '
+                'style="font-size:1pt;line-height:1pt;color:#ffffff;'
+                'text-decoration:none">&#8203;</a>')
         if isinstance(block, TextBlock) and block.list_kind:
             body.append(_list_item_html(block, ctx, section_font,
                                         numbers.number(block), inline_images))
@@ -898,6 +955,8 @@ def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
             body.append(_equation_html(block, eq_name, ctx))
         elif isinstance(block, TocBlock):
             body.append(_toc_html(block, ctx, spec))
+        elif isinstance(block, IndexBlock):
+            body.append(_index_html(block, ctx, spec))
         elif isinstance(block, PageBreakBlock):
             body.append('<div style="page-break-before:always"></div>')
         elif isinstance(block, SpacerBlock):
@@ -987,7 +1046,14 @@ def build_pdf_lite(spec, out_path: str | Path, *,
         Path(keep_html).write_text(document, encoding="utf-8")
 
     page_count = doc.page_count
-    _draw_header_footer(doc, spec, fonts, page_count)
+    section_pages = None
+    if spec.page_sections:
+        markers = lite_marker_pages(doc, spec)
+        starts = [markers.get(f"__vsec-{i + 1}")
+                  for i in range(len(spec.page_sections))]
+        if all(start is not None for start in starts):
+            section_pages = [int(start) for start in starts]
+    _draw_header_footer(doc, spec, fonts, page_count, section_pages=section_pages)
 
     if metadata:
         doc.set_metadata({

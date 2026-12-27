@@ -203,6 +203,8 @@ class Run:
     cite: str | None = None
     math: str | None = None
     footnote: str | None = None
+    #: Topic-index term from ``{{index:term}}`` (resolved into an IndexBlock).
+    index: str | None = None
     #: Set on a run by the resolver: a rendered inline equation image.
     image: str | None = None
     width_mm: float | None = None
@@ -353,8 +355,34 @@ class TocBlock(Block):
 
 
 @dataclass
+class IndexEntry:
+    """One topic-index entry: its term, occurrence anchors and page numbers."""
+
+    term: str = ""
+    anchors: list[str] = field(default_factory=list)
+    pages: list[int] = field(default_factory=list)
+
+
+@dataclass
+class IndexBlock(Block):
+    """The generated topic index at the end of the document."""
+
+    entries: list[IndexEntry] = field(default_factory=list)
+    title: str = ""
+    kind: str = "index"
+
+
+@dataclass
 class PageBreakBlock(Block):
     kind: str = "page_break"
+
+
+@dataclass
+class SectionBreakBlock(Block):
+    """Start a new page-numbering section (resolved into ``page_sections``)."""
+
+    name: str = ""
+    kind: str = "section"
 
 
 @dataclass
@@ -527,6 +555,18 @@ class DocumentSpec:
     abbreviations: list[dict[str, str]] = field(default_factory=list)
     #: Where table captions go: ``"below"`` (Persian standard) or ``"above"``.
     table_caption: str = "below"
+    #: Named page-numbering sections from the spec (`sections`)
+    #: matched against ``<!-- section: NAME -->`` markers / section blocks.
+    sections: list[dict] = field(default_factory=list)
+    #: Computed by refs.resolve: ``[{start, name, numbering, restart}, ...]``
+    #: where ``start`` is a 0-based index into ``blocks``.  Empty means one
+    #: implicit section with the document's normal numbering.
+    page_sections: list[dict] = field(default_factory=list)
+    #: Shortcut: Roman front matter, Arabic body from the first numbered chapter.
+    front_matter_roman: bool = False
+    #: Generate a topic index from ``{{index:term}}`` markers (auto-enabled
+    #: when any marker exists).
+    index: bool = False
     warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
@@ -592,6 +632,8 @@ def _parse_run(raw: Any, path: str, norm: Normalization) -> Run:
         math=_str(d["math"], f"{path}.math", allow_empty=False) if d.get("math") else None,
         footnote=_str(d["footnote"], f"{path}.footnote", allow_empty=False)
         if d.get("footnote") else None,
+        index=_str(d["index"], f"{path}.index", allow_empty=False).strip()
+        if d.get("index") else None,
     )
     if run.superscript and run.subscript:
         _fail(path, "a run cannot be both superscript and subscript")
@@ -903,7 +945,7 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
                     {"paragraph", "heading", "quote", "code", "title", "callout",
                      "table", "image", "equation", "chart", "page_break",
                      "spacer", "divider", "bullets", "numbers", "ordered_list",
-                     "bullet_list", "invoice"},
+                     "bullet_list", "invoice", "section", "section_break"},
                     default="paragraph")
     if btype in ("paragraph", "heading", "quote", "code", "title", "callout"):
         return [_parse_text_block(d, path, norm)]
@@ -917,6 +959,9 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
         return [_parse_chart(d, path, norm)]
     if btype == "page_break":
         return [PageBreakBlock()]
+    if btype in ("section", "section_break"):
+        name = _str(d.get("name"), f"{path}.name", allow_empty=False).strip()
+        return [SectionBreakBlock(name=name)]
     if btype == "spacer":
         return [SpacerBlock(height_pt=_num(d.get("height_pt"), f"{path}.height_pt",
                                            default=12, minimum=0, maximum=2000))]
@@ -1069,7 +1114,7 @@ def block_spans_columns(block, spec: "DocumentSpec") -> bool:
     usable = page.width_mm - page.margins.left - page.margins.right
     gap = page.column_gap_mm
     col_w = max(10.0, (usable - gap * (page.columns - 1)) / page.columns)
-    if isinstance(block, (TocBlock, PageBreakBlock)):
+    if isinstance(block, (TocBlock, IndexBlock, PageBreakBlock)):
         return True
     if isinstance(block, TextBlock):
         return block.kind in ("title", "code")
@@ -1090,6 +1135,135 @@ def block_spans_columns(block, spec: "DocumentSpec") -> bool:
     if isinstance(block, ChartBlock):
         return bool(block.width_mm and block.width_mm > col_w)
     return False
+
+
+_SECTION_NUMBERING = {"arabic", "roman", "upper-roman"}
+
+
+def _parse_sections(raw: Any, path: str) -> list[dict]:
+    """Validate top-level ``sections``: named page-numbering sections."""
+    if raw is None:
+        return []
+    items: list[tuple[str | None, Any]] = []
+    if isinstance(raw, list):
+        items = [(None, item) for item in raw]
+    elif isinstance(raw, dict):
+        items = list(raw.items())
+    else:
+        _fail(path, "expected an array of {name, numbering, restart} objects "
+                    "or an object keyed by section name")
+    out: list[dict] = []
+    seen: set[str] = set()
+    for i, (key, item) in enumerate(items):
+        p = f"{path}[{i}]" if key is None else f"{path}.{key}"
+        d = _as_dict(item, p)
+        unknown = sorted(set(d) - {"name", "numbering", "restart"})
+        if unknown:
+            _fail(p, f"unknown key(s): {', '.join(unknown)}; "
+                     "valid keys: name, numbering, restart")
+        if key is not None:
+            name = key
+        else:
+            name = d.get("name")
+            if not isinstance(name, str) or not name.strip():
+                _fail(f"{p}.name", "section needs a non-empty name")
+            name = name.strip()
+        if name in seen:
+            _fail(p, f"duplicate section name {name!r}")
+        seen.add(name)
+        numbering = _choice(d.get("numbering"), f"{p}.numbering",
+                            _SECTION_NUMBERING, default="arabic")
+        restart_raw = d.get("restart")
+        restart: int | None = None
+        if restart_raw is not None:
+            if isinstance(restart_raw, bool):
+                restart = 1 if restart_raw else None
+            elif isinstance(restart_raw, int) and 1 <= restart_raw <= 100000:
+                restart = restart_raw
+            else:
+                _fail(f"{p}.restart",
+                      "expected a page number (integer >= 1), true or false")
+        out.append({"name": name, "numbering": numbering, "restart": restart})
+    return out
+
+
+_ROMAN_PAIRS = ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"),
+                (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+                (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"))
+
+
+def to_roman(number: int, *, upper: bool = False) -> str:
+    """Roman numeral for *number* (lowercase by default)."""
+    n = max(1, int(number))
+    out: list[str] = []
+    for value, letters in _ROMAN_PAIRS:
+        while n >= value:
+            out.append(letters)
+            n -= value
+    text = "".join(out)
+    return text.upper() if upper else text
+
+
+def page_number_labels(spec: "DocumentSpec",
+                       section_pages: list[int] | None,
+                       page_count: int) -> list[tuple[str, str]]:
+    """``(page_label, total_label)`` for every physical page (1-based).
+
+    *section_pages* holds the 1-based physical page where each entry of
+    ``spec.page_sections`` starts.  Arabic labels stay ASCII here; callers
+    apply the document digit policy afterwards.
+    """
+    if not spec.page_sections or not section_pages:
+        return [(str(n), str(page_count)) for n in range(1, page_count + 1)]
+    starts = list(section_pages)
+    labels: list[tuple[str, str]] = [("", "")] * page_count
+    counter = 0
+    for index, sec in enumerate(spec.page_sections):
+        start = max(1, int(starts[index])) if index < len(starts) else 1
+        end = (int(starts[index + 1]) - 1
+               if index + 1 < len(starts) and index + 1 < len(spec.page_sections)
+               else page_count)
+        end = min(max(end, start), page_count)
+        restart = sec.get("restart")
+        if index == 0:
+            counter = restart if isinstance(restart, int) and restart > 0 else 1
+        elif isinstance(restart, int) and restart > 0:
+            counter = restart
+        elif not counter:
+            counter = 1
+        total = str(max(1, end - start + 1))
+        numbering = sec.get("numbering", "arabic")
+        for page in range(start, end + 1):
+            if numbering == "roman":
+                label = to_roman(counter)
+            elif numbering == "upper-roman":
+                label = to_roman(counter, upper=True)
+            else:
+                label = str(counter)
+            labels[page - 1] = (label, total)
+            counter += 1
+    return [(label or str(i + 1), total or str(page_count))
+            for i, (label, total) in enumerate(labels)]
+
+
+def marker_anchors(spec: "DocumentSpec") -> list[str]:
+    """Anchor ids of hidden page markers in document order.
+
+    Includes one ``__vsec-N`` marker per page section and one ``idx-N`` marker
+    per block carrying index terms.  When an index block is also a page-section
+    start it reuses the section anchor so no two markers share a position.
+    """
+    section_at = {sec["start"]: f"__vsec-{i + 1}"
+                  for i, sec in enumerate(spec.page_sections)}
+    out: list[str] = []
+    for index, block in enumerate(spec.blocks):
+        section_anchor = section_at.get(index)
+        if section_anchor:
+            out.append(section_anchor)
+        anchor = getattr(block, "index_anchor", None)
+        if anchor and anchor != section_anchor and anchor not in out:
+            out.append(anchor)
+    return out
 
 
 def _parse_page_numbers(raw: Any, path: str) -> PageNumbers | None:
@@ -1355,7 +1529,8 @@ def _parse_normalization(raw: Any, path: str) -> Normalization:
 
 _LABEL_KEYS = ("figure", "table", "equation", "toc", "list_of_figures",
                "list_of_tables", "references", "footnotes", "abstract",
-               "keywords", "declarations", "glossary", "abbreviations")
+               "keywords", "declarations", "glossary", "abbreviations",
+               "index")
 
 
 def _parse_labels(raw: Any, path: str) -> dict[str, str]:
@@ -1557,6 +1732,10 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
                                        kind="abbreviations"),
         table_caption=_choice(raw.get("table_caption"), "table_caption",
                               {"above", "below"}, default="below"),
+        sections=_parse_sections(raw.get("sections"), "sections"),
+        front_matter_roman=_bool(raw.get("front_matter_roman"),
+                                 "front_matter_roman"),
+        index=_bool(raw.get("index"), "index"),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.

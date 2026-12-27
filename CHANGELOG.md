@@ -57,6 +57,19 @@ during development; the package, CLI and skill are all `virasta`.
   et-al, and/delimiter), `date` year parts and `sort`/`key`.  Macros,
   `choose`/`if`, locale terms and month/day dates fail with the element path
   (exit 2).  Samples: `examples/ieee.csl`, `examples/apa.csl`.
+* **Thesis page sections:** `sections: [{name, numbering, restart}]` with
+  `<!-- section: NAME -->` markers (Markdown) or `{type: section, name}`
+  blocks, and the `front_matter_roman: true` shortcut that splits at the
+  first non-unnumbered level-1 heading; `numbering` is `arabic`, `roman` or
+  `upper-roman`, `restart` is a page number / true / continue.  DOCX writes
+  `w:pgNumType` + `SECTIONPAGES`, Chrome and lite draw the matching section
+  labels and totals, every section starts on a new page, and `{total}` is the
+  page count of the current section.  Heading attributes may include
+  `{#id .unnumbered}`.
+* **Topic index:** `{{index:term}}` markers (or run field `index`) print the
+  term and collect it; an unnumbered «نمایه»/Index heading and table are
+  generated at the end with sorted terms and page numbers (DOCX uses PAGEREF
+  fields and bookmarks; Chrome/lite fill pages from rendered anchors).
 * **Two-column journal layout:** `columns: 2` (1–4) with `column_gap_mm` in
   front matter/spec, or the `style: journal` preset (A4, 2 columns, 6 mm gap,
   10 pt); Chrome prints CSS multi-columns, DOCX writes real `w:cols` sections

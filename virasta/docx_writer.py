@@ -43,6 +43,7 @@ from .model import (
     EquationBlock,
     HeaderFooter,
     ImageBlock,
+    IndexBlock,
     PageBreakBlock,
     PageNumbers,
     SpacerBlock,
@@ -767,6 +768,9 @@ def add_text_block(doc, block: TextBlock, ctx: _Ctx, container=None) -> None:
     _add_runs(p, block, ctx, direction, force_italic=block.kind == "quote")
     if block.is_heading and block.label:
         _wrap_bookmark(p, ctx, block.label)
+    index_anchor = getattr(block, "index_anchor", None)
+    if index_anchor:
+        _wrap_bookmark(p, ctx, index_anchor)
     if block.keep_with_next:
         p.paragraph_format.keep_with_next = True
 
@@ -1166,6 +1170,58 @@ def add_toc(doc, block: TocBlock, ctx: _Ctx) -> None:
 # ---------------------------------------------------------------------------
 
 
+def add_index(doc, block: IndexBlock, ctx: _Ctx) -> None:
+    spec = ctx.spec
+    rtl = spec.page.rtl or ctx.default_direction == "rtl"
+    title_p = doc.add_paragraph()
+    title_p.paragraph_format.space_before = Pt(14)
+    title_p.paragraph_format.space_after = Pt(8)
+    title_p.paragraph_format.keep_with_next = True
+    if rtl:
+        _ensure(title_p._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+    title_run = title_p.add_run(block.title)
+    format_run(title_run,
+               latin_font=fontlib.canonical_family(spec.defaults.latin_font),
+               cs_font=fontlib.canonical_family(spec.defaults.font),
+               size_pt=max(spec.defaults.size_pt + 3, 15.0),
+               color=spec.defaults.color, bold=True, italic=False,
+               underline=False, strike=False, rtl=rtl, vertical=None)
+    if not block.entries:
+        return
+    available = (spec.page.width_mm - spec.page.margins.left
+                 - spec.page.margins.right)
+    widths = [available * 0.78, available * 0.22]
+    table = _plain_table(doc, len(block.entries), 2, widths, ctx, rtl)
+    latin = fontlib.canonical_family(spec.defaults.latin_font)
+    cs = fontlib.canonical_family(spec.defaults.font)
+    size = max(8.0, spec.defaults.size_pt - 1.0)
+    sep = "، " if rtl else ", "
+    for r_idx, entry in enumerate(block.entries):
+        row = table.rows[r_idx]
+        term_p = row.cells[0].paragraphs[0]
+        if rtl:
+            _ensure(term_p._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+        fmt = dict(latin_font=latin, cs_font=cs, size_pt=size,
+                   color=spec.defaults.color, bold=False, italic=False,
+                   underline=False, strike=False, rtl=rtl, vertical=None)
+        run = term_p.add_run(entry.term)
+        format_run(run, **fmt)
+        pages_p = row.cells[1].paragraphs[0]
+        pages_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+        def apply_page(page_run, pf=dict(fmt, rtl=False)):
+            format_run(page_run, **pf)
+
+        for i, anchor in enumerate(entry.anchors):
+            if i:
+                sep_run = pages_p.add_run(sep)
+                format_run(sep_run, **fmt)
+            cached = str(entry.pages[i]) if i < len(entry.pages) else "1"
+            _add_complex_field(
+                pages_p, f"PAGEREF {_bookmark_name(anchor)} \\h", cached,
+                apply_page)
+
+
 def _add_field(paragraph, instr: str, placeholder: str, fmt: dict) -> None:
     fld = _make("w:fldSimple")
     fld.set(qn("w:instr"), f" {instr} ")
@@ -1303,7 +1359,9 @@ def _add_header_footer(section, spec: DocumentSpec, ctx: _Ctx) -> None:
             if m.group(1) == "page":
                 _add_field(p, "PAGE", "1", fmt)
             else:
-                _add_field(p, "NUMPAGES", "1", fmt)
+                total_field = ("SECTIONPAGES" if ctx.spec.page_sections
+                               else "NUMPAGES")
+                _add_field(p, total_field, "1", fmt)
             pos = m.end()
         tail = numbers.format[pos:]
         if tail:
@@ -1450,6 +1508,28 @@ def _setup_section(section, spec: DocumentSpec, *,
         _ensure(sectPr, "w:bidi", SECTPR_ORDER)
 
 
+_DOCX_NUMBERING = {
+    "arabic": "decimal",
+    "roman": "lowerRoman",
+    "upper-roman": "upperRoman",
+}
+
+
+def _set_page_numbering(section, section_def: dict, *, is_first: bool) -> None:
+    """Write ``w:pgNumType`` (format and optional restart) on *section*."""
+    sectPr = section._sectPr
+    el = _ensure(sectPr, "w:pgNumType", SECTPR_ORDER)
+    numbering = section_def.get("numbering", "arabic")
+    el.set(qn("w:fmt"), _DOCX_NUMBERING.get(numbering, "decimal"))
+    restart = section_def.get("restart")
+    if is_first and not isinstance(restart, int):
+        restart = 1
+    if isinstance(restart, int) and restart > 0:
+        el.set(qn("w:start"), str(restart))
+    elif el.get(qn("w:start")) is not None:
+        del el.attrib[qn("w:start")]
+
+
 def _apply_metadata(doc, spec: DocumentSpec) -> None:
     cp = doc.core_properties
     meta = spec.meta
@@ -1504,6 +1584,7 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
 
     section = doc.sections[0]
     columns_mode = spec.page.columns > 1 and bool(spec.blocks)
+    layout_mode = columns_mode or bool(spec.page_sections)
     initial_columns = None
     if columns_mode:
         cover_end = -1
@@ -1516,14 +1597,16 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
                        block_spans_columns(spec.blocks[0], spec))
         initial_columns = 1 if first_spans else spec.page.columns
     _setup_section(section, spec, columns=initial_columns)
+    if spec.page_sections:
+        _set_page_numbering(section, spec.page_sections[0], is_first=True)
     _add_header_footer(section, spec, ctx)
 
-    if columns_mode:
-        _add_blocks_with_columns(doc, spec, ctx, initial_columns)
+    if layout_mode:
+        _add_blocks_with_columns(doc, spec, ctx, initial_columns, columns_mode)
     else:
         add_blocks(doc, spec, ctx)
 
-    if any(isinstance(b, TocBlock) for b in spec.blocks):
+    if any(isinstance(b, (TocBlock, IndexBlock)) for b in spec.blocks):
         # Ask Word to refresh PAGEREF fields (TOC / lists page numbers) on open.
         try:
             settings = doc.settings.element
@@ -1581,6 +1664,9 @@ def _add_block(doc, block, ctx: _Ctx) -> None:
     elif isinstance(block, TocBlock):
         ctx.in_list = False
         add_toc(doc, block, ctx)
+    elif isinstance(block, IndexBlock):
+        ctx.in_list = False
+        add_index(doc, block, ctx)
     elif isinstance(block, PageBreakBlock):
         ctx.in_list = False
         doc.add_page_break()
@@ -1600,24 +1686,45 @@ def add_blocks(doc, spec: DocumentSpec, ctx: _Ctx | None = None) -> None:
 
 
 def _add_blocks_with_columns(doc, spec: DocumentSpec, ctx: _Ctx,
-                             initial_columns: int) -> None:
-    """Lay out blocks in columns; span-all blocks get a 1-column section."""
+                             initial_columns: int | None,
+                             columns_mode: bool = True) -> None:
+    """Lay out blocks in columns and/or page-numbering sections.
+
+    Page sections start on a new page (``WD_SECTION.NEW_PAGE``); span-all
+    blocks in column mode get continuous single-column sections.
+    """
     blocks = spec.blocks
     cover_end = -1
-    if spec.cover:
+    if columns_mode and spec.cover:
         for idx, block in enumerate(blocks):
             if isinstance(block, PageBreakBlock):
                 cover_end = idx
                 break
     columns = spec.page.columns
-    current = initial_columns
+    current = (initial_columns or 1) if columns_mode else 1
+    page_sections = spec.page_sections
+    start_map = {sec["start"]: idx for idx, sec in enumerate(page_sections)}
     for index, block in enumerate(blocks):
-        span = index <= cover_end or block_spans_columns(block, spec)
-        target = 1 if span else columns
-        if target != current:
-            section = doc.add_section(WD_SECTION.CONTINUOUS)
-            _setup_section(section, spec, columns=target)
+        if (isinstance(block, PageBreakBlock)
+                and (index + 1) in start_map and index + 1 != 0):
+            # The next page section starts a new page by itself.
+            continue
+        span = (columns_mode and
+                (index <= cover_end or block_spans_columns(block, spec)))
+        page_idx = start_map.get(index)
+        if page_idx is not None and index != 0:
+            target = 1 if (not columns_mode or span) else columns
+            section = doc.add_section(WD_SECTION.NEW_PAGE)
+            _setup_section(section, spec,
+                           columns=target if columns_mode else None)
+            _set_page_numbering(section, page_sections[page_idx], is_first=False)
             current = target
+        elif columns_mode:
+            target = 1 if span else columns
+            if target != current:
+                section = doc.add_section(WD_SECTION.CONTINUOUS)
+                _setup_section(section, spec, columns=target)
+                current = target
         _add_block(doc, block, ctx)
 
 

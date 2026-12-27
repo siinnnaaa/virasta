@@ -27,7 +27,7 @@ import pymupdf
 
 from .version import __version__
 from .html_render import render_chrome_html, render_html
-from .model import DocumentSpec, TextBlock, TocBlock, load_spec, parse_spec
+from .model import DocumentSpec, IndexBlock, marker_anchors, TextBlock, TocBlock, load_spec, parse_spec
 
 MM_TO_PT = 72.0 / 25.4
 
@@ -55,26 +55,65 @@ def heading_list(spec: DocumentSpec):
     return out
 
 
+def lite_marker_pages(doc, spec: DocumentSpec) -> dict[str, int]:
+    """Map hidden marker anchors to physical pages in a MuPDF Story PDF.
+
+    MuPDF does not keep anchor names; each tiny self-link produces one or
+    more link annotations in document order, and the marker order is known
+    from the spec (``marker_anchors``).  Returns ``{}`` when the counts do
+    not match.
+    """
+    expected = marker_anchors(spec)
+    if not expected:
+        return {}
+    groups: list[tuple[tuple, int]] = []
+    for page_index, page in enumerate(doc):
+        for link in page.get_links():
+            if link.get("kind") not in (1, 4):
+                continue
+            target = link.get("page")
+            rect = link.get("from")
+            if target is None or rect is None:
+                continue
+            if target != page_index:
+                continue
+            if getattr(rect, "width", 99) >= 1.0 or getattr(rect, "height", 99) >= 2.5:
+                continue
+            to = link.get("to")
+            key = (target, round(to.y, 1) if to is not None else None,
+                   round(to.x, 1) if to is not None else None)
+            if groups and groups[-1][0] == key:
+                continue
+            groups.append((key, target + 1))
+    if len(groups) != len(expected):
+        return {}
+    return {anchor: page for anchor, (_, page) in zip(expected, groups)}
+
+
 def fill_toc_pages(doc, spec: DocumentSpec, *, lite: bool = False) -> bool:
-    """(Re)read the generated PDF and fill TOC page numbers by anchor links.
+    """(Re)read the generated PDF and fill TOC and index page numbers.
 
     Chrome/Chrome-like printers record the anchor id as ``nameddest``; MuPDF
     Story numbers links in document order, so its targets are grouped by
     ``(page, to-point)``.  Returns True when any entry changed.
     """
     entries = toc_entries(spec)
-    if not entries:
-        return False
     anchors = [e.anchor for e in entries]
     pages: dict[str, int] = {}
     if lite:
         groups: list[tuple[tuple, int]] = []
-        for page in doc:
+        for page_index, page in enumerate(doc):
             for link in page.get_links():
                 if link.get("kind") not in (1, 4):
                     continue
                 target = link.get("page")
                 if target is None or target < 0:
+                    continue
+                # Skip the tiny self-links of page-section / index markers.
+                rect = link.get("from")
+                if (rect is not None and target == page_index
+                        and getattr(rect, "width", 99) < 1.0
+                        and getattr(rect, "height", 99) < 2.5):
                     continue
                 to = link.get("to")
                 key = (target,
@@ -83,8 +122,9 @@ def fill_toc_pages(doc, spec: DocumentSpec, *, lite: bool = False) -> bool:
                 if groups and groups[-1][0] == key:
                     continue
                 groups.append((key, target + 1))
-        if len(groups) == len(anchors):
+        if entries and len(groups) == len(anchors):
             pages = {anchor: page for anchor, (_, page) in zip(anchors, groups)}
+        pages.update(lite_marker_pages(doc, spec))
     else:
         for page in doc:
             for link in page.get_links():
@@ -98,6 +138,15 @@ def fill_toc_pages(doc, spec: DocumentSpec, *, lite: bool = False) -> bool:
         if page is not None and entry.page != page:
             entry.page = page
             changed = True
+    for block in spec.blocks:
+        if not isinstance(block, IndexBlock):
+            continue
+        for entry in block.entries:
+            found = sorted({pages[anchor] for anchor in entry.anchors
+                            if anchor in pages})
+            if found and found != entry.pages:
+                entry.pages = found
+                changed = True
     return changed
 
 
@@ -317,8 +366,9 @@ def html_to_pdf(html: str, out_pdf: str | Path, *, browser: str | None = None,
 
 
 def _composite_chrome(out_pdf: Path, spec: DocumentSpec, page_count: int,
-                      browser: str | None) -> bool:
-    html = render_chrome_html(spec, page_count)
+                      browser: str | None,
+                      section_pages: list[int] | None = None) -> bool:
+    html = render_chrome_html(spec, page_count, section_pages=section_pages)
     if not html:
         return False
     with tempfile.TemporaryDirectory(prefix="virasta-strip-") as tmp:
@@ -446,8 +496,19 @@ def build_pdf(spec, out_path: str | Path, *, browser: str | None = None,
     doc.close()
     if page_count == 0:
         raise RenderError("the rendered PDF has no pages")
+    section_pages = None
+    if spec.page_sections:
+        starts: list[int] = []
+        for index in range(len(spec.page_sections)):
+            page = pages_map.get(f"__vsec-{index + 1}")
+            if page is None:
+                break
+            starts.append(page)
+        if len(starts) == len(spec.page_sections):
+            section_pages = starts
 
-    composited = _composite_chrome(out_path, spec, page_count, exe)
+    composited = _composite_chrome(out_path, spec, page_count, exe,
+                                   section_pages=section_pages)
 
     doc = pymupdf.open(str(out_path))
     if metadata:

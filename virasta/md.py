@@ -55,8 +55,12 @@ _RE_PAGEBREAK = re.compile(
     r"^[ \t]*(?:<!--\s*page[\s_-]*break\s*-->|\\pagebreak|\\newpage|"
     r"<div[^>]*page-break-(?:after|before)[ \t]*:[ \t]*always[^>]*>[ \t]*</div>)"
     r"[ \t]*$", re.IGNORECASE)
+_RE_SECTION = re.compile(
+    r"^[ \t]*<!--\s*section\s*:\s*([A-Za-z0-9_.-]+)\s*-->[ \t]*$",
+    re.IGNORECASE)
 _RE_DELIM_CELL = re.compile(r"^:?-+:?$")
 _RE_PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_.\-]*)\s*\}\}")
+_RE_INDEX_INLINE = re.compile(r"\{\{\s*index\s*:\s*([^{}]+?)\s*\}\}", re.IGNORECASE)
 _RE_BLOCK_INDEX = re.compile(r"blocks\[(\d+)\]")
 _RE_HEADING_LABEL = re.compile(r"\s*\{#([A-Za-z_][A-Za-z0-9_\-.:]*)\}\s*$")
 _RE_CAPTION = re.compile(r"^[ \t]*:[ \t]+(.+?)[ \t]*$")
@@ -202,6 +206,15 @@ def _scan(text: str, state: dict, runs: list) -> None:
             buf.append(nxt)
             i += 2
             continue
+        if ch == "{" and nxt == "{":
+            m = _RE_INDEX_INLINE.match(text, i)
+            if m:
+                term = m.group(1).strip()
+                if term:
+                    flush()
+                    runs.append((term, {**state, "index": term}))
+                    i = m.end()
+                    continue
         if ch == "`":
             ticks = _RE_TICKS.match(text, i).group(0)
             j = text.find(ticks, i + len(ticks))
@@ -317,7 +330,8 @@ def inline_runs(text: str) -> list[dict]:
     _scan(text, {}, pieces)
     merged: list[tuple[str, dict]] = []
     for chunk, style in pieces:
-        special = any(k in style for k in ("ref", "cite", "math", "footnote"))
+        special = any(k in style for k in ("ref", "cite", "math", "footnote",
+                                            "index"))
         if merged and merged[-1][1] == style and not special:
             merged[-1] = (merged[-1][0] + chunk, style)
         else:
@@ -669,6 +683,13 @@ def _read_body(lines: list[str]) -> list[dict]:
             blocks.append({"type": "page_break", "line": i + 1})
             i += 1
             continue
+        section_match = _RE_SECTION.match(line)
+        if section_match:
+            blocks.append({"type": "section",
+                           "name": section_match.group(1).strip(),
+                           "line": i + 1})
+            i += 1
+            continue
         if _RE_COMMENT_LINE.match(line):
             i += 1
             continue
@@ -681,15 +702,33 @@ def _read_body(lines: list[str]) -> list[dict]:
         if m:
             text = re.sub(r"[ \t]+#+[ \t]*$", "", m.group(2).rstrip())
             label = None
-            lm = _RE_HEADING_LABEL.search(text)
-            if lm:
-                label = lm.group(1)
-                text = text[:lm.start()].rstrip()
+            unnumbered = False
+            am = re.search(r"[ \t]*\{([^{}]*)\}[ \t]*$", text)
+            if am:
+                tokens = am.group(1).split()
+                attr_like = any(tok.startswith("#") for tok in tokens) or any(
+                    tok.lstrip(".").lower() in
+                    ("unnumbered", "no-number", "no_number") for tok in tokens)
+                if attr_like:
+                    text = text[:am.start()].rstrip()
+                    for tok in tokens:
+                        if tok.startswith("#") and len(tok) > 1:
+                            label = tok[1:]
+                        elif tok.lstrip(".").lower() in (
+                                "unnumbered", "no-number", "no_number"):
+                            unnumbered = True
+            else:
+                lm = _RE_HEADING_LABEL.search(text)
+                if lm:
+                    label = lm.group(1)
+                    text = text[:lm.start()].rstrip()
             block = _content(text, i + 1)
             block["type"] = "heading"
             block["level"] = len(m.group(1))
             if label:
                 block["label"] = label
+            if unnumbered:
+                block["unnumbered"] = True
             blocks.append(block)
             i += 1
             continue
@@ -1012,6 +1051,12 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
                 labels[key] = value.strip()
             else:
                 spec[key] = bool(value)
+        elif key == "sections":
+            spec["sections"] = value
+        elif key == "front_matter_roman":
+            spec["front_matter_roman"] = bool(value)
+        elif key == "index":
+            spec["index"] = bool(value)
         elif key in ("figure_label", "table_label", "equation_label",
                      "references_title"):
             target = {"figure_label": "figure", "table_label": "table",
@@ -1084,10 +1129,12 @@ OPTION_KEYS = (
     "cover", "creator", "data_availability", "date", "description", "digits",
     "equation_label", "ethics", "figure_label", "font", "font_size", "footer",
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
-    "institution", "keywords", "lang", "language", "landscape", "latin_font",
+    "index", "institution", "keywords", "lang", "language", "landscape",
+    "latin_font",
     "license", "line_spacing", "list_of_figures", "list_of_tables", "lists",
     "margin", "margins", "page_numbers", "quotes", "references_title", "refs",
-    "rtl", "size", "size_pt", "spec", "statements", "style", "subject",
+    "front_matter_roman", "rtl", "sections", "size", "size_pt", "spec",
+    "statements", "style", "subject",
     "table_caption", "table_label", "title", "toc", "toc_levels", "toc_title",
     "word_toc",
 )

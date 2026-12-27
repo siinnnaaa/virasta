@@ -17,6 +17,9 @@ Markdown instead (`virasta guide md`).
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
 | `meta` | `title`, `subject`, `author`, `keywords` (string or array), `creator`, `description`, `language`, `abstract`, `authors` (`[{name, affiliation(s), email, orcid, corresponding}]`), `affiliations` (array), `statements` (`{funding, competing_interests, data_availability, author_contributions, acknowledgements, ai_statement, ethics, license}`), plus `date`/`institution` for the cover |
 | generated parts | `toc` (bool), `toc_levels` (1–6, default 3), `heading_numbers` (bool), `heading_number_depth` (default 3), `bookmarks` (bool, PDF outline), `list_of_figures`, `list_of_tables` (bool), `labels` (`figure`/`table`/`equation`/`toc`/`list_of_figures`/`list_of_tables`/`references`/`footnotes`/`abstract`/`keywords`/`declarations`/`glossary`/`abbreviations` templates with `{n}`), `citation_style` (`numeric`/`vancouver`/`author-year`/`apa`), `csl` (CSL subset file path, relative to the spec, or inline XML; overrides `citation_style`), `references` (`{key: {type, author, title, journal, year, ...}}` or an array with `key`), `chapter_numbering` (bool: number figures/tables/equations per chapter as `chapter-n`), `glossary` (`[{term, definition}]`), `abbreviations` (`[{short, long}]`) |
+| `sections` | `[{name, numbering: arabic\|roman\|upper-roman, restart: int\|bool}]` page-numbering sections; blocks of type `section` with `name` (Markdown `<!-- section: name -->`) start them |
+| `front_matter_roman` | bool: Roman front matter, Arabic body from the first numbered level-1 heading |
+| `index` | bool: topic index (auto-enabled by `{{index:term}}` / run field `index`); `labels.index` sets its title |
 | `blocks` | array, see below |
 
 Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected
@@ -26,7 +29,7 @@ with the exact path of the problem.
 
 | `type` | Fields |
 |---|---|
-| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`, `label` (anchor id), `unnumbered`; `heading` has `level` 1–6 |
+| `paragraph`, `heading`, `quote`, `code`, `title` | `text` or `runs`; `align` (`left`/`right`/`center`/`justify`), `direction`, `font`, `size_pt`, `bold`, `italic`, `underline`, `color`, `line_spacing`, `space_before_pt`, `space_after_pt`, `indent_first_mm`, `indent_left_mm` (= start), `indent_right_mm` (= end), `background`, `border`, `keep_with_next`, `page_break_before`, `label` (anchor id), `unnumbered`; `heading` has `level` 1–6; a run can carry `index: "term"` for the topic index |
 | `bullets` / `numbers` | `items` (strings or `{text|runs, bold, italic}`), `level` 0–8, `start`, `format` (`decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman`), `direction` |
 | `table` | `rows` (2-D array of strings; all rows the same length), `header` (default true), `header_bg`, `header_bold`, `borders`, `widths_pct`, `cell_padding_pt`, `align`, `direction`, `font`, `size_pt`, `caption`, `label`, `numbered` |
 | `image` | `path` (relative to the spec file) or base64 `data`, `width_mm`, `height_mm`, `align`, `caption`, `alt` (screen-reader text; defaults to the caption), `label`, `numbered` |
@@ -35,6 +38,7 @@ with the exact path of the problem.
 | `chart` | `chart` (`bar`/`line`/`pie`), `labels`, `series` (`[{name, values}]`) or `values`, `title`, `caption`, `alt`, `x_label`, `y_label`, `width_mm`, `height_mm`, `label`, `numbered` |
 | `invoice` | `kind` (`invoice`/`proforma`), `lang` (`fa`/`en`), `title`, `seller`, `buyer`, `items` (`[{description, code, qty, unit, unit_price, discount, tax_rate}]`), `discount`, `tax_rate`, `shipping`, `currency`, `number`, `date`, `due_date`, `order_no`, `contract_no`, `incoterms`, `delivery`, `payment_terms`, `validity`, `notes`, `exclusions`, `show_signatures` — expands to tables, totals and amount in words |
 | `page_break`, `spacer` (`height_pt`), `divider` (`color`, `width_pt`) | |
+| `section` (`name`) | start a page-numbering section (uses the matching `sections` definition) |
 
 A block that is a plain string is a paragraph. A run object accepts `text`,
 `bold`, `italic`, `underline`, `strike`, `code`, `color`, `size_pt`, `font`,
