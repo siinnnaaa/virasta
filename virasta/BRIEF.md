@@ -36,6 +36,8 @@ fenced `invoice` (invoice/proforma with computed totals and amount in words) and
 - Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
   (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`, `comment`; atomic).
+  Multi-section header/footer/page ops cover all sections; `cell:[row,col]` uses the logical grid
+  for merged cells; text boxes/content controls are rejected with a clear message.
 - Review: `docx comments`, `docx accept`, `docx reject`, `docx compare before.docx after.docx`.
 - `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
   forms: `pdf forms in.pdf`, `pdf fill in.pdf -o out.pdf --data data.json [--flatten]`.

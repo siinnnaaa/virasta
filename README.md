@@ -202,13 +202,13 @@ A patch is a JSON array of ops applied in order (block numbers from `docx outlin
 |---|---|
 | `fill` | replace `{{placeholders}}` (body and headers/footers) |
 | `replace` | exact text or `"regex": true`; optional `"scope": "body"`; keeps formatting |
-| `set` | text, style, run/paragraph properties, or a table `cell` |
+| `set` | text, style, run/paragraph properties, or a table `cell` (logical grid for merged cells) |
 | `insert` / `append` | Markdown (`"md"`) or spec `"blocks"` after a block, at `"start"`, or at the end |
 | `delete` | block number, list of numbers, or `{"from": 2, "to": 5}` |
-| `header` / `footer` / `meta` / `page` | header/footer text, metadata, page setup |
+| `header` / `footer` / `meta` / `page` | header/footer text, metadata, page setup (header/footer/page apply to every section) |
 | `comment` | add a comment on a block/text, or `{"remove": id}` |
 
-`"if_missing": "ignore"` turns an unmatched fill/replace into a no-op. Nothing is written unless every op succeeds. Full op reference: `virasta guide docx`.
+`"if_missing": "ignore"` turns an unmatched fill/replace into a no-op. Nothing is written unless every op succeeds. Tables with merged cells (`gridSpan`/`vMerge`) are read/written with `merges` metadata; documents with text boxes or content controls are refused with a clear message instead of being edited unsafely. Full op reference: `virasta guide docx`.
 
 **Review:** `docx comments`, `docx accept` / `docx reject` (tracked changes, with optional `--pdf`), `docx compare before.docx after.docx` (semantic block/heading/table diff).
 
@@ -378,7 +378,7 @@ CI runs ruff and the fast suite on Windows and Ubuntu × Python 3.10–3.14, plu
 
 **Status: 1.0.0 (2026-12-23).** Done: Markdown → DOCX + PDF with full RTL layout, ten bundled Persian fonts, two PDF engines, Markdown front matter + placeholders + directory builds, in-place DOCX editing and review, PDF toolkit with forms and chained `pdf edit`, `verify` with BibTeX/DOI checks, `lint`, `stats`, 11 starter templates, paper metadata and statements, chapter-scoped numbering, glossary/abbreviations, callouts, data charts, computed invoice/proforma blocks, two-column journal layout, CSL subset, Roman/arabic thesis page sections, topic index, native Word OMML equations (with image fallback), tagged/accessible PDFs by default, agent guide/skill/prompt/MCP and `llms.txt`.
 
-Known limits: tagged PDFs use Chrome's full semantic structure tree or lite's basic page-level tags, not a certified PDF/UA-1 claim; `header`/`footer`/`page` ops edit the first section only; table cells are plain text with no merged-cell resolution in edits; text boxes/content controls are untested; no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
+Known limits: tagged PDFs use Chrome's full semantic structure tree or lite's basic page-level tags, not a certified PDF/UA-1 claim; table cells are plain text; documents containing text boxes or content controls are refused by `docx edit` (remove/unlink them first; `docx outline` still reads them); no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
 
 ---
 

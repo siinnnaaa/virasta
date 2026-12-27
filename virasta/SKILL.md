@@ -38,7 +38,9 @@ or raw OOXML code.
    amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs
    matplotlib; otherwise a table with a warning).
    **Edit Word in place:** `virasta docx outline in.docx` →
-   `virasta docx edit in.docx -o out.docx --ops patch.json`. Review:
+   `virasta docx edit in.docx -o out.docx --ops patch.json` (all sections for
+   header/footer/page ops; `cell:[row,col]` uses the logical grid for merged
+   cells; text boxes/content controls are rejected with a clear message). Review:
    `docx comments`, `docx accept`, `docx reject`, `docx compare`.
    **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|edit|…>`;
    `pdf edit in.pdf -o out.pdf --ops ops.json` chains several ops atomically.

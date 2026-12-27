@@ -54,6 +54,7 @@ from .model import (
     block_spans_columns,
     load_spec,
     parse_spec,
+    table_merge_maps,
 )
 from .images import image_align, image_size_mm
 from .refs import callout_style, caption_text, labels_for, localize_digits
@@ -904,6 +905,14 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
         for gc, w in zip(grid.findall(qn("w:gridCol")), widths_mm):
             gc.set(qn("w:w"), str(int(round(w * TWIPS_PER_MM))))
 
+    tops, covered = table_merge_maps(block)
+    for (r, c), (rs, cs) in sorted(tops.items()):
+        if rs > 1 or cs > 1:
+            try:
+                table.cell(r, c).merge(table.cell(r + rs - 1, c + cs - 1))
+            except Exception:
+                pass
+
     size = block.size_pt or ctx.spec.defaults.size_pt
     font_family = fontlib.canonical_family(block.font or ctx.spec.defaults.font)
     latin_family = fontlib.canonical_family(ctx.spec.defaults.latin_font or font_family)
@@ -919,9 +928,15 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             trPr.append(_make("w:tblHeader"))
         trPr.append(_make("w:cantSplit"))
         for c_idx, value in enumerate(row):
-            cell = tr.cells[c_idx]
-            cell.width = Mm(widths_mm[c_idx])
+            if (r_idx, c_idx) in covered:
+                continue
+            cell = table.cell(r_idx, c_idx)
+            span_cols = tops.get((r_idx, c_idx), (1, 1))[1]
+            cell.width = Mm(sum(widths_mm[c_idx:c_idx + span_cols])
+                            or widths_mm[c_idx])
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            for extra in cell.paragraphs[1:]:
+                extra._p.getparent().remove(extra._p)
 
             if is_header and block.header_bg:
                 tcPr = cell._tc.get_or_add_tcPr()

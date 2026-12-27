@@ -510,23 +510,84 @@ def _extent_mm(p_el) -> tuple[float | None, float | None]:
     return None, None
 
 
+def _cell_span(tc) -> tuple[int, str | int | None]:
+    """``(gridSpan, vMerge)`` for a ``w:tc``; vMerge is None/``restart``/``continue``."""
+    tcPr = tc.find(qn("w:tcPr"))
+    span = 1
+    vmerge: str | int | None = None
+    if tcPr is not None:
+        gs = tcPr.find(qn("w:gridSpan"))
+        if gs is not None:
+            try:
+                span = max(1, int(gs.get(qn("w:val")) or 1))
+            except (TypeError, ValueError):
+                span = 1
+        vm = tcPr.find(qn("w:vMerge"))
+        if vm is not None:
+            vmerge = "restart" if (vm.get(qn("w:val")) or "").lower() == "restart" \
+                else "continue"
+    return span, vmerge
+
+
 def _table_spec(el) -> dict | None:
-    """Convert a ``w:tbl`` element into a table block dict."""
+    """Convert a ``w:tbl`` element into a table block dict (with merges)."""
     rows: list[list[str]] = []
+    merges: list[dict] = []
+    active: dict[int, dict] = {}
     header = False
-    for r_idx, tr in enumerate(el.findall(qn("w:tr"))):
+    grid = el.find(qn("w:tblGrid"))
+    grid_cols = len(grid.findall(qn("w:gridCol"))) if grid is not None else 0
+    trs = el.findall(qn("w:tr"))
+    for r_idx, tr in enumerate(trs):
         trPr = tr.find(qn("w:trPr"))
         if r_idx == 0 and trPr is not None and trPr.find(qn("w:tblHeader")) is not None:
             header = True
-        row = []
+        row: list[str] = [""] * grid_cols
+        col = 0
         for tc in tr.findall(qn("w:tc")):
-            row.append(strip_bidi_controls(
-                "\n".join(_text_of(p) for p in tc.findall(qn("w:p")))))
+            span, vmerge = _cell_span(tc)
+            text = strip_bidi_controls(
+                "\n".join(_text_of(p) for p in tc.findall(qn("w:p"))))
+            if vmerge == "continue" and col in active:
+                entry = active[col]
+                if col == entry["col"]:
+                    entry["rowspan"] += 1
+                for k in range(col, col + span):
+                    active[k] = entry
+            else:
+                if col + span > len(row):
+                    row.extend([""] * (col + span - len(row)))
+                row[col] = text
+                entry = None
+                if vmerge == "restart":
+                    entry = {"row": r_idx, "col": col, "rowspan": 1,
+                             "colspan": span}
+                    merges.append(entry)
+                elif span > 1:
+                    entry = {"row": r_idx, "col": col, "rowspan": 1,
+                             "colspan": span}
+                    merges.append(entry)
+                for k in range(col, col + span):
+                    if entry is not None:
+                        active[k] = entry
+                    else:
+                        active.pop(k, None)
+            col += span
+        if len(row) < max(grid_cols, col):
+            row.extend([""] * (max(grid_cols, col) - len(row)))
+        grid_cols = max(grid_cols, len(row))
         rows.append(row)
     if not rows or not rows[0]:
         return None
+    for row in rows:
+        if len(row) < grid_cols:
+            row.extend([""] * (grid_cols - len(row)))
 
     table: dict = {"type": "table", "header": header, "rows": rows}
+    merged = [m for m in merges
+              if m["rowspan"] > 1 or m["colspan"] > 1]
+    if merged:
+        table["merges"] = merged
 
     tblPr = el.find(qn("w:tblPr"))
     if tblPr is not None and tblPr.find(qn("w:bidiVisual")) is not None:
@@ -537,12 +598,11 @@ def _table_spec(el) -> dict | None:
                 side.get(qn("w:val")) in ("nil", "none") for side in borders):
             table["borders"] = False
 
-    grid = el.find(qn("w:tblGrid"))
     if grid is not None:
         widths = []
         for gc in grid.findall(qn("w:gridCol")):
             widths.append(float(gc.get(qn("w:w")) or 0))
-        if len(widths) == len(rows[0]) and sum(widths) > 0:
+        if len(widths) == grid_cols and sum(widths) > 0:
             total = sum(widths)
             table["widths_pct"] = [round(w * 100.0 / total, 2) for w in widths]
     return table

@@ -60,6 +60,7 @@ from .model import (
     load_spec,
     page_number_labels,
     parse_spec,
+    table_merge_maps,
 )
 from .pdf_writer import (RenderError, _font_warnings, apply_outline,
                          fill_toc_pages, lite_marker_pages)
@@ -529,13 +530,19 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
     parts.append("</colgroup>")
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
     body_align = "right" if rtl else "left"
+    tops_merge, covered_merge = table_merge_maps(block)
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
         tag = "th" if is_header else "td"
         parts.append("<tr>")
-        cells = list(row)[::-1] if rtl else list(row)
-        for c_idx, value in enumerate(cells):
-            logical_c = (len(cells) - 1 - c_idx) if rtl else c_idx
+        visible = [c for c in range(len(row)) if (r_idx, c) not in covered_merge]
+        if rtl:
+            visible.reverse()
+        for logical_c in visible:
+            value = row[logical_c]
+            rs, cs = tops_merge.get((r_idx, logical_c), (1, 1))
+            span_attrs = ((f' colspan="{cs}"' if cs > 1 else "")
+                          + (f' rowspan="{rs}"' if rs > 1 else ""))
             col_align = (block.col_aligns[logical_c]
                          if block.col_aligns and logical_c < len(block.col_aligns)
                          else None)
@@ -560,7 +567,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
             if not body:
                 body = "&nbsp;"
             parts.append(
-                f'<{tag} dir="{direction}" style="{";".join(cell_styles)}">{body}</{tag}>'
+                f'<{tag}{span_attrs} dir="{direction}" '
+                f'style="{";".join(cell_styles)}">{body}</{tag}>'
             )
         parts.append("</tr>")
     parts.append("</table>")

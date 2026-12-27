@@ -57,6 +57,14 @@ during development; the package, CLI and skill are all `virasta`.
   et-al, and/delimiter), `date` year parts and `sort`/`key`.  Macros,
   `choose`/`if`, locale terms and month/day dates fail with the element path
   (exit 2).  Samples: `examples/ieee.csl`, `examples/apa.csl`.
+* **DOCX editing polish:** `header`, `footer` and `page` ops apply to every
+  section of a multi-section document; merged table cells (`gridSpan` /
+  `vMerge`) are read into logical grid rows with `merges` metadata, written
+  back by the DOCX writer, rendered with colspan/rowspan in HTML/lite, and
+  `set cell: [row, col]` addresses the logical grid (covered cells update the
+  owning cell); documents containing text boxes or content controls are
+  refused with an actionable error instead of being edited unsafely
+  (`docx outline` still reads them).
 * **Tagged / accessible PDFs:** new `virasta/tagging.py` detects tags and
   adds basic page-level structure to lite PDFs (`Document` + one `P` per page,
   `StructParents`, ParentTree, `MarkInfo /Marked true`, `Lang`,

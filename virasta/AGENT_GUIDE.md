@@ -265,7 +265,7 @@ Ops (each has one action key; block numbers refer to the **original** file):
 {"set": {"block": 2, "style": "heading", "level": 2}}   paragraph|heading|title|quote|code
 {"set": {"block": 4, "align": "center", "direction": "rtl", "bold": true, "italic": false,
          "underline": true, "color": "b00020", "size_pt": 12, "font": "B Nazanin"}}
-{"set": {"block": 5, "cell": [row, col], "text": "…"}}  table cell (0-based)
+{"set": {"block": 5, "cell": [row, col], "text": "…"}}  table cell (0-based logical grid; merged cells resolve to their owner)
 {"insert": {"after": 2, "md": "## عنوان\n- مورد"}}      Markdown; "after": "start" = top
 {"append": {"md": "…"}}                                 at the end
 {"comment": {"block": 2, "text": "بررسی شود", "author": "Editor",
@@ -280,6 +280,14 @@ Ops (each has one action key; block numbers refer to the **original** file):
 Add `"if_missing": "ignore"` to a `fill`/`replace` op when unfilled placeholders
 or a non-matching text must not be an error. `insert`/`append` also accept
 `"font"`, `"latin_font"`, `"size_pt"` and `"lists"` (`native`/`literal`).
+`header` / `footer` / `page` ops apply to every section of a multi-section
+document (the result count is the number of sections). Tables with merged
+cells (`gridSpan`/`vMerge`) are read into logical rows plus `merges` metadata
+(the spec `table` block accepts `merges: [{row, col, rowspan, colspan}]`), and
+`cell: [row, col]` addresses the logical grid; a covered cell updates the cell
+that owns the merge. Documents containing text boxes or content controls are
+rejected with a clear error instead of being edited unsafely (`docx outline`
+can still read them).
 
 Review commands:
 

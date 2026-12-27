@@ -32,6 +32,7 @@ from .model import (
     TocBlock,
     block_spans_columns,
     page_number_labels,
+    table_merge_maps,
 )
 from .images import image_align, image_size_mm
 from .refs import callout_style, caption_text, localize_digits
@@ -463,11 +464,17 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
 
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
     body_align = "right" if rtl else "left"
+    tops_merge, covered_merge = table_merge_maps(block)
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
         tag = "th" if is_header else "td"
         parts.append('<tr style="break-inside:avoid">')
         for c_idx, value in enumerate(row):
+            if (r_idx, c_idx) in covered_merge:
+                continue
+            rs, cs = tops_merge.get((r_idx, c_idx), (1, 1))
+            span_attrs = ((f' colspan="{cs}"' if cs > 1 else "")
+                          + (f' rowspan="{rs}"' if rs > 1 else ""))
             col_align = (block.col_aligns[c_idx]
                          if block.col_aligns and c_idx < len(block.col_aligns)
                          else None)
@@ -491,7 +498,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
                 _font_stack(ctx.spec.defaults.latin_font or section_font),
                 rtl_doc=ctx.rtl_doc)
             parts.append(
-                f'<{tag} dir="{direction}" style="{";".join(cell_styles)}">{cell_body}</{tag}>'
+                f'<{tag}{span_attrs} dir="{direction}" '
+                f'style="{";".join(cell_styles)}">{cell_body}</{tag}>'
             )
         parts.append("</tr>")
     parts.append("</table>")

@@ -272,6 +272,9 @@ class TextBlock(Block):
 @dataclass
 class TableBlock(Block):
     rows: list[list[str]] = field(default_factory=list)
+    #: Merged regions: ``{"row", "col", "rowspan", "colspan"}`` (0-based
+    #: logical grid).  Covered cells keep empty strings in ``rows``.
+    merges: list[dict] = field(default_factory=list)
     header: bool = True
     widths_pct: list[float] | None = None
     align: str = "auto"
@@ -755,6 +758,8 @@ def _parse_table(raw: dict, path: str, norm: Normalization) -> TableBlock:
         _fail(f"{path}.rows", "rows must contain at least one cell")
 
     t = TableBlock(rows=rows)
+    t.merges = _parse_table_merges(raw.get("merges"), f"{path}.merges",
+                                   len(rows), width)
     t.header = _bool(raw.get("header"), f"{path}.header", default=True)
     t.align = _choice(raw.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
     if raw.get("col_aligns") is not None:
@@ -789,6 +794,73 @@ def _parse_table(raw: dict, path: str, norm: Normalization) -> TableBlock:
             _fail(f"{path}.widths_pct", "widths must sum to a positive value")
         t.widths_pct = [w * 100.0 / total for w in parsed]
     return t
+
+
+def _parse_table_merges(raw: Any, path: str, nrows: int,
+                        ncols: int) -> list[dict]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        _fail(path, "expected an array of {row, col, rowspan, colspan} objects")
+    out: list[dict] = []
+    used: set[tuple[int, int]] = set()
+    for i, item in enumerate(raw):
+        p = f"{path}[{i}]"
+        d = _as_dict(item, p)
+        unknown = sorted(set(d) - {"row", "col", "rowspan", "colspan"})
+        if unknown:
+            _fail(p, f"unknown key(s): {', '.join(unknown)}; "
+                     "valid keys: row, col, rowspan, colspan")
+        row = d.get("row")
+        col = d.get("col")
+        if isinstance(row, bool) or not isinstance(row, int):
+            _fail(f"{p}.row", "expected an integer row index")
+        if isinstance(col, bool) or not isinstance(col, int):
+            _fail(f"{p}.col", "expected an integer column index")
+        rowspan = d.get("rowspan", 1)
+        colspan = d.get("colspan", 1)
+        if isinstance(rowspan, bool) or not isinstance(rowspan, int) or rowspan < 1:
+            _fail(f"{p}.rowspan", "expected an integer >= 1")
+        if isinstance(colspan, bool) or not isinstance(colspan, int) or colspan < 1:
+            _fail(f"{p}.colspan", "expected an integer >= 1")
+        if row < 0 or row >= nrows or col < 0 or col >= ncols:
+            _fail(p, f"merge starts outside the table ({nrows} rows x {ncols} cols)")
+        if row + rowspan > nrows or col + colspan > ncols:
+            _fail(p, "merged region extends past the table")
+        cells = {(r, c) for r in range(row, row + rowspan)
+                 for c in range(col, col + colspan)}
+        if cells & used:
+            _fail(p, "merged regions overlap")
+        used |= cells
+        out.append({"row": row, "col": col, "rowspan": rowspan,
+                    "colspan": colspan})
+    return out
+
+
+def table_merge_maps(block: TableBlock) -> tuple[dict[tuple[int, int], tuple[int, int]],
+                                                  set[tuple[int, int]]]:
+    """``(top-left spans, covered cells)`` for *block*'s valid merges."""
+    tops: dict[tuple[int, int], tuple[int, int]] = {}
+    covered: set[tuple[int, int]] = set()
+    nrows = len(block.rows)
+    ncols = len(block.rows[0]) if block.rows else 0
+    for merge in getattr(block, "merges", []) or []:
+        try:
+            r, c = int(merge["row"]), int(merge["col"])
+            rs = max(1, int(merge.get("rowspan", 1)))
+            cs = max(1, int(merge.get("colspan", 1)))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if r < 0 or c < 0 or r >= nrows or c >= ncols:
+            continue
+        rs = min(rs, nrows - r)
+        cs = min(cs, ncols - c)
+        tops[(r, c)] = (rs, cs)
+        for rr in range(r, r + rs):
+            for cc in range(c, c + cs):
+                if (rr, cc) != (r, c):
+                    covered.add((rr, cc))
+    return tops, covered
 
 
 def _parse_image(raw: dict, path: str, norm: Normalization, source_dir: str) -> ImageBlock:

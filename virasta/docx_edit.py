@@ -425,11 +425,62 @@ def _item(items: list, index, what: str = "block") -> dict:
     return item
 
 
+def _logical_cell_grid(tbl) -> list[list]:
+    """Map every logical grid position of a table to its owning ``w:tc``.
+
+    ``gridSpan`` repeats the cell across its columns; a ``vMerge``
+    continuation resolves to the top cell that started the vertical merge.
+    """
+    rows: list[list] = []
+    active: dict[int, object] = {}
+    width = 0
+    for tr in tbl.findall(_t("tr")):
+        row: list = []
+        col = 0
+        for tc in tr.findall(_t("tc")):
+            tcPr = tc.find(_t("tcPr"))
+            span = 1
+            vmerge = None
+            if tcPr is not None:
+                gs = tcPr.find(_t("gridSpan"))
+                if gs is not None:
+                    try:
+                        span = max(1, int(gs.get(_t("val")) or 1))
+                    except (TypeError, ValueError):
+                        span = 1
+                vm = tcPr.find(_t("vMerge"))
+                if vm is not None:
+                    vmerge = ("restart"
+                              if (vm.get(_t("val")) or "").lower() == "restart"
+                              else "continue")
+            if vmerge == "continue" and col in active:
+                owner = active[col]
+                for k in range(col, col + span):
+                    row.append(owner)
+                    active[k] = owner
+            else:
+                for k in range(col, col + span):
+                    row.append(tc)
+                if vmerge == "restart":
+                    for k in range(col, col + span):
+                        active[k] = tc
+                else:
+                    for k in range(col, col + span):
+                        active.pop(k, None)
+            col += span
+        rows.append(row)
+        width = max(width, col)
+    for row in rows:
+        while len(row) < width:
+            row.append(None)
+    return rows
+
+
 def _table_matrix(tbl) -> list[list[str]]:
     rows = []
-    for tr in tbl.findall(_t("tr")):
-        rows.append(["\n".join(paragraph_text(p) for p in tc.iter(_t("p")))
-                     for tc in tr.findall(_t("tc"))])
+    for row in _logical_cell_grid(tbl):
+        rows.append([("\n".join(paragraph_text(p) for p in tc.iter(_t("p")))
+                     if tc is not None else "") for tc in row])
     return rows
 
 
@@ -551,14 +602,16 @@ def _parts(doc) -> list:
 
 
 def _container_text(doc, which: str) -> str:
-    texts = []
+    texts: list[str] = []
     tag = _t("hdr" if which == "header" else "ftr")
     for element in _hf_elements(doc):
         if element.tag == tag:
             for p in element.iter(_t("p")):
                 text = paragraph_text(p)
                 if text.strip():
-                    texts.append(_field_text(p))
+                    shown = _field_text(p)
+                    if shown not in texts:
+                        texts.append(shown)
     return "\n".join(texts)
 
 
@@ -794,19 +847,22 @@ def _apply_run_props(p_el, props: dict) -> None:
 def _set_cell_text(doc, tbl, cell, text: str) -> None:
     if not (isinstance(cell, list) and len(cell) == 2):
         raise EditError("cell must be [row, col] (0-based)")
-    rows = tbl.findall(_t("tr"))
+    grid = _logical_cell_grid(tbl)
     r, c = cell
-    if not (isinstance(r, int) and isinstance(c, int)) or not 0 <= r < len(rows):
-        raise EditError(f"cell row {r} is out of range (the table has {len(rows)} rows)")
-    tcs = rows[r].findall(_t("tc"))
-    if not 0 <= c < len(tcs):
-        raise EditError(f"cell col {c} is out of range (row {r} has {len(tcs)} cells)")
-    paras = tcs[c].findall(_t("p"))
+    if not (isinstance(r, int) and isinstance(c, int)) or not 0 <= r < len(grid):
+        raise EditError(f"cell row {r} is out of range (the table has {len(grid)} rows)")
+    row = grid[r]
+    if not 0 <= c < len(row):
+        raise EditError(f"cell col {c} is out of range (row {r} has {len(row)} columns)")
+    tc = row[c]
+    if tc is None:
+        raise EditError(f"cell [{r}, {c}] is outside the table grid")
+    paras = tc.findall(_t("p"))
     if not paras:
         paras = [OxmlElement("w:p")]
-        tcs[c].append(paras[0])
+        tc.append(paras[0])
     for extra in paras[1:]:
-        tcs[c].remove(extra)
+        tc.remove(extra)
     set_paragraph_text(doc, paras[0], text)
 
 
@@ -1203,26 +1259,28 @@ def _op_hf(doc, which: str, props, op_no: int) -> dict:
     text = props.get("text")
     if not isinstance(text, str):
         raise EditError(f"{which} needs a 'text' string ('' removes it)")
-    section = doc.sections[0]
-    container = section.header if which == "header" else section.footer
-    container.is_linked_to_previous = False
-    paragraphs = container.paragraphs
-    target = next((p for p in paragraphs if paragraph_text(p._p).strip()), None)
-    if target is None:
-        target = paragraphs[0] if paragraphs else container.add_paragraph()
-    for p in paragraphs:
-        if p._p is not target._p:
-            _clear(p._p)
-    set_paragraph_text(doc, target._p, text)
-    if props.get("align"):
-        from docx.enum.text import WD_ALIGN_PARAGRAPH
-        align = props["align"]
-        mapping = {"left": WD_ALIGN_PARAGRAPH.LEFT, "right": WD_ALIGN_PARAGRAPH.RIGHT,
-                   "center": WD_ALIGN_PARAGRAPH.CENTER}
-        if align not in mapping:
-            raise EditError("align must be left, right or center")
-        target.alignment = mapping[align]
-    return {which: 1}
+    align = props.get("align")
+    if align and align not in ("left", "right", "center"):
+        raise EditError("align must be left, right or center")
+    sections = list(doc.sections)
+    for section in sections:
+        container = section.header if which == "header" else section.footer
+        container.is_linked_to_previous = False
+        paragraphs = container.paragraphs
+        target = next((p for p in paragraphs if paragraph_text(p._p).strip()), None)
+        if target is None:
+            target = paragraphs[0] if paragraphs else container.add_paragraph()
+        for p in paragraphs:
+            if p._p is not target._p:
+                _clear(p._p)
+        set_paragraph_text(doc, target._p, text)
+        if align:
+            from docx.enum.text import WD_ALIGN_PARAGRAPH
+            mapping = {"left": WD_ALIGN_PARAGRAPH.LEFT,
+                       "right": WD_ALIGN_PARAGRAPH.RIGHT,
+                       "center": WD_ALIGN_PARAGRAPH.CENTER}
+            target.alignment = mapping[align]
+    return {which: len(sections)}
 
 
 def _op_meta(doc, props, op_no: int) -> dict:
@@ -1246,37 +1304,38 @@ def _op_page(doc, props, op_no: int) -> dict:
     unknown = set(props) - {"size", "landscape", "margin", "rtl"}
     if unknown:
         raise EditError(f"unknown page option(s) {sorted(unknown)}; valid: size, landscape, margin, rtl")
-    section = doc.sections[0]
-    if "size" in props:
-        size = md._page_size(props["size"])["size"]
-        width, height = (PAGE_SIZES_MM[size] if isinstance(size, str) else size)
-        section.page_width, section.page_height = Mm(width), Mm(height)
-    if props.get("landscape"):
-        if section.page_height > section.page_width:
-            section.page_width, section.page_height = section.page_height, section.page_width
-        section.orientation = WD_ORIENT.LANDSCAPE
-    elif "landscape" in props:
-        if section.page_width > section.page_height:
-            section.page_width, section.page_height = section.page_height, section.page_width
-        section.orientation = WD_ORIENT.PORTRAIT
-    if "margin" in props:
-        margins = md._margins(props["margin"], "margin")
-        if isinstance(margins, dict):
-            section.top_margin = Mm(margins.get("top", section.top_margin / _EMU_PER_MM))
-            section.bottom_margin = Mm(margins.get("bottom", section.bottom_margin / _EMU_PER_MM))
-            section.left_margin = Mm(margins.get("left", section.left_margin / _EMU_PER_MM))
-            section.right_margin = Mm(margins.get("right", section.right_margin / _EMU_PER_MM))
-        else:
-            for attr in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
-                setattr(section, attr, Mm(margins))
-    if "rtl" in props:
-        sectPr = section._sectPr
-        bidi = sectPr.find(_t("bidi"))
-        if props["rtl"] and bidi is None:
-            _ensure(sectPr, "w:bidi", SECTPR_ORDER)
-        elif not props["rtl"] and bidi is not None:
-            sectPr.remove(bidi)
-    return {"page": 1}
+    margins = md._margins(props["margin"], "margin") if "margin" in props else None
+    sections = list(doc.sections)
+    for section in sections:
+        if "size" in props:
+            size = md._page_size(props["size"])["size"]
+            width, height = (PAGE_SIZES_MM[size] if isinstance(size, str) else size)
+            section.page_width, section.page_height = Mm(width), Mm(height)
+        if props.get("landscape"):
+            if section.page_height > section.page_width:
+                section.page_width, section.page_height = section.page_height, section.page_width
+            section.orientation = WD_ORIENT.LANDSCAPE
+        elif "landscape" in props:
+            if section.page_width > section.page_height:
+                section.page_width, section.page_height = section.page_height, section.page_width
+            section.orientation = WD_ORIENT.PORTRAIT
+        if margins is not None:
+            if isinstance(margins, dict):
+                section.top_margin = Mm(margins.get("top", section.top_margin / _EMU_PER_MM))
+                section.bottom_margin = Mm(margins.get("bottom", section.bottom_margin / _EMU_PER_MM))
+                section.left_margin = Mm(margins.get("left", section.left_margin / _EMU_PER_MM))
+                section.right_margin = Mm(margins.get("right", section.right_margin / _EMU_PER_MM))
+            else:
+                for attr in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+                    setattr(section, attr, Mm(margins))
+        if "rtl" in props:
+            sectPr = section._sectPr
+            bidi = sectPr.find(_t("bidi"))
+            if props["rtl"] and bidi is None:
+                _ensure(sectPr, "w:bidi", SECTPR_ORDER)
+            elif not props["rtl"] and bidi is not None:
+                sectPr.remove(bidi)
+    return {"page": len(sections)}
 
 
 # ---------------------------------------------------------------------------
@@ -1305,6 +1364,18 @@ def apply_ops(src, out, ops, *, pdf_out=None, engine: str = "auto", browser=None
     """
     ops = _as_ops(ops)
     doc = _open_docx(src)
+    unsupported: list[str] = []
+    roots = _parts(doc)
+    for label, tag in (("text boxes", "txbxContent"),
+                       ("content controls", "sdt")):
+        if any(root.find(".//" + _t(tag)) is not None for root in roots):
+            unsupported.append(label)
+    if unsupported:
+        raise EditError(
+            "this document contains " + " and ".join(unsupported) + "; "
+            "'virasta docx edit' does not modify them safely. Remove or "
+            "unlink them in Word (or save a plain copy without them) and "
+            "try again; 'virasta docx outline' can still read the document.")
     items = scan(doc)
     results = []
     for n, op in enumerate(ops, 1):
