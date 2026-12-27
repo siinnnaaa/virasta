@@ -75,7 +75,8 @@ heading_numbers: true         # 1, 1-1, 1-1-1 on headings (levels 1-3)
 bookmarks: true               # PDF outline (auto when toc is on)
 list_of_figures: true         # list_of_tables too; a string sets the title
 figure_label: "شکل {n}"       # table_label, equation_label, references_title
-style: ieee                  # preset: ieee, persian-journal, thesis (explicit keys win)
+style: journal               # preset: ieee, persian-journal, journal (2 columns), thesis
+columns: 2                    # body columns 1-4; column_gap_mm: 8 (Chrome/DOCX; lite warns + 1 col)
 citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name, 2020)
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
@@ -104,6 +105,12 @@ font (`B Yekan`, `IRANSans`, `B Zar`, …) also works in `font:`; `virasta fonts
 lists the common, bundled and installed sets.  `latin_font` defaults to
 **Times New Roman** for all Latin text (numbers, English words and equations)
 unless overridden.
+
+Two-column layout: `columns: 2` (or `style: journal`) lays paragraphs,
+headings, lists, callouts and small tables in two columns in Chrome/Edge and
+DOCX; the title, cover, code blocks, tables with 4+ columns and wide figures
+span the full width.  The `lite` engine does not support columns: it stays
+single-column and reports a warning (use Chrome/Edge for submission PDFs).
 
 Body syntax: `#`…`######` headings (optional `{#sec-id}` label) · paragraphs ·
 `**bold**` `*italic*` `_italic_` `~~strike~~` `` `code` `` `[text](url)`

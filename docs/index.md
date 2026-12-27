@@ -30,7 +30,7 @@ Word و PDF فارسی است که از همان ابتدا برای ایجنت�
 | Area | Commands / features |
 |---|---|
 | Build | `virasta build report.md -o report.docx -o report.pdf`; directories: `virasta build docs/ -o out/ [--watch]`; 11 templates: `virasta new --list`, `virasta new thesis -o my-thesis`, `virasta new proforma -o my-proforma` |
-| Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|thesis`; structured authors/ORCID/abstract/statements, chapter numbering (`۲-۱`), glossary and abbreviations, callout boxes, data charts |
+| Academic writing | numbered captions, `@fig1` cross references, TOC, footnotes, `$$…$$` equations, BibTeX `[@key]`, `style: ieee\|persian-journal\|journal\|thesis`; two-column journal layout (`columns: 2`) in Chrome and DOCX, structured authors/ORCID/abstract/statements, chapter numbering (`۲-۱`), glossary and abbreviations, callout boxes, data charts |
 | Business & industrial | computed `invoice`/`proforma` blocks (discount, tax, shipping, amount in words), templates for memo, proposal, meeting minutes and SOP |
 | PDF automation | `virasta pdf edit in.pdf -o out.pdf --ops ops.json` chains redact, highlight, stamp, watermark, numbers, rotate, crop, metadata, forms and encryption atomically |
 | References & verify | BibTeX checks in `virasta verify` (missing fields, malformed DOIs, duplicate keys, uncited entries); optional online DOI resolution with `--check-doi` |

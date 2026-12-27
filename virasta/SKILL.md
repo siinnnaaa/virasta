@@ -23,7 +23,8 @@ or raw OOXML code.
    **Paper metadata:** front matter `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`/`ai_statement`
    (JSON values may span lines); `chapter_numbering: true` gives `۲-۱`
-   captions; `glossary`/`abbreviations` add back-matter tables.
+   captions; `glossary`/`abbreviations` add back-matter tables; `columns: 2`
+   or `style: journal` gives two-column layout in Chrome/DOCX (lite warns).
    **Rich blocks:** `> [!TIP]`/`[!THEOREM]`/`[!EXAMPLE]`/`[!WARNING]`/… callout
    boxes; fenced `invoice` JSON (invoice/proforma with computed totals and
    amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs

@@ -27,7 +27,7 @@ import re
 from pathlib import Path
 
 from docx import Document
-from docx.enum.section import WD_ORIENT
+from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -49,6 +49,7 @@ from .model import (
     TableBlock,
     TextBlock,
     TocBlock,
+    block_spans_columns,
     load_spec,
     parse_spec,
 )
@@ -1421,7 +1422,8 @@ def _setup_styles(doc, spec: DocumentSpec) -> None:
                 _set_run_fonts(rPr, latin, fam)
 
 
-def _setup_section(section, spec: DocumentSpec) -> None:
+def _setup_section(section, spec: DocumentSpec, *,
+                   columns: int | None = None) -> None:
     sec = section
     sec.page_width = Mm(spec.page.width_mm)
     sec.page_height = Mm(spec.page.height_mm)
@@ -1431,6 +1433,18 @@ def _setup_section(section, spec: DocumentSpec) -> None:
     sec.right_margin = Mm(spec.page.margins.right)
     sec.top_margin = Mm(spec.page.margins.top)
     sec.bottom_margin = Mm(spec.page.margins.bottom)
+    count = spec.page.columns if columns is None else columns
+    if count > 1 or columns is not None:
+        sectPr = sec._sectPr
+        cols = _ensure(sectPr, "w:cols", SECTPR_ORDER)
+        cols.set(qn("w:num"), str(count))
+        if count > 1:
+            cols.set(qn("w:space"), _twips(spec.page.column_gap_mm))
+            cols.set(qn("w:equalWidth"), "1")
+        else:
+            for attr in ("w:space", "w:equalWidth"):
+                if cols.get(qn(attr)) is not None:
+                    del cols.attrib[qn(attr)]
     if spec.page.rtl:
         sectPr = sec._sectPr
         _ensure(sectPr, "w:bidi", SECTPR_ORDER)
@@ -1489,10 +1503,25 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
     _setup_styles(doc, spec)
 
     section = doc.sections[0]
-    _setup_section(section, spec)
+    columns_mode = spec.page.columns > 1 and bool(spec.blocks)
+    initial_columns = None
+    if columns_mode:
+        cover_end = -1
+        if spec.cover:
+            for idx, block in enumerate(spec.blocks):
+                if isinstance(block, PageBreakBlock):
+                    cover_end = idx
+                    break
+        first_spans = (0 <= cover_end or
+                       block_spans_columns(spec.blocks[0], spec))
+        initial_columns = 1 if first_spans else spec.page.columns
+    _setup_section(section, spec, columns=initial_columns)
     _add_header_footer(section, spec, ctx)
 
-    add_blocks(doc, spec, ctx)
+    if columns_mode:
+        _add_blocks_with_columns(doc, spec, ctx, initial_columns)
+    else:
+        add_blocks(doc, spec, ctx)
 
     if any(isinstance(b, TocBlock) for b in spec.blocks):
         # Ask Word to refresh PAGEREF fields (TOC / lists page numbers) on open.
@@ -1536,34 +1565,60 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
     return report
 
 
+def _add_block(doc, block, ctx: _Ctx) -> None:
+    if isinstance(block, TextBlock):
+        add_text_block(doc, block, ctx)
+    elif isinstance(block, TableBlock):
+        ctx.in_list = False
+        add_table(doc, block, ctx)
+        doc.add_paragraph().paragraph_format.space_after = Pt(4)
+    elif isinstance(block, ImageBlock):
+        ctx.in_list = False
+        add_image(doc, block, ctx)
+    elif isinstance(block, EquationBlock):
+        ctx.in_list = False
+        add_equation(doc, block, ctx)
+    elif isinstance(block, TocBlock):
+        ctx.in_list = False
+        add_toc(doc, block, ctx)
+    elif isinstance(block, PageBreakBlock):
+        ctx.in_list = False
+        doc.add_page_break()
+    elif isinstance(block, SpacerBlock):
+        add_spacer(doc, block)
+    elif isinstance(block, DividerBlock):
+        add_divider(doc, block)
+    else:  # pragma: no cover
+        raise TypeError(f"unsupported block: {block!r}")
+
+
 def add_blocks(doc, spec: DocumentSpec, ctx: _Ctx | None = None) -> None:
     """Append every block of *spec* to *doc* (the body of a document)."""
     ctx = ctx or _Ctx(spec)
     for block in spec.blocks:
-        if isinstance(block, TextBlock):
-            add_text_block(doc, block, ctx)
-        elif isinstance(block, TableBlock):
-            ctx.in_list = False
-            add_table(doc, block, ctx)
-            doc.add_paragraph().paragraph_format.space_after = Pt(4)
-        elif isinstance(block, ImageBlock):
-            ctx.in_list = False
-            add_image(doc, block, ctx)
-        elif isinstance(block, EquationBlock):
-            ctx.in_list = False
-            add_equation(doc, block, ctx)
-        elif isinstance(block, TocBlock):
-            ctx.in_list = False
-            add_toc(doc, block, ctx)
-        elif isinstance(block, PageBreakBlock):
-            ctx.in_list = False
-            doc.add_page_break()
-        elif isinstance(block, SpacerBlock):
-            add_spacer(doc, block)
-        elif isinstance(block, DividerBlock):
-            add_divider(doc, block)
-        else:  # pragma: no cover
-            raise TypeError(f"unsupported block: {block!r}")
+        _add_block(doc, block, ctx)
+
+
+def _add_blocks_with_columns(doc, spec: DocumentSpec, ctx: _Ctx,
+                             initial_columns: int) -> None:
+    """Lay out blocks in columns; span-all blocks get a 1-column section."""
+    blocks = spec.blocks
+    cover_end = -1
+    if spec.cover:
+        for idx, block in enumerate(blocks):
+            if isinstance(block, PageBreakBlock):
+                cover_end = idx
+                break
+    columns = spec.page.columns
+    current = initial_columns
+    for index, block in enumerate(blocks):
+        span = index <= cover_end or block_spans_columns(block, spec)
+        target = 1 if span else columns
+        if target != current:
+            section = doc.add_section(WD_SECTION.CONTINUOUS)
+            _setup_section(section, spec, columns=target)
+            current = target
+        _add_block(doc, block, ctx)
 
 
 def _used_families(spec: DocumentSpec) -> set[str]:

@@ -117,7 +117,7 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 | Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`) |
 | Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` |
 | Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
-| Structure | `style: ieee\|persian-journal\|thesis`, `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering` |
+| Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering` |
 | Placeholders | `{{name}}` with `--data` (JSON file, inline, stdin, `key=value`, or array → batch) |
 | Images | `width`, `height`, `align`, `alt`; aspect ratio always kept |
 | Callouts | `> [!NOTE\|TIP\|WARNING\|EXAMPLE\|DEFINITION\|THEOREM\|KEY\|OBJECTIVE\|EXERCISE\|SUMMARY] Title` |
@@ -380,7 +380,7 @@ CI runs ruff and the fast suite on Windows and Ubuntu × Python 3.10–3.14, plu
 
 Next:
 
-* Two-column journal layout and journal-specific CSL presets.
+* Journal-specific style presets and CSL (Citation Style Language) files.
 * Thesis front-matter sections with Roman page numbers/restart and a topic index.
 * Tagged/accessible PDF (PDF/UA) and native Word (OMML) equations.
 

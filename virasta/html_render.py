@@ -29,6 +29,7 @@ from .model import (
     TableBlock,
     TextBlock,
     TocBlock,
+    block_spans_columns,
 )
 from .images import image_align, image_size_mm
 from .refs import callout_style, caption_text, localize_digits
@@ -620,6 +621,13 @@ def _sniff_mime(data: bytes) -> str:
 def _cover_css(spec: DocumentSpec) -> str:
     page = spec.page
     m = page.margins
+    columns_css = ""
+    if page.columns > 1:
+        columns_css = (
+            f".cols {{ column-count:{page.columns}; "
+            f"column-gap:{page.column_gap_mm:g}mm; }}\n"
+            ".cols table, .cols figure, .cols blockquote, .cols pre "
+            "{ break-inside:avoid; }\n")
     return f"""
 @page {{ size: {page.width_mm:g}mm {page.height_mm:g}mm; margin: {m.top:g}mm {m.right:g}mm {m.bottom:g}mm {m.left:g}mm; }}
 html, body {{ margin:0; padding:0; }}
@@ -633,7 +641,7 @@ table {{ border-spacing:0; }}
 img {{ max-width:100%; }}
 hr {{ border:0; border-top:0.75pt solid #cccccc; margin:8pt 0; }}
 .pb {{ break-after:page; height:0; }}
-"""
+{columns_css}"""
 
 
 def render_html(spec: DocumentSpec) -> str:
@@ -645,32 +653,63 @@ def render_html(spec: DocumentSpec) -> str:
     body: list[str] = []
     blocks = spec.blocks
     numbers = _ListNumbers()
+    columns_mode = spec.page.columns > 1
+    cover_end = -1
+    if columns_mode and spec.cover:
+        for idx, b in enumerate(blocks):
+            if isinstance(b, PageBreakBlock):
+                cover_end = idx
+                break
+    in_cols = False
+
+    def emit(fragment: str, span: bool) -> None:
+        nonlocal in_cols
+        if not columns_mode:
+            body.append(fragment)
+            return
+        if span:
+            if in_cols:
+                body.append("</div>")
+                in_cols = False
+            body.append(fragment)
+        else:
+            if not in_cols:
+                body.append('<div class="cols">')
+                in_cols = True
+            body.append(fragment)
+
     i = 0
     while i < len(blocks):
         block = blocks[i]
+        span = i <= cover_end or block_spans_columns(block, spec)
         if isinstance(block, TextBlock) and block.list_kind:
-            body.append(_list_item_html(block, ctx, section_font,
-                                        numbers.number(block)))
+            emit(_list_item_html(block, ctx, section_font,
+                                 numbers.number(block)), span)
             i += 1
             continue
         numbers.break_()
         if isinstance(block, TextBlock):
-            body.append(_text_block_html(block, ctx, section_font))
+            fragment = _text_block_html(block, ctx, section_font)
         elif isinstance(block, TableBlock):
-            body.append(_table_html(block, ctx, section_font))
+            fragment = _table_html(block, ctx, section_font)
         elif isinstance(block, ImageBlock):
-            body.append(_image_html(block, spec))
+            fragment = _image_html(block, spec)
         elif isinstance(block, EquationBlock):
-            body.append(_equation_html(block, spec))
+            fragment = _equation_html(block, spec)
         elif isinstance(block, TocBlock):
-            body.append(_toc_html(block, ctx, spec))
+            fragment = _toc_html(block, ctx, spec)
         elif isinstance(block, PageBreakBlock):
-            body.append('<div class="pb"></div>')
+            fragment = '<div class="pb"></div>'
         elif isinstance(block, SpacerBlock):
-            body.append(f'<div style="height:{block.height_pt:g}pt"></div>')
+            fragment = f'<div style="height:{block.height_pt:g}pt"></div>'
         elif isinstance(block, DividerBlock):
-            body.append(f'<hr style="border-top:{block.width_pt:g}pt solid #{block.color}">')
+            fragment = f'<hr style="border-top:{block.width_pt:g}pt solid #{block.color}">'
+        else:
+            fragment = ""
+        emit(fragment, span)
         i += 1
+    if in_cols:
+        body.append("</div>")
 
     title = esc(spec.meta.get("title", ""))
     return (

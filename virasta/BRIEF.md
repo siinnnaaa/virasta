@@ -17,7 +17,7 @@ Directory: `virasta build docs/ -o out/ [--format docx|pdf] [--watch]` builds ev
 Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
 `font: B Nazanin` (default when installed; fallback/bundled: Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
 `latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
-`digits: fa|en`, `style: ieee|persian-journal|thesis`, `toc: true`,
+`digits: fa|en`, `style: ieee|persian-journal|journal|thesis`, `columns: 2` (`column_gap_mm`; Chrome/DOCX; lite warns), `toc: true`,
 `heading_numbers: true`, `bookmarks: true`, `chapter_numbering: true`,
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
 `citation_style: numeric|vancouver|author-year|apa`, `refs: refs.bib`.

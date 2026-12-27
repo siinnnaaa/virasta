@@ -36,6 +36,17 @@ STYLES: dict[str, dict[str, Any]] = {
         "heading_numbers": True,
         "bookmarks": True,
     },
+    "journal": {
+        "page": {"size": "A4", "margins_mm": {"top": 18, "bottom": 18,
+                                               "left": 18, "right": 18},
+                 "rtl": True, "columns": 2, "column_gap_mm": 6},
+        "defaults": {"size_pt": 10, "line_spacing": 1.25},
+        "labels": {"figure": "شکل {n}", "table": "جدول {n}",
+                   "equation": "معادله {n}", "references": "مراجع"},
+        "citation_style": "numeric",
+        "heading_numbers": True,
+        "bookmarks": True,
+    },
     "thesis": {
         "page": {"size": "A4", "margins_mm": {"top": 25, "bottom": 25,
                                                "left": 25, "right": 25},

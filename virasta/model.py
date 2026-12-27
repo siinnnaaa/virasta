@@ -384,6 +384,10 @@ class PageSpec:
     margins: Margins = field(default_factory=Margins)
     rtl: bool = False
     page_break_before: bool = False
+    #: Body columns (1 = single column; 2 for journal layout).  Chrome and
+    #: DOCX honour it; the lite PDF engine warns and stays single-column.
+    columns: int = 1
+    column_gap_mm: float = 8.0
 
 
 @dataclass
@@ -1039,7 +1043,50 @@ def _parse_page(raw: Any, path: str) -> PageSpec:
                 right=_num(md.get("right"), f"{path}.margins_mm.right", default=25, minimum=0, maximum=200),
             )
     page.rtl = _bool(d.get("rtl"), f"{path}.rtl", default=False)
+    cols = d.get("columns")
+    if cols is not None:
+        if isinstance(cols, bool) or not isinstance(cols, int) or not 1 <= cols <= 4:
+            _fail(f"{path}.columns", "expected an integer from 1 to 4")
+        page.columns = cols
+    page.column_gap_mm = _num(d.get("column_gap_mm"), f"{path}.column_gap_mm",
+                              default=8.0, minimum=0, maximum=50)
     return page
+
+
+def block_spans_columns(block, spec: "DocumentSpec") -> bool:
+    """True when *block* should span all columns in a multi-column layout.
+
+    Titles, code blocks, tables with four or more columns, wide images and
+    wide equations break out of the column flow; normal paragraphs, headings,
+    lists, callouts, quotes, small tables and narrow figures stay in a column.
+    """
+    page = spec.page
+    if page.columns <= 1:
+        return False
+    usable = page.width_mm - page.margins.left - page.margins.right
+    gap = page.column_gap_mm
+    col_w = max(10.0, (usable - gap * (page.columns - 1)) / page.columns)
+    if isinstance(block, (TocBlock, PageBreakBlock)):
+        return True
+    if isinstance(block, TextBlock):
+        return block.kind in ("title", "code")
+    if isinstance(block, TableBlock):
+        return max((len(row) for row in block.rows), default=0) >= 4
+    if isinstance(block, EquationBlock):
+        return bool(block.width_mm and block.width_mm > col_w)
+    if isinstance(block, ImageBlock):
+        if block.width_mm is not None:
+            return block.width_mm > col_w
+        try:
+            from .images import image_size_mm
+            width, _height = image_size_mm(block, page,
+                                           reserve_mm=14.0 if block.caption else 4.0)
+            return width > col_w
+        except Exception:
+            return False
+    if isinstance(block, ChartBlock):
+        return bool(block.width_mm and block.width_mm > col_w)
+    return False
 
 
 def _parse_page_numbers(raw: Any, path: str) -> PageNumbers | None:

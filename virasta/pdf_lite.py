@@ -1005,12 +1005,17 @@ def build_pdf_lite(spec, out_path: str | Path, *,
     doc.save(str(out_path), garbage=3, deflate=True)
     doc.close()
 
+    warnings = _font_warnings(spec) + list(spec.warnings)
+    if spec.page.columns > 1:
+        warnings.append(
+            "the lite PDF engine lays out a single column; use Chrome/Edge "
+            "(--engine native) for the two-column layout")
     return {
         "path": str(out_path),
         "format": "pdf",
         "pages": page_count,
         "blocks": len(spec.blocks),
         "engine": "lite",
-        "warnings": _font_warnings(spec) + list(spec.warnings),
+        "warnings": warnings,
         "size_bytes": out_path.stat().st_size,
     }

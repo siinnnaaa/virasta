@@ -30,7 +30,9 @@ PyMuPDF code.
 1. Write `report.md` (front matter with `rtl: true` for Persian; figures
    `![caption](img/x.png){width=120mm #fig1 alt="…"}`, table caption
    `: caption {#tbl1}` below the table, `$$ ... $$ {#eq1}`, references `@fig1`,
-   citations `[@key]` with `refs: refs.bib`; Persian font defaults to
+   citations `[@key]` with `refs: refs.bib`; two-column articles use
+   `columns: 2` or `style: journal` (Chrome/DOCX, lite warns + one column);
+   Persian font defaults to
    `B Nazanin` when installed (otherwise bundled `Vazirmatn`), or any of the
    ten bundled families; Latin text defaults to Times New Roman).
    Need a starting point? `virasta new --list` and `virasta new TEMPLATE -o DIR`

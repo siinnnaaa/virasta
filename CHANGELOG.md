@@ -50,6 +50,12 @@ during development; the package, CLI and skill are all `virasta`.
   interactive forms (`pdf forms`, `pdf fill [--flatten]` for text, checkbox,
   radio and choice fields; button/signature fields rejected; `-o` may equal
   the input).
+* **Two-column journal layout:** `columns: 2` (1–4) with `column_gap_mm` in
+  front matter/spec, or the `style: journal` preset (A4, 2 columns, 6 mm gap,
+  10 pt); Chrome prints CSS multi-columns, DOCX writes real `w:cols` sections
+  with continuous breaks around span-all blocks (title, cover, code blocks,
+  tables with 4+ columns and wide figures/equations); the `lite` engine keeps
+  one column and reports a warning.
 * **Reference checks in `virasta verify`:** warnings for `invalid_doi`
   (DOI must be `10.NNNN/suffix`, optional `doi:`/`https://doi.org/` prefix),
   `bibtex_missing_field` (required fields per entry type, e.g. `journal` for

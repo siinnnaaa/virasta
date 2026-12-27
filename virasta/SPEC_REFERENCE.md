@@ -10,7 +10,7 @@ Markdown instead (`virasta guide md`).
 
 | Key | Fields |
 |---|---|
-| `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl` |
+| `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl`, `columns` (1–4), `column_gap_mm` |
 | `defaults` | `font` (complex-script family, default `B Nazanin` when installed, otherwise bundled `Vazirmatn`), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align`, `list_numbering` (`literal`/`native`) |
 | `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |

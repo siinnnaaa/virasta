@@ -938,6 +938,18 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             page["orientation"] = "landscape" if value else "portrait"
         elif key in ("margin", "margins"):
             page["margins_mm"] = _margins(value, key)
+        elif key == "columns":
+            try:
+                page["columns"] = int(value)
+            except (TypeError, ValueError):
+                raise SpecError(f"columns must be an integer 1-4, got {value!r}",
+                                "front matter") from None
+        elif key in ("column_gap_mm", "column_gap"):
+            try:
+                page["column_gap_mm"] = float(value)
+            except (TypeError, ValueError):
+                raise SpecError(f"column_gap_mm must be a number, got {value!r}",
+                                "front matter") from None
         elif key == "font":
             defaults["font"] = _text(value)
         elif key == "latin_font":
@@ -1065,7 +1077,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
 OPTION_KEYS = (
     "abbreviations", "abstract", "acknowledgements", "ai_statement", "align",
     "author", "author_contributions", "authors", "affiliations", "bookmarks",
-    "chapter_numbering", "citation_style", "color", "competing_interests",
+    "chapter_numbering", "citation_style", "color", "column_gap",
+    "column_gap_mm", "columns", "competing_interests",
     "cover", "creator", "data_availability", "date", "description", "digits",
     "equation_label", "ethics", "figure_label", "font", "font_size", "footer",
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
