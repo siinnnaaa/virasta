@@ -23,7 +23,7 @@ from pathlib import Path
 import pymupdf
 from PIL import Image, ImageDraw
 
-from . import md, pdf_tools
+from . import md, pdf_tools, tagging
 from .docx_reader import read_docx
 from .model import (
     DocumentSpec,
@@ -67,6 +67,7 @@ RULES = {
     "equation_fallback": "an equation was written as text",
     "spec_warning": "a warning from document resolution",
     "text_missing_in_pdf": "source words were not found in the extracted PDF text",
+    "pdf_not_tagged": "the PDF has no tagged structure tree for screen readers",
 }
 
 #: Required BibTeX fields per entry type; each tuple is an "any of" group.
@@ -440,6 +441,12 @@ def spec_issues(spec: DocumentSpec, spec_warnings: list[str] | None = None, *,
 def _pdf_issues(doc, pdf_path: str | Path, spec: DocumentSpec | None, *,
                 engine: str | None = None) -> list[dict]:
     issues: list[dict] = []
+    if not tagging.is_tagged(doc):
+        issues.append(_issue(
+            "pdf_not_tagged", "warning",
+            "PDF has no tagged structure tree (MarkInfo /Marked true + "
+            "StructTreeRoot); use the Chrome engine or keep tagged output on "
+            "for screen readers"))
     page_count = doc.page_count
     margins = spec.page.margins if spec is not None else None
     tol = MARGIN_TOL_MM * PT_PER_MM

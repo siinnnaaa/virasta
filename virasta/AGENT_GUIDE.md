@@ -82,6 +82,7 @@ csl: ieee.csl                 # CSL subset file (overrides citation_style); exam
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
 equations: omml              # DOCX equations: native Word OMML (default) or image
+tagged: true                  # accessible PDF structure tags (default; lite also tags pages)
 front_matter_roman: true      # Roman front matter, Arabic body from first numbered chapter
 sections: [{"name": "front", "numbering": "roman"}, {"name": "body", "numbering": "arabic", "restart": 1}]
 index: true                   # topic index at the end (auto-enabled by {{index:term}} markers)
@@ -151,6 +152,15 @@ and glossary) as an unnumbered heading (`labels.index`, default «نمایه»/I
 with terms sorted and their page numbers; `index: true` is optional because
 markers enable it.  DOCX uses PAGEREF fields and bookmarks (Word fills the
 pages; fields refresh on open).
+
+Accessible / tagged PDFs are on by default (`tagged: true`; `build --tagged`
+forces it).  The Chrome engine emits a full semantic structure tree (headings,
+paragraphs, tables with headers, figures with caption and `Alt`, links,
+`Lang` from `lang:` and `DisplayDocTitle`).  The lite engine cannot keep rich
+roles from MuPDF Story, so it adds basic page-level tags (Document with one
+`P` per page, `StructParents`, ParentTree, `MarkInfo /Marked true`, `Lang`,
+`DisplayDocTitle`); `tagged: false` turns lite tagging off.  `verify` warns
+`pdf_not_tagged` on PDFs without MarkInfo/Marked + StructTreeRoot.
 
 Two-column layout: `columns: 2` (or `style: journal`) lays paragraphs,
 headings, lists, callouts and small tables in two columns in Chrome/Edge and
@@ -397,7 +407,7 @@ are checked. Rules (`errors` fail with exit 2; `warnings` fail only with
 - PDF: `blank_page`, `nearly_blank_page`, `content_outside_margins`,
   `font_not_embedded`, `low_resolution_image`, `image_stretched`,
   `orphan_caption`, `caption_above_image`, `caption_missing`,
-  `orphan_heading`, `text_missing_in_pdf`.
+  `orphan_heading`, `text_missing_in_pdf`, `pdf_not_tagged`.
 
 Each item carries `severity`, `rule`, `page` and a concrete `message`.
 `--thumbnails DIR` writes page PNGs, `--sheet FILE` writes one contact sheet of

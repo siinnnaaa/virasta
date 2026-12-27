@@ -30,7 +30,9 @@ or raw OOXML code.
    `sections:` + `<!-- section: name -->` markers give Roman/arabic page
    sections; `{{index:term}}` markers generate a topic index; `equations: omml`
    (default) writes native Word math for the supported LaTeX subset, falling
-   back to an image with a warning (`equations: image` forces images).
+   back to an image with a warning (`equations: image` forces images); PDFs
+   are tagged by default (`tagged: true`, Chrome full tree / lite basic page
+   tags; `verify` warns `pdf_not_tagged` when missing).
    **Rich blocks:** `> [!TIP]`/`[!THEOREM]`/`[!EXAMPLE]`/`[!WARNING]`/… callout
    boxes; fenced `invoice` JSON (invoice/proforma with computed totals and
    amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs

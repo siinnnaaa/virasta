@@ -21,6 +21,7 @@ Markdown instead (`virasta guide md`).
 | `front_matter_roman` | bool: Roman front matter, Arabic body from the first numbered level-1 heading |
 | `index` | bool: topic index (auto-enabled by `{{index:term}}` / run field `index`); `labels.index` sets its title |
 | `equations` | `omml` (default: native Word math when the LaTeX is in the supported subset, else image/text fallback with a warning) or `image` |
+| `tagged` | bool, default true: accessible PDF structure tags (Chrome full structure tree; lite basic page-level tags) |
 | `blocks` | array, see below |
 
 Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected

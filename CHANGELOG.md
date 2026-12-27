@@ -57,6 +57,16 @@ during development; the package, CLI and skill are all `virasta`.
   et-al, and/delimiter), `date` year parts and `sort`/`key`.  Macros,
   `choose`/`if`, locale terms and month/day dates fail with the element path
   (exit 2).  Samples: `examples/ieee.csl`, `examples/apa.csl`.
+* **Tagged / accessible PDFs:** new `virasta/tagging.py` detects tags and
+  adds basic page-level structure to lite PDFs (`Document` + one `P` per page,
+  `StructParents`, ParentTree, `MarkInfo /Marked true`, `Lang`,
+  `DisplayDocTitle`), enabled by default (`tagged: true`, `tagged: false` to
+  disable lite tags, `build --tagged` to force).  Chrome/Chromium already
+  emits a semantic structure tree (headings, paragraphs, tables with `TH`/`TD`
+  and header scope, figures with `Alt`/`Caption`, links, `Lang`); `lang:` in
+  front matter sets the HTML/catalog language; build reports include
+  `tagged`; `verify` adds `pdf_not_tagged` warning when MarkInfo/Marked or
+  StructTreeRoot is missing.  (Not a certified PDF/UA-1 claim.)
 * **Native Word equations (OMML):** new `virasta/omml.py` converts a
   documented LaTeX subset (`\frac`, `\sqrt`, scripts, `\left...\right`,
   `pmatrix`, Greek, common symbols/functions, `\text`, spacing) to Office Math

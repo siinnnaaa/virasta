@@ -26,6 +26,7 @@ from pathlib import Path
 import pymupdf
 
 from .version import __version__
+from . import tagging
 from .html_render import render_chrome_html, render_html
 from .model import DocumentSpec, IndexBlock, marker_anchors, TextBlock, TocBlock, load_spec, parse_spec
 
@@ -511,6 +512,7 @@ def build_pdf(spec, out_path: str | Path, *, browser: str | None = None,
                                    section_pages=section_pages)
 
     doc = pymupdf.open(str(out_path))
+    tagged = tagging.is_tagged(doc)
     if metadata:
         meta = {
             "title": spec.meta.get("title", ""),
@@ -530,6 +532,7 @@ def build_pdf(spec, out_path: str | Path, *, browser: str | None = None,
         "pages": page_count,
         "blocks": len(spec.blocks),
         "engine": "native",
+        "tagged": tagged,
         "chrome_composited": composited,
         "browser": exe,
         "warnings": warnings,

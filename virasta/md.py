@@ -1059,6 +1059,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             spec["index"] = bool(value)
         elif key == "equations":
             spec["equations"] = _text(value).lower()
+        elif key == "tagged":
+            spec["tagged"] = bool(value)
         elif key in ("figure_label", "table_label", "equation_label",
                      "references_title"):
             target = {"figure_label": "figure", "table_label": "table",
@@ -1137,8 +1139,8 @@ OPTION_KEYS = (
     "license", "line_spacing", "list_of_figures", "list_of_tables", "lists",
     "margin", "margins", "page_numbers", "quotes", "references_title", "refs",
     "front_matter_roman", "rtl", "sections", "size", "size_pt", "spec",
-    "statements", "style", "subject",
-    "table_caption", "table_label", "title", "toc", "toc_levels", "toc_title",
+    "statements", "style", "subject", "table_caption", "table_label", "tagged",
+    "title", "toc", "toc_levels", "toc_title",
     "word_toc",
 )
 

@@ -235,6 +235,8 @@ def _write_output(spec: DocumentSpec, out: Path, args) -> dict:
     if fmt == "docx":
         return build_docx(spec, out, embed=not args.no_embed)
     if fmt == "pdf":
+        if getattr(args, "tagged", False):
+            spec.tagged = True
         engine = (getattr(args, "engine", None) or "auto").lower()
         if engine == "lite":
             return build_pdf_lite(spec, out, keep_html=args.keep_html)
@@ -1213,6 +1215,8 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--format", choices=["docx", "pdf"], default=None)
     b.add_argument("--no-embed", action="store_true",
                    help="do not embed fonts in the DOCX")
+    b.add_argument("--tagged", action="store_true",
+                   help="force tagged PDF output (on by default; lite tags pages)")
     b.add_argument("--browser", default=None, help="path to Chrome/Edge")
     b.add_argument("--engine", choices=["auto", "native", "lite"], default="auto",
                    help="PDF engine: auto (Chrome/Edge when found, else lite), "

@@ -571,6 +571,9 @@ class DocumentSpec:
     index: bool = False
     #: Equations in DOCX: native Word OMML (default, image fallback) or "image".
     equations: str = "omml"
+    #: Tagged (accessible) PDF output: Chrome tags natively; lite gets basic
+    #: page-level Structure tags unless this is False.
+    tagged: bool = True
     warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
@@ -1742,6 +1745,7 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         index=_bool(raw.get("index"), "index"),
         equations=_choice(raw.get("equations"), "equations",
                           {"omml", "image"}, default="omml"),
+        tagged=_bool(raw.get("tagged"), "tagged", default=True),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.

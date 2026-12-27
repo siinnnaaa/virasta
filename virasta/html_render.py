@@ -759,8 +759,10 @@ def render_html(spec: DocumentSpec) -> str:
         body.append("</div>")
 
     title = esc(spec.meta.get("title", ""))
+    lang = spec.meta.get("language") or ("fa-IR" if spec.page.rtl else "en-US")
     return (
-        "<!doctype html><html><head><meta charset='utf-8'>"
+        f"<!doctype html><html lang=\"{html.escape(lang, quote=True)}\"><head>"
+        "<meta charset='utf-8'>"
         f"<title>{title}</title><style>{_font_face_css(_spec_families(spec))}\n{_cover_css(spec)}</style>"
         f"</head><body dir='{doc_dir}'>"
         + "\n".join(body)
@@ -884,7 +886,9 @@ html, body {{ margin:0; padding:0; }}
 body {{ font-family:{_font_stack(spec.defaults.font)}; }}
 div.sheet {{ break-after:page; }}
 """
-    return ("<!doctype html><html><head><meta charset='utf-8'><style>"
+    lang = spec.meta.get("language") or ("fa-IR" if spec.page.rtl else "en-US")
+    return (f"<!doctype html><html lang=\"{html.escape(lang, quote=True)}\"><head>"
+            "<meta charset='utf-8'><style>"
             + _font_face_css(_spec_families(spec)) + css + "</style></head><body>"
             + "\n".join(pages) + "</body></html>")
 

@@ -117,7 +117,7 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 | Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`); DOCX uses native Word OMML by default (`equations: omml\|image`, image fallback with warning) |
 | Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` or `csl: style.csl` (CSL subset; samples `examples/ieee.csl`, `apa.csl`) |
 | Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
-| Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman` / `sections` + `<!-- section: name -->` (Roman/arabic page numbers), `{{index:term}}` + `index` (topic index) |
+| Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman` / `sections` + `<!-- section: name -->` (Roman/arabic page numbers), `{{index:term}}` + `index` (topic index), `equations: omml\|image`, `tagged: true\|false` |
 | Placeholders | `{{name}}` with `--data` (JSON file, inline, stdin, `key=value`, or array → batch) |
 | Images | `width`, `height`, `align`, `alt`; aspect ratio always kept |
 | Callouts | `> [!NOTE\|TIP\|WARNING\|EXAMPLE\|DEFINITION\|THEOREM\|KEY\|OBJECTIVE\|EXERCISE\|SUMMARY] Title` |
@@ -243,7 +243,7 @@ virasta verify out/report.pdf -o out/verify.json
 virasta verify out/report.pdf --ignore font_not_embedded --strict
 ```
 
-`verify` builds a temporary PDF from `.md`/`.json`/`.docx` (or inspects a `.pdf`) and reports `issues`, `errors`, `warnings` and `by_rule`. Rules cover blank pages, margins, unembedded fonts, image quality, orphaned captions/headings, missing alt text, skipped heading levels, unresolved references/citations, equations left as text, unfilled placeholders and missing text. Bibliography checks warn about malformed DOIs, missing required BibTeX fields, duplicate citation keys and uncited entries; `--check-doi` additionally resolves each DOI online (`HEAD doi.org`, off by default). Exit `0` when clean, `2` on errors; `--strict` fails on warnings too.
+`verify` builds a temporary PDF from `.md`/`.json`/`.docx` (or inspects a `.pdf`) and reports `issues`, `errors`, `warnings` and `by_rule`. Rules cover blank pages, margins, unembedded fonts, image quality, orphaned captions/headings, missing alt text, skipped heading levels, unresolved references/citations, equations left as text, unfilled placeholders, missing text and `pdf_not_tagged` (no MarkInfo/Marked + StructTreeRoot). Bibliography checks warn about malformed DOIs, missing required BibTeX fields, duplicate citation keys and uncited entries; `--check-doi` additionally resolves each DOI online (`HEAD doi.org`, off by default). Exit `0` when clean, `2` on errors; `--strict` fails on warnings too.
 
 ---
 
@@ -297,7 +297,7 @@ pip install "virasta[math]"              # optional: matplotlib for equations an
 
 | Command | Purpose |
 |---|---|
-| `build IN -o OUT …` | Markdown/spec/stdin → `.docx`/`.pdf`; `--data`, `--save-spec`, `--format`, `--engine auto\|native\|lite`; directory input with `-o DIR` and `--watch` |
+| `build IN -o OUT …` | Markdown/spec/stdin → `.docx`/`.pdf`; `--data`, `--save-spec`, `--format`, `--engine auto\|native\|lite`, `--tagged`; directory input with `-o DIR` and `--watch` |
 | `new TEMPLATE -o DIR` / `new --list` | starter projects (11 templates) |
 | `docx outline` / `docx edit` | inspect and patch a Word file in place |
 | `docx comments` / `accept` / `reject` / `compare` | review comments, tracked changes and semantic diffs |
@@ -376,13 +376,9 @@ CI runs ruff and the fast suite on Windows and Ubuntu × Python 3.10–3.14, plu
 
 ## 🗺 Status and roadmap
 
-**Status: 1.0.0 (2026-12-23).** Done: Markdown → DOCX + PDF with full RTL layout, ten bundled Persian fonts, two PDF engines, Markdown front matter + placeholders + directory builds, in-place DOCX editing and review, PDF toolkit with forms and chained `pdf edit`, `verify` with BibTeX/DOI checks, `lint`, `stats`, 11 starter templates, paper metadata and statements, chapter-scoped numbering, glossary/abbreviations, callouts, data charts, computed invoice/proforma blocks, two-column journal layout, CSL subset, Roman/arabic thesis page sections, topic index, native Word OMML equations (with image fallback), agent guide/skill/prompt/MCP and `llms.txt`.
+**Status: 1.0.0 (2026-12-23).** Done: Markdown → DOCX + PDF with full RTL layout, ten bundled Persian fonts, two PDF engines, Markdown front matter + placeholders + directory builds, in-place DOCX editing and review, PDF toolkit with forms and chained `pdf edit`, `verify` with BibTeX/DOI checks, `lint`, `stats`, 11 starter templates, paper metadata and statements, chapter-scoped numbering, glossary/abbreviations, callouts, data charts, computed invoice/proforma blocks, two-column journal layout, CSL subset, Roman/arabic thesis page sections, topic index, native Word OMML equations (with image fallback), tagged/accessible PDFs by default, agent guide/skill/prompt/MCP and `llms.txt`.
 
-Next:
-
-* Tagged/accessible PDF (PDF/UA).
-
-Known limits: `header`/`footer`/`page` ops edit the first section only; table cells are plain text with no merged-cell resolution in edits; text boxes/content controls are untested; no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
+Known limits: tagged PDFs use Chrome's full semantic structure tree or lite's basic page-level tags, not a certified PDF/UA-1 claim; `header`/`footer`/`page` ops edit the first section only; table cells are plain text with no merged-cell resolution in edits; text boxes/content controls are untested; no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
 
 ---
 

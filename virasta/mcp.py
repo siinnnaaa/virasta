@@ -42,6 +42,7 @@ TOOLS = [
          "format": {"type": "string", "enum": ["md", "json"], "default": "md"},
          "out": _TWO_STR,
          "engine": {"type": "string", "enum": ["auto", "native", "lite"]},
+         "tagged": {"type": "boolean", "description": "force tagged PDF output"},
          "data": {"type": "object", "description": "values for {{placeholders}}"},
      }, ["content", "out"])},
     {"name": "docx_outline",
@@ -242,6 +243,8 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
                 argv += ["-o", out]
             if args.get("engine"):
                 argv += ["--engine", str(args["engine"])]
+            if args.get("tagged"):
+                argv += ["--tagged"]
             if isinstance(args.get("data"), dict):
                 data_file = _write_temp(json.dumps(args["data"], ensure_ascii=False),
                                         ".json", cwd)

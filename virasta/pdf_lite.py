@@ -36,6 +36,7 @@ from pathlib import Path
 import pymupdf
 
 from . import fonts as fontlib
+from . import tagging
 from .html_render import (
     HEADING_SIZES_PT,
     HEADING_SPACE_BEFORE_PT,
@@ -1054,6 +1055,13 @@ def build_pdf_lite(spec, out_path: str | Path, *,
         if all(start is not None for start in starts):
             section_pages = [int(start) for start in starts]
     _draw_header_footer(doc, spec, fonts, page_count, section_pages=section_pages)
+    tagged = False
+    tag_warning = None
+    if spec.tagged:
+        try:
+            tagged = tagging.tag_pdf(doc, spec)
+        except Exception as exc:
+            tag_warning = f"PDF tagging failed: {exc}"
 
     if metadata:
         doc.set_metadata({
@@ -1076,12 +1084,15 @@ def build_pdf_lite(spec, out_path: str | Path, *,
         warnings.append(
             "the lite PDF engine lays out a single column; use Chrome/Edge "
             "(--engine native) for the two-column layout")
+    if tag_warning:
+        warnings.append(tag_warning)
     return {
         "path": str(out_path),
         "format": "pdf",
         "pages": page_count,
         "blocks": len(spec.blocks),
         "engine": "lite",
+        "tagged": tagged,
         "warnings": warnings,
         "size_bytes": out_path.stat().st_size,
     }

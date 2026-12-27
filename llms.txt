@@ -36,7 +36,9 @@ PyMuPDF code.
    theses can use `front_matter_roman: true` / `sections:` + `<!-- section: name -->`
    for Roman/arabic page numbering and `{{index:term}}` for a topic index;
    DOCX equations are native Word OMML by default (`equations: omml|image`,
-   image fallback with warning outside the supported LaTeX subset);
+   image fallback with warning outside the supported LaTeX subset); PDFs are
+   tagged/accessible by default (`tagged: true`: Chrome full structure tree,
+   lite basic page tags; `verify` warns `pdf_not_tagged`);
    Persian font defaults to
    `B Nazanin` when installed (otherwise bundled `Vazirmatn`), or any of the
    ten bundled families; Latin text defaults to Times New Roman).
