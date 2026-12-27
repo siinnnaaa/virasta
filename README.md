@@ -243,7 +243,7 @@ virasta verify out/report.pdf -o out/verify.json
 virasta verify out/report.pdf --ignore font_not_embedded --strict
 ```
 
-`verify` builds a temporary PDF from `.md`/`.json`/`.docx` (or inspects a `.pdf`) and reports `issues`, `errors`, `warnings` and `by_rule`. Rules cover blank pages, margins, unembedded fonts, image quality, orphaned captions/headings, missing alt text, skipped heading levels, unresolved references/citations, equations left as text, unfilled placeholders and missing text. Exit `0` when clean, `2` on errors; `--strict` fails on warnings too.
+`verify` builds a temporary PDF from `.md`/`.json`/`.docx` (or inspects a `.pdf`) and reports `issues`, `errors`, `warnings` and `by_rule`. Rules cover blank pages, margins, unembedded fonts, image quality, orphaned captions/headings, missing alt text, skipped heading levels, unresolved references/citations, equations left as text, unfilled placeholders and missing text. Bibliography checks warn about malformed DOIs, missing required BibTeX fields, duplicate citation keys and uncited entries; `--check-doi` additionally resolves each DOI online (`HEAD doi.org`, off by default). Exit `0` when clean, `2` on errors; `--strict` fails on warnings too.
 
 ---
 
@@ -303,7 +303,7 @@ pip install "virasta[math]"              # optional: matplotlib for equations an
 | `docx comments` / `accept` / `reject` / `compare` | review comments, tracked changes and semantic diffs |
 | `pdf <info\|extract\|search\|render\|highlight\|redact\|stamp\|numbers\|watermark\|merge\|split\|pages\|delete\|reorder\|rotate\|crop\|metadata\|toc\|encrypt\|decrypt\|forms\|fill\|edit>` | PDF toolkit (`edit` chains ops atomically from JSON) |
 | `convert IN -o OUT` | DOCX → PDF, legacy `.doc` conversion |
-| `verify INPUT` | print-readiness checks on `.md`/`.json`/`.docx`/`.pdf` |
+| `verify INPUT [--check-doi]` | print-readiness checks on `.md`/`.json`/`.docx`/`.pdf` (fonts, layout, citations, BibTeX/DOI) |
 | `read-docx IN` | `.docx` → JSON spec |
 | `lint FILE [--fix]` / `stats FILE` | Persian copy-editing and document statistics |
 | `fonts` / `doctor` | fonts and environment report |
@@ -383,7 +383,6 @@ Next:
 * Two-column journal layout and journal-specific CSL presets.
 * Thesis front-matter sections with Roman page numbers/restart and a topic index.
 * Tagged/accessible PDF (PDF/UA) and native Word (OMML) equations.
-* `pdf edit` (multiple operations in one command) and optional BibTeX/DOI checks in `verify`.
 
 Known limits: `header`/`footer`/`page` ops edit the first section only; table cells are plain text with no merged-cell resolution in edits; text boxes/content controls are untested; no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
 

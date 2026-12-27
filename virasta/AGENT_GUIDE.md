@@ -323,7 +323,7 @@ letters wrong (`این` → `ا…ن`); use Chrome/Edge when text must be search
 
 ```
 virasta verify INPUT [-o report.json] [--engine auto|native|lite]
-    [--ignore rule1,rule2] [--strict] [--max 100]
+    [--ignore rule1,rule2] [--strict] [--max 100] [--check-doi]
     [--thumbnails DIR] [--sheet sheet.png] [--dpi 60]
 ```
 
@@ -335,6 +335,12 @@ are checked. Rules (`errors` fail with exit 2; `warnings` fail only with
 - spec: `unresolved_reference`, `unresolved_citation`, `equation_fallback`,
   `unfilled_placeholder`, `image_no_alt`, `heading_level_skip`,
   `empty_document`, `spec_warning`;
+- references: `invalid_doi` (not `10.NNNN/suffix`), `bibtex_missing_field`
+  (required field for the entry type), `duplicate_citation_key` (same key
+  twice in the `.bib`), `uncited_reference` (in the bibliography but never
+  cited with `[@key]`), and `doi_unresolved` only with `--check-doi`
+  (HEAD request to `doi.org`, off by default so offline runs are
+  deterministic);
 - PDF: `blank_page`, `nearly_blank_page`, `content_outside_margins`,
   `font_not_embedded`, `low_resolution_image`, `image_stretched`,
   `orphan_caption`, `caption_above_image`, `caption_missing`,

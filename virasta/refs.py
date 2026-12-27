@@ -187,12 +187,14 @@ def render_latex_png(latex: str, fontsize: float = 14.0,
 # ---------------------------------------------------------------------------
 
 
-def parse_bibtex(text: str) -> dict[str, dict[str, str]]:
+def parse_bibtex(text: str,
+                 warnings: list[str] | None = None) -> dict[str, dict[str, str]]:
     """Parse ``@type{key, field = {value}, ...}`` entries into a dict.
 
     Handles braced, quoted and bare values, nested braces and ``@comment`` /
     ``@string`` / ``@preamble`` blocks (ignored).  A malformed entry is skipped
-    rather than failing the whole document.
+    rather than failing the whole document.  A duplicate citation key keeps
+    the later entry and appends a message to *warnings* when given.
     """
     entries: dict[str, dict[str, str]] = {}
     i, n = 0, len(text)
@@ -279,6 +281,10 @@ def parse_bibtex(text: str) -> dict[str, dict[str, str]]:
         if (key and etype not in ("comment", "string", "preamble")
                 and fields):
             fields.setdefault("type", etype)
+            if key in entries and warnings is not None:
+                warnings.append(
+                    f"duplicate citation key '{key}' in the BibTeX file; "
+                    "the later entry is used")
             entries[key] = fields
         i = j
     return entries
@@ -558,6 +564,7 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     blocks.  Returns warnings and modifies *spec* in place."""
     warnings: list[str] = []
     labels = labels_for(spec)
+    spec.cited_keys.clear()
 
     targets: dict[str, _Target] = {}
     used_ids: set[str] = set()
@@ -781,6 +788,9 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                     run.text = "[@" + raw + "]"
                     run.cite = None
                     continue
+                for key, _locator in valid:
+                    if key not in spec.cited_keys:
+                        spec.cited_keys.append(key)
                 if spec.citation_style in ("author-year", "apa"):
                     apa = spec.citation_style == "apa"
                     pieces = []

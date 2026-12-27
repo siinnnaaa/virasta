@@ -96,6 +96,8 @@ TOOLS = [
          "engine": {"type": "string", "enum": ["auto", "native", "lite"]},
          "ignore": {"type": "string", "description": "comma-separated rules to skip"},
          "strict": {"type": "boolean", "description": "treat warnings as errors"},
+         "check_doi": {"type": "boolean",
+                       "description": "resolve reference DOIs online"},
          "thumbnails": {"type": "string"},
          "sheet": {"type": "string"},
          "dpi": {"type": "number"},
@@ -299,6 +301,8 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
                 argv += ["--ignore", str(args["ignore"])]
             if args.get("strict"):
                 argv += ["--strict"]
+            if args.get("check_doi"):
+                argv += ["--check-doi"]
             if args.get("thumbnails"):
                 argv += ["--thumbnails", str(args["thumbnails"])]
             if args.get("sheet"):

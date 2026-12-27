@@ -59,10 +59,42 @@ RULES = {
     "empty_document": "the document has no content",
     "unresolved_reference": "an unknown @label or duplicate label",
     "unresolved_citation": "a citation has no references or missing key",
+    "invalid_doi": "a reference DOI is malformed",
+    "bibtex_missing_field": "a reference is missing a required BibTeX field",
+    "duplicate_citation_key": "the same citation key appears twice in the .bib file",
+    "uncited_reference": "a reference in the bibliography is never cited",
+    "doi_unresolved": "a DOI did not resolve (online --check-doi)",
     "equation_fallback": "an equation was written as text",
     "spec_warning": "a warning from document resolution",
     "text_missing_in_pdf": "source words were not found in the extracted PDF text",
 }
+
+#: Required BibTeX fields per entry type; each tuple is an "any of" group.
+_BIB_REQUIRED: dict[str, tuple[tuple[str, ...], ...]] = {
+    "article": (("author",), ("title",), ("journal", "journaltitle"),
+                ("year", "date")),
+    "book": (("author", "editor"), ("title",), ("publisher",), ("year", "date")),
+    "booklet": (("title",),),
+    "inbook": (("author", "editor"), ("title",),
+               ("chapter", "pages"), ("publisher",), ("year", "date")),
+    "incollection": (("author",), ("title",), ("booktitle",),
+                     ("publisher",), ("year", "date")),
+    "inproceedings": (("author",), ("title",), ("booktitle",), ("year", "date")),
+    "conference": (("author",), ("title",), ("booktitle",), ("year", "date")),
+    "manual": (("title",),),
+    "mastersthesis": (("author",), ("title",), ("school",), ("year", "date")),
+    "phdthesis": (("author",), ("title",), ("school",), ("year", "date")),
+    "thesis": (("author",), ("title",), ("school", "institution"),
+               ("year", "date")),
+    "proceedings": (("title",), ("year", "date")),
+    "techreport": (("author",), ("title",), ("institution",), ("year", "date")),
+    "report": (("author",), ("title",), ("institution",), ("year", "date")),
+    "unpublished": (("author",), ("title",), ("note",)),
+}
+
+_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+_DOI_PREFIX_RE = re.compile(
+    r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNORECASE)
 
 _STANDARD_FONTS = {
     "courier", "courier-bold", "courier-oblique", "courier-boldoblique",
@@ -257,6 +289,8 @@ def _spec_warning_issue(message: str) -> dict:
     low = message.lower()
     if "duplicate label" in low or "unknown reference" in low:
         return _issue("unresolved_reference", "error", message)
+    if "duplicate citation key" in low:
+        return _issue("duplicate_citation_key", "warning", message)
     if "citation" in low:
         return _issue("unresolved_citation", "error", message)
     if "equation" in low:
@@ -264,7 +298,91 @@ def _spec_warning_issue(message: str) -> dict:
     return _issue("spec_warning", "warning", message)
 
 
-def spec_issues(spec: DocumentSpec, spec_warnings: list[str] | None = None) -> list[dict]:
+def normalize_doi(value: str | None) -> str:
+    """Return the bare DOI (``10.NNNN/suffix``) or ``""`` when malformed."""
+    text = (value or "").strip()
+    text = _DOI_PREFIX_RE.sub("", text)
+    return text if _DOI_RE.match(text) else ""
+
+
+def _doi_resolves(doi: str) -> bool | None:
+    """HEAD ``https://doi.org/<doi>`` without following the redirect.
+
+    Returns ``True`` when the handle redirects (or answers 2xx), ``False`` on
+    HTTP 404 and ``None`` when the network or the server could not decide.
+    """
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    url = "https://doi.org/" + urllib.parse.quote(doi, safe="/:;()._-")
+    request = urllib.request.Request(
+        url, method="HEAD", headers={"User-Agent": "virasta/1.0"})
+    try:
+        opener = urllib.request.build_opener(_NoRedirect)
+        with opener.open(request, timeout=8) as response:
+            return 200 <= getattr(response, "status", 200) < 400
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            return True
+        if exc.code == 404:
+            return False
+        return None
+    except Exception:
+        return None
+
+
+def _reference_issues(spec: DocumentSpec, *, check_doi: bool = False,
+                      doi_resolver=None) -> list[dict]:
+    issues: list[dict] = []
+    cited = set(spec.cited_keys)
+    for key in sorted(spec.references):
+        entry = spec.references[key]
+        etype = (entry.get("type") or "").strip().lower()
+        groups = _BIB_REQUIRED.get(etype)
+        if groups:
+            missing = []
+            for group in groups:
+                if not any((entry.get(field) or "").strip() for field in group):
+                    missing.append(" or ".join(group))
+            if missing:
+                issues.append(_issue(
+                    "bibtex_missing_field", "warning",
+                    f"reference '{key}' ({etype}) is missing required field(s): "
+                    + ", ".join(missing)))
+        if "doi" in entry:
+            raw = (entry.get("doi") or "").strip()
+            doi = normalize_doi(raw)
+            if not doi:
+                issues.append(_issue(
+                    "invalid_doi", "warning",
+                    f"reference '{key}' has an invalid DOI {raw!r}; expected "
+                    "10.NNNN/suffix (optionally https://doi.org/...)"))
+            elif check_doi:
+                resolver = doi_resolver or _doi_resolves
+                try:
+                    resolved = resolver(doi)
+                except Exception:
+                    resolved = None
+                if resolved is False:
+                    issues.append(_issue(
+                        "doi_unresolved", "warning",
+                        f"reference '{key}' DOI {doi!r} did not resolve online; "
+                        "check the DOI or the network"))
+        if key not in cited:
+            issues.append(_issue(
+                "uncited_reference", "warning",
+                f"reference '{key}' is in the bibliography but never cited "
+                f"with [@{key}] in the text"))
+    return issues
+
+
+def spec_issues(spec: DocumentSpec, spec_warnings: list[str] | None = None, *,
+                check_doi: bool = False, doi_resolver=None) -> list[dict]:
     issues: list[dict] = []
     seen_messages: set[str] = set()
     for message in list(spec_warnings or []) + list(spec.warnings):
@@ -272,6 +390,9 @@ def spec_issues(spec: DocumentSpec, spec_warnings: list[str] | None = None) -> l
             continue
         seen_messages.add(message)
         issues.append(_spec_warning_issue(message))
+    if spec.references:
+        issues.extend(_reference_issues(spec, check_doi=check_doi,
+                                        doi_resolver=doi_resolver))
 
     content_blocks = [b for b in spec.blocks
                       if not isinstance(b, (TocBlock,))]
@@ -695,9 +816,11 @@ def contact_sheet(pdf_path: str | Path, out_path: str | Path, *,
 
 def verify_pdf(pdf_path: str | Path, *, spec: DocumentSpec | None = None,
                spec_warnings: list[str] | None = None,
-               engine: str | None = None) -> dict:
+               engine: str | None = None, check_doi: bool = False,
+               doi_resolver=None) -> dict:
     """Inspect *pdf_path* (and *spec*, when known) and return a report."""
-    issues = spec_issues(spec, spec_warnings) if spec is not None else []
+    issues = (spec_issues(spec, spec_warnings, check_doi=check_doi,
+                          doi_resolver=doi_resolver) if spec is not None else [])
     doc = pymupdf.open(str(pdf_path))
     try:
         if doc.is_encrypted and doc.needs_pass:
@@ -755,7 +878,8 @@ def filter_report(report: dict, ignore: set[str] | None) -> dict:
 def verify_source(source: str | Path | DocumentSpec, *, dest_pdf: str | Path,
                   engine: str = "auto", browser: str | None = None,
                   kind: str | None = None,
-                  spec_warnings: list[str] | None = None) -> dict:
+                  spec_warnings: list[str] | None = None,
+                  check_doi: bool = False, doi_resolver=None) -> dict:
     """Verify a source document, rendering it to *dest_pdf* when needed.
 
     Returns the full report (including ``items``).  ``kind`` is set by the CLI
@@ -784,9 +908,10 @@ def verify_source(source: str | Path | DocumentSpec, *, dest_pdf: str | Path,
             spec, pdf_path, engine=engine, browser=browser)
         warnings.extend(render_warnings)
 
-    report = verify_pdf(pdf_path, spec=spec,
-                        spec_warnings=spec_warnings,
-                        engine=rendered_engine or ("pdf" if src_kind == "pdf" else None))
+    report = verify_pdf(
+        pdf_path, spec=spec, spec_warnings=spec_warnings,
+        engine=rendered_engine or ("pdf" if src_kind == "pdf" else None),
+        check_doi=check_doi, doi_resolver=doi_resolver)
     report["source"] = "<spec>" if isinstance(source, DocumentSpec) else str(source)
     if warnings:
         report["warnings"] = warnings

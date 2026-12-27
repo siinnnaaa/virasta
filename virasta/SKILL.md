@@ -38,9 +38,10 @@ or raw OOXML code.
    Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) work by name in
    `font:`; Latin text defaults to Times New Roman (`latin_font:`).
    **Verify:** `virasta verify doc.pdf` (or `doc.md`) checks blank pages,
-   margins, fonts, images, captions, alt text, references and missing text;
-   `--sheet sheet.png` renders a contact sheet to look at. Also
-   `virasta pdf info`, `pdf render`, `docx outline`.
+   margins, fonts, images, captions, alt text, references (invalid/missing
+   BibTeX fields, malformed or uncited entries) and missing text; `--check-doi`
+   resolves DOIs online; `--sheet sheet.png` renders a contact sheet to look
+   at. Also `virasta pdf info`, `pdf render`, `docx outline`.
 3. **One compact JSON line per command.** Exit `0` = ok, `2` = bad input
    (`message` says what to change), `1` = bug. Results go to files (`-o`);
    always report `warnings` to the user. On Windows PowerShell pass JSON via

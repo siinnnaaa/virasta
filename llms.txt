@@ -49,5 +49,7 @@ PyMuPDF code.
    (`message` says what to change), `1` bug. Fix anything in `warnings` and
    rebuild; run `virasta verify report.pdf` (or on the source) to catch blank
    pages, margins, fonts, images, captions and missing text, and look at
-   `--sheet sheet.png` when visual.
+   `--sheet sheet.png` when visual. Reference checks report malformed DOIs,
+   missing BibTeX fields, duplicate keys and uncited entries; add `--check-doi`
+   to resolve DOIs online (off by default).
 4. Return the generated files to the user and report the paths and warnings.

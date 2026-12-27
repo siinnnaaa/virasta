@@ -976,12 +976,13 @@ def cmd_verify(args) -> dict:
             spec, warnings, _ = _load_document("-", None)
             report = verifylib.verify_source(
                 spec, dest_pdf=tmp_pdf, engine=args.engine,
-                browser=args.browser, kind="md", spec_warnings=warnings)
+                browser=args.browser, kind="md", spec_warnings=warnings,
+                check_doi=args.check_doi)
             pdf_path = tmp_pdf
         else:
             report = verifylib.verify_source(
                 source, dest_pdf=tmp_pdf, engine=args.engine,
-                browser=args.browser)
+                browser=args.browser, check_doi=args.check_doi)
             path = Path(source)
             if not path.exists():
                 raise FileNotFoundError(f"no such file: {source}")
@@ -1339,6 +1340,8 @@ def build_parser() -> argparse.ArgumentParser:
     vf.add_argument("--ignore", default=None, help="comma-separated rules to skip")
     vf.add_argument("--strict", action="store_true",
                     help="exit 2 on warnings as well as errors")
+    vf.add_argument("--check-doi", action="store_true",
+                    help="also resolve each reference DOI online (HEAD doi.org)")
     vf.add_argument("--max", type=int, default=100,
                     help="maximum items to print (default 100)")
     vf.add_argument("--thumbnails", default=None,

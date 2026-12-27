@@ -889,7 +889,8 @@ def _text(value: Any) -> str:
     return str(value)
 
 
-def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> None:
+def apply_options(spec: dict, options: dict, source_dir: str | None = None,
+                  warnings: list[str] | None = None) -> None:
     """Fold front-matter options into the spec dict (modified in place)."""
     page: dict = {}
     defaults: dict = {}
@@ -1014,7 +1015,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None) -> N
             if not path.exists():
                 raise SpecError(f"refs file not found: {path}", "front matter")
             from .refs import parse_bibtex
-            references = parse_bibtex(path.read_text(encoding="utf-8-sig"))
+            references = parse_bibtex(path.read_text(encoding="utf-8-sig"),
+                                      warnings=warnings)
         elif key in ("header", "footer"):
             text = _text(value)
             if "{page}" in text:
@@ -1158,7 +1160,7 @@ def markdown_to_spec(text: str, *, source_dir: str | os.PathLike | None = None,
     spec: dict = {"blocks": blocks}
     if footnotes:
         spec["footnotes"] = footnotes
-    apply_options(spec, options, base_dir)
+    apply_options(spec, options, base_dir, warnings=warnings)
 
     title = spec.get("meta", {}).get("title", "").strip()
     first = blocks[0] if blocks else {}

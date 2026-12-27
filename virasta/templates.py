@@ -28,7 +28,7 @@ _REFS_BIB = """@book{proakis2008,
   edition   = {5}
 }
 
-@book{shannon1948,
+@article{shannon1948,
   author    = {Claude E. Shannon},
   title     = {A Mathematical Theory of Communication},
   journal   = {Bell System Technical Journal},
@@ -146,7 +146,7 @@ $$ z = \\frac{a}{b} $$ {#eq-ratio}
 
 # نتیجه‌گیری {#conclusion}
 
-جمع‌بندی و کارهای آینده.
+جمع‌بندی، کارهای آینده و مقایسه با مستندسازی برنامه‌نویسی [@knuth1984].
 """
 )
 
@@ -259,7 +259,7 @@ refs: refs.bib
 
 # تحلیل و بحث {#analysis}
 
-یافته‌های @tbl-kpis را با هدف‌های تعیین‌شده مقایسه کنید و علت انحراف‌ها را تحلیل کنید. مدل رشد را می‌توان به شکل @eq-growth نوشت:
+یافته‌های @tbl-kpis را با هدف‌های تعیین‌شده مقایسه کنید و علت انحراف‌ها را بر پایهٔ [@proakis2008] و [@shannon1948] تحلیل کنید. مدل رشد را می‌توان به شکل @eq-growth نوشت:
 
 $$ g(t) = g_0 (1 + r)^t $$ {#eq-growth}
 

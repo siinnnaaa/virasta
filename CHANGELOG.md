@@ -50,6 +50,13 @@ during development; the package, CLI and skill are all `virasta`.
   interactive forms (`pdf forms`, `pdf fill [--flatten]` for text, checkbox,
   radio and choice fields; button/signature fields rejected; `-o` may equal
   the input).
+* **Reference checks in `virasta verify`:** warnings for `invalid_doi`
+  (DOI must be `10.NNNN/suffix`, optional `doi:`/`https://doi.org/` prefix),
+  `bibtex_missing_field` (required fields per entry type, e.g. `journal` for
+  `@article`), `duplicate_citation_key` (same key twice in the `.bib`), and
+  `uncited_reference` (bibliography entry never cited with `[@key]`); opt-in
+  `--check-doi` resolves each DOI online with a `HEAD doi.org` request and
+  reports `doi_unresolved` (off by default for offline determinism).
 * **Chained PDF edits:** `virasta pdf edit IN -o OUT --ops ops.json` applies a
   JSON array of `{op, ...}` operations (redact, highlight, stamp, watermark,
   numbers, rotate, crop, delete, reorder, pages, metadata, toc, fill,

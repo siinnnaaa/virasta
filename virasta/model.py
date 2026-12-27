@@ -496,6 +496,8 @@ class DocumentSpec:
     labels: dict[str, str] = field(default_factory=dict)
     citation_style: str = "numeric"
     references: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: Citation keys actually cited in the body (filled by refs.resolve).
+    cited_keys: list[str] = field(default_factory=list)
     footnotes: dict[str, str] = field(default_factory=dict)
     cover: bool = False
     word_toc: bool = False
