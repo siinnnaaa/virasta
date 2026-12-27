@@ -1020,6 +1020,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             labels[target] = _text(value)
         elif key == "citation_style":
             spec["citation_style"] = _text(value).lower()
+        elif key == "csl":
+            spec["csl"] = _text(value)
         elif key == "refs":
             path = Path(_text(value))
             if not path.is_absolute():
@@ -1078,7 +1080,7 @@ OPTION_KEYS = (
     "abbreviations", "abstract", "acknowledgements", "ai_statement", "align",
     "author", "author_contributions", "authors", "affiliations", "bookmarks",
     "chapter_numbering", "citation_style", "color", "column_gap",
-    "column_gap_mm", "columns", "competing_interests",
+    "column_gap_mm", "columns", "competing_interests", "csl",
     "cover", "creator", "data_availability", "date", "description", "digits",
     "equation_label", "ethics", "figure_label", "font", "font_size", "footer",
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",

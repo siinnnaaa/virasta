@@ -24,6 +24,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import csl as csl_lib
 from .model import (
     CALLOUT_VARIANTS,
     ChartBlock,
@@ -732,6 +733,22 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     warned_cites: set[str] = set()
     citations_seen = False
     math_failed = False
+    csl_style = spec.csl_style
+    csl_numbers: dict[str, int] = {}
+    if csl_style is not None and spec.references:
+        pre_cited: list[str] = []
+        for block in spec.blocks:
+            if not isinstance(block, TextBlock):
+                continue
+            for run in block.runs:
+                if not run.cite:
+                    continue
+                for key, _locator, _piece in _parse_cite(run.cite.strip()):
+                    if key in spec.references and key not in pre_cited:
+                        pre_cited.append(key)
+        csl_order = csl_lib.bibliography_order(
+            csl_style, spec.references, pre_cited)
+        csl_numbers = {key: index for index, key in enumerate(csl_order, 1)}
 
     def resolve_runs(runs: list[Run]) -> None:
         nonlocal citations_seen, math_failed
@@ -791,6 +808,18 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 for key, _locator in valid:
                     if key not in spec.cited_keys:
                         spec.cited_keys.append(key)
+                if csl_style is not None:
+                    for key, _locator in valid:
+                        if key not in cited_order:
+                            cited_order.append(key)
+                    rendered = csl_lib.format_citation(csl_style, [
+                        {"entry": spec.references[key],
+                         "number": csl_numbers.get(key),
+                         "locator": locator}
+                        for key, locator in valid])
+                    run.text = localize_digits(spec, rendered)
+                    run.cite = None
+                    continue
                 if spec.citation_style in ("author-year", "apa"):
                     apa = spec.citation_style == "apa"
                     pieces = []
@@ -865,31 +894,42 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     # -- 3. bibliography ---------------------------------------------------
     if spec.references:
         keys = list(spec.references)
-        numeric_style = spec.citation_style in ("numeric", "vancouver")
-        if numeric_style:
-            order = [k for k in cited_order if k in spec.references]
-            order += sorted(k for k in keys if k not in cite_numbers)
-        else:
-            order = sorted(keys, key=lambda k: (
-                _surname((_author_list(spec.references[k]) or [""])[0]),
-                spec.references[k].get("year", ""), k))
         title = labels["references"]
         spec.blocks.append(TextBlock(
             kind="heading", level=1, text=title, runs=[Run(text=title)],
             unnumbered=True))
-        digit_fn = (lambda t: localize_digits(spec, t)) if numeric_style else None
-        for index, key in enumerate(order, 1):
-            entry = spec.references[key]
-            number = index if numeric_style else None
-            if spec.citation_style == "apa":
-                text = _format_reference_apa(entry)
-            elif spec.citation_style == "vancouver":
-                text = _format_reference_vancouver(entry, number=number, digits=digit_fn)
+        if csl_style is not None:
+            order = csl_lib.bibliography_order(
+                csl_style, spec.references, cited_order)
+            numbers = {key: index for index, key in enumerate(order, 1)}
+            for key in order:
+                text = csl_lib.format_bibliography_entry(
+                    csl_style, key, spec.references[key], numbers.get(key))
+                spec.blocks.append(TextBlock(
+                    kind="paragraph", text=text, runs=[Run(text=text)],
+                    indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))
+        else:
+            numeric_style = spec.citation_style in ("numeric", "vancouver")
+            if numeric_style:
+                order = [k for k in cited_order if k in spec.references]
+                order += sorted(k for k in keys if k not in cite_numbers)
             else:
-                text = format_reference(entry, number=number, digits=digit_fn)
-            spec.blocks.append(TextBlock(
-                kind="paragraph", text=text, runs=[Run(text=text)],
-                indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))
+                order = sorted(keys, key=lambda k: (
+                    _surname((_author_list(spec.references[k]) or [""])[0]),
+                    spec.references[k].get("year", ""), k))
+            digit_fn = (lambda t: localize_digits(spec, t)) if numeric_style else None
+            for index, key in enumerate(order, 1):
+                entry = spec.references[key]
+                number = index if numeric_style else None
+                if spec.citation_style == "apa":
+                    text = _format_reference_apa(entry)
+                elif spec.citation_style == "vancouver":
+                    text = _format_reference_vancouver(entry, number=number, digits=digit_fn)
+                else:
+                    text = format_reference(entry, number=number, digits=digit_fn)
+                spec.blocks.append(TextBlock(
+                    kind="paragraph", text=text, runs=[Run(text=text)],
+                    indent_left_mm=8, indent_first_mm=-8, space_after_pt=4))
 
     # -- 3b. glossary and abbreviations ------------------------------------
     rtl_back = spec.page.rtl or spec.defaults.direction == "rtl"

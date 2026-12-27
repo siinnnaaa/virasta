@@ -15,6 +15,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from . import fonts as fontlib
@@ -499,6 +500,8 @@ class DocumentSpec:
     #: list_of_figures, list_of_tables, references.
     labels: dict[str, str] = field(default_factory=dict)
     citation_style: str = "numeric"
+    #: Parsed CSL subset style (see csl.parse_csl); overrides citation_style.
+    csl_style: dict | None = None
     references: dict[str, dict[str, str]] = field(default_factory=dict)
     #: Citation keys actually cited in the body (filled by refs.resolve).
     cited_keys: list[str] = field(default_factory=list)
@@ -1487,6 +1490,22 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     citation_style = _choice(raw.get("citation_style"), "citation_style",
                              {"numeric", "author-year", "apa", "vancouver"},
                              default="numeric")
+    csl_style = None
+    if raw.get("csl") is not None:
+        from .csl import parse_csl
+        csl_raw = raw.get("csl")
+        if not isinstance(csl_raw, str) or not csl_raw.strip():
+            _fail("csl", "expected a CSL file path or XML text")
+        if csl_raw.lstrip().startswith("<"):
+            csl_xml = csl_raw
+        else:
+            csl_path = Path(csl_raw)
+            if not csl_path.is_absolute():
+                csl_path = Path(base_dir) / csl_path
+            if not csl_path.exists():
+                raise SpecError(f"csl file not found: {csl_path}", "csl")
+            csl_xml = csl_path.read_text(encoding="utf-8-sig")
+        csl_style = parse_csl(csl_xml)
     meta_raw = raw.get("meta") if isinstance(raw.get("meta"), dict) else {}
     meta = _parse_meta(raw.get("meta"), "meta")
     abstract = meta_raw.get("abstract")
@@ -1522,6 +1541,7 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         list_of_tables=_bool(raw.get("list_of_tables"), "list_of_tables"),
         labels=_parse_labels(raw.get("labels"), "labels"),
         citation_style=citation_style,
+        csl_style=csl_style,
         references=_parse_references(raw.get("references"), "references"),
         footnotes=_parse_footnotes(raw.get("footnotes"), "footnotes", norm),
         cover=_bool(raw.get("cover"), "cover"),

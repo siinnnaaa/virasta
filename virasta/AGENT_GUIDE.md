@@ -78,6 +78,7 @@ figure_label: "شکل {n}"       # table_label, equation_label, references_title
 style: journal               # preset: ieee, persian-journal, journal (2 columns), thesis
 columns: 2                    # body columns 1-4; column_gap_mm: 8 (Chrome/DOCX; lite warns + 1 col)
 citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name, 2020)
+csl: ieee.csl                 # CSL subset file (overrides citation_style); examples/ieee.csl, apa.csl
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
 ```
@@ -105,6 +106,20 @@ font (`B Yekan`, `IRANSans`, `B Zar`, …) also works in `font:`; `virasta fonts
 lists the common, bundled and installed sets.  `latin_font` defaults to
 **Times New Roman** for all Latin text (numbers, English words and equations)
 unless overridden.
+
+CSL subset: `csl:` (or spec `"csl"`, inline XML allowed) loads a CSL 1.0
+style and overrides `citation_style`.  Supported: `<citation>`/`<bibliography>`
+with `<layout prefix suffix delimiter>` (and `et-al-min`/`et-al-use-first`),
+`<group>`, `<text>`/`<number>` (`variable`: citation-number, locator, title,
+container-title, volume, issue, page, publisher, publisher-place, edition,
+genre, DOI, URL, year/issued; `prefix`, `suffix`, `quotes`, `text-case`),
+`<names>`/`<name>` (`form` long/short, `initialize-with`,
+`name-as-sort-order`, `sort-separator`, `delimiter`, `and` text/symbol,
+`delimiter-precedes-last`, `et-al-min`, `et-al-use-first`), `<date>`
+(`issued`, `<date-part name="year"/>`) and `<sort><key variable=… sort=…/>`
+(author, issued, title, citation-number).  Macros, `choose`/`if`, locale
+terms and month/day dates are outside the subset and fail with the element
+path (exit 2); working samples are `examples/ieee.csl` and `examples/apa.csl`.
 
 Two-column layout: `columns: 2` (or `style: journal`) lays paragraphs,
 headings, lists, callouts and small tables in two columns in Chrome/Edge and

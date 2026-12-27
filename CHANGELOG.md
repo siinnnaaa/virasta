@@ -50,6 +50,13 @@ during development; the package, CLI and skill are all `virasta`.
   interactive forms (`pdf forms`, `pdf fill [--flatten]` for text, checkbox,
   radio and choice fields; button/signature fields rejected; `-o` may equal
   the input).
+* **CSL subset:** front matter `csl: style.csl` (relative to the source) or
+  spec `"csl"` (file path or inline XML) overrides `citation_style` with a
+  declarative CSL 1.0 subset: `citation`/`bibliography` layouts, `group`,
+  `text`/`number` variables, `names`/`name` (form, initials, sort order,
+  et-al, and/delimiter), `date` year parts and `sort`/`key`.  Macros,
+  `choose`/`if`, locale terms and month/day dates fail with the element path
+  (exit 2).  Samples: `examples/ieee.csl`, `examples/apa.csl`.
 * **Two-column journal layout:** `columns: 2` (1–4) with `column_gap_mm` in
   front matter/spec, or the `style: journal` preset (A4, 2 columns, 6 mm gap,
   10 pt); Chrome prints CSS multi-columns, DOCX writes real `w:cols` sections

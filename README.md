@@ -115,7 +115,7 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 | Headings, lists, tables, quotes, code, rules | standard Markdown; `<!-- pagebreak -->` |
 | Captions, numbering, cross references | `![کپشن](img.png){width=80mm #fig1}`, `: کپشن جدول {#tbl1}`, `@fig1` / `@tbl1` / `@eq1` |
 | Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`) |
-| Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` |
+| Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` or `csl: style.csl` (CSL subset; samples `examples/ieee.csl`, `apa.csl`) |
 | Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
 | Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering` |
 | Placeholders | `{{name}}` with `--data` (JSON file, inline, stdin, `key=value`, or array → batch) |
@@ -380,7 +380,6 @@ CI runs ruff and the fast suite on Windows and Ubuntu × Python 3.10–3.14, plu
 
 Next:
 
-* Journal-specific style presets and CSL (Citation Style Language) files.
 * Thesis front-matter sections with Roman page numbers/restart and a topic index.
 * Tagged/accessible PDF (PDF/UA) and native Word (OMML) equations.
 
