@@ -26,6 +26,7 @@ from pathlib import Path
 from . import __version__
 from . import fonts as fontlib
 from . import md
+from . import pdf_edit
 from . import pdf_tools
 from . import verify as verifylib
 from . import templates as templatelib
@@ -877,6 +878,12 @@ def cmd_pdf_watermark(args) -> dict:
         font=args.font, browser=args.browser)
 
 
+def cmd_pdf_edit(args) -> dict:
+    ops = _load_json(args.ops, "--ops")
+    return pdf_edit.apply_pdf_ops(args.input, args.out, ops,
+                                  browser=args.browser)
+
+
 # ---------------------------------------------------------------------------
 # lint / stats
 # ---------------------------------------------------------------------------
@@ -1533,6 +1540,14 @@ def build_parser() -> argparse.ArgumentParser:
     wm.add_argument("--height-mm", type=float, default=None)
     wm.add_argument("--font", default=None)
     wm.add_argument("--browser", default=None)
+
+    pe = pdf_cmd("edit", cmd_pdf_edit,
+                 "apply a JSON array of PDF operations in one command")
+    pe.add_argument("-o", "--out", required=True)
+    pe.add_argument("--ops", required=True,
+                    help="JSON array of {op, ...} objects (file, inline or '-')")
+    pe.add_argument("--browser", default=None,
+                    help="browser for numbers/watermark ops")
 
     return p
 

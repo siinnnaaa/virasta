@@ -31,7 +31,8 @@ or raw OOXML code.
    **Edit Word in place:** `virasta docx outline in.docx` →
    `virasta docx edit in.docx -o out.docx --ops patch.json`. Review:
    `docx comments`, `docx accept`, `docx reject`, `docx compare`.
-   **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|…>`.
+   **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|edit|…>`;
+   `pdf edit in.pdf -o out.pdf --ops ops.json` chains several ops atomically.
    **Fonts:** Persian defaults to B Nazanin when installed, otherwise the
    bundled Vazirmatn; nine more bundled families (Sahel, Samim, Amiri, Lateef,
    Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) work by name in

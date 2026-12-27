@@ -153,6 +153,19 @@ TOOLS = [
          "data": {"type": "object", "description": "field name -> value"},
          "flatten": {"type": "boolean"},
      }, ["input", "out", "data"])},
+    {"name": "pdf_edit",
+     "description": "Apply a JSON array of PDF ops in order (redact, highlight, "
+                    "stamp, watermark, numbers, rotate, crop, delete, reorder, "
+                    "pages, metadata, toc, fill, encrypt, decrypt) and write one "
+                    "output atomically.",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string"},
+         "ops": {"type": ["array", "object"],
+                 "description": "array of {op: name, ...params}"},
+         "ops_file": {"type": "string"},
+         "browser": {"type": "string"},
+     }, ["input", "out"])},
 ]
 
 _TOOL_NAMES = {t["name"] for t in TOOLS}
@@ -343,6 +356,21 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
             if args.get("flatten"):
                 argv += ["--flatten"]
             stdin_payload = json.dumps(data, ensure_ascii=False)
+        elif name == "pdf_edit":
+            if not args.get("input") or not args.get("out"):
+                raise ValueError("'input' and 'out' are required")
+            argv = ["pdf", "edit", str(args["input"]), "-o", str(args["out"])]
+            if args.get("ops") is not None and not args.get("ops_file"):
+                ops_file = _write_temp(
+                    json.dumps(args["ops"], ensure_ascii=False), ".json", cwd)
+                temporary.append(ops_file)
+                argv += ["--ops", ops_file.name]
+            elif args.get("ops_file"):
+                argv += ["--ops", str(args["ops_file"])]
+            else:
+                raise ValueError("'ops' or 'ops_file' is required")
+            if args.get("browser"):
+                argv += ["--browser", str(args["browser"])]
         elif name in ("doctor", "fonts"):
             argv = [name]
         else:  # pragma: no cover - guarded by _TOOL_NAMES

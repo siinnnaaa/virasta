@@ -226,7 +226,10 @@ virasta pdf redact in.pdf -o out/rd.pdf --text 'Sara Smith' --fill none
 virasta pdf stamp in.pdf -o out/st.pdf --text 'خط اول\nخط دوم' --page 1-3
 virasta pdf forms form.pdf -o fields.json
 virasta pdf fill form.pdf -o filled.pdf --data full_name=Sara,agree=yes --flatten
+virasta pdf edit in.pdf -o out.pdf --ops ops.json   # chain ops atomically
 ```
+
+`pdf edit --ops` takes a JSON array of `{"op": "redact"|"highlight"|"stamp"|"watermark"|"numbers"|"rotate"|"crop"|"delete"|"reorder"|"pages"|"metadata"|"toc"|"fill"|"decrypt"|"encrypt", ...}` objects; every op runs in order on a temporary copy and the output is written only when all succeed (`encrypt` must be last).
 
 Also: `merge`, `split`, `pages`, `delete`, `reorder`, `rotate`, `crop`, `metadata`, `toc`, `watermark`, `numbers`, `encrypt`, `decrypt`. Persian search/extract rebuilds logical-order lines from glyph boxes, so `search`, `redact` and `highlight` find Persian text reliably. Details: `virasta guide pdf`.
 
@@ -298,7 +301,7 @@ pip install "virasta[math]"              # optional: matplotlib for equations an
 | `new TEMPLATE -o DIR` / `new --list` | starter projects (11 templates) |
 | `docx outline` / `docx edit` | inspect and patch a Word file in place |
 | `docx comments` / `accept` / `reject` / `compare` | review comments, tracked changes and semantic diffs |
-| `pdf <info\|extract\|search\|render\|highlight\|redact\|stamp\|numbers\|watermark\|merge\|split\|pages\|delete\|reorder\|rotate\|crop\|metadata\|toc\|encrypt\|decrypt\|forms\|fill>` | PDF toolkit |
+| `pdf <info\|extract\|search\|render\|highlight\|redact\|stamp\|numbers\|watermark\|merge\|split\|pages\|delete\|reorder\|rotate\|crop\|metadata\|toc\|encrypt\|decrypt\|forms\|fill\|edit>` | PDF toolkit (`edit` chains ops atomically from JSON) |
 | `convert IN -o OUT` | DOCX → PDF, legacy `.doc` conversion |
 | `verify INPUT` | print-readiness checks on `.md`/`.json`/`.docx`/`.pdf` |
 | `read-docx IN` | `.docx` → JSON spec |

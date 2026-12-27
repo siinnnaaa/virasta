@@ -38,6 +38,7 @@ fenced `invoice` (invoice/proforma with computed totals and amount in words) and
 - Review: `docx comments`, `docx accept`, `docx reject`, `docx compare before.docx after.docx`.
 - `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
   forms: `pdf forms in.pdf`, `pdf fill in.pdf -o out.pdf --data data.json [--flatten]`.
+- Chain PDF ops atomically: `virasta pdf edit in.pdf -o out.pdf --ops ops.json` (array of `{"op": "redact"|"stamp"|"numbers"|…, …}`; output only if all succeed).
 - `virasta verify FILE [--engine lite] [--strict] [--sheet sheet.png] [--thumbnails DIR]`
   checks blank pages, margins, fonts, images, captions, alt text, references and missing text.
 - `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing), `virasta stats report.md`

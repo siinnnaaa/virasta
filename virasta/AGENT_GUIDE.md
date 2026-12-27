@@ -262,6 +262,35 @@ virasta pdf decrypt in.pdf -o out.pdf --password pw
 virasta pdf forms in.pdf [-o fields.json]                list interactive form fields
 virasta pdf fill in.pdf -o out.pdf --data data.json [--flatten]
                                                          fill text/checkbox/radio/choice fields
+virasta pdf edit in.pdf -o out.pdf --ops ops.json [--browser PATH]
+                                                         chain several ops atomically (see below)
+```
+
+`pdf edit --ops` takes a JSON array of `{"op": name, ...params}` objects
+(file, inline or `-` for stdin).  Ops run in order on a temporary copy and
+the output is written only if every op succeeds; page ranges refer to the
+document as it is at that step.  Valid ops and their parameters match the
+commands above: `redact` (`text`/`rect_mm`, `pages`, `fill`), `highlight`
+(`text`, `pages`, `color`, `opacity`), `stamp` (`text`, `page`, `x_mm`,
+`y_mm`, `width_mm`, `height_mm`, `font`, `size_pt`, `color`, `align`,
+`direction`, `opacity`), `watermark` (`text` or `image`, `pages`,
+`position`, `angle`, `size_pt`, `color`, `opacity`, `width_mm`, `height_mm`,
+`font`), `numbers` (`format`, `digits`, `position`, `align`, `size_pt`,
+`color`, `font`, `show_on_first_page`), `rotate` (`angle`, `pages`), `crop`
+(`pages`, `margins_mm`, `box_mm`), `delete`/`pages` (`pages`), `reorder`
+(`order`), `metadata` (`title`, `author`, `subject`, `keywords`, `creator`),
+`toc` (`toc`), `fill` (`data`, `flatten`), `decrypt` (`password`) and
+`encrypt` (`user_password`, `owner_password`, `permissions`, `algorithm`;
+must be the last op).  `info`, `extract`, `search`, `render`, `forms`,
+`merge` and `split` cannot be chained.  Unknown params are errors that name
+the valid ones.  Example:
+
+```json
+[
+  {"op": "redact", "text": "Sara Smith", "fill": "none"},
+  {"op": "stamp", "text": "APPROVED", "page": 1, "y_mm": 20},
+  {"op": "numbers", "format": "{page} / {total}", "digits": "en"}
+]
 ```
 
 `pdf fill --data` takes a JSON object (file, stdin or inline) or

@@ -43,6 +43,8 @@ PyMuPDF code.
 2. `virasta build report.md -o report.docx -o report.pdf --engine lite`
    (`--engine lite` needs no browser; use `auto` when Chrome/Edge exists).
    A folder builds recursively with `virasta build DIR -o OUT --watch`.
+   Chain PDF ops atomically with `virasta pdf edit in.pdf -o out.pdf --ops ops.json`
+   (JSON array of `{"op": "redact"|"stamp"|"numbers"|"watermark"|...}`).
 3. Every command prints one compact JSON line: exit `0` ok, `2` bad input
    (`message` says what to change), `1` bug. Fix anything in `warnings` and
    rebuild; run `virasta verify report.pdf` (or on the source) to catch blank

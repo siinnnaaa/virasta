@@ -22,6 +22,7 @@ from .docx_edit import EditError, apply_ops, outline
 from .md import load_markdown, markdown_to_spec, markdown_to_blocks
 from .pdf_writer import build_pdf
 from . import pdf_tools
+from .pdf_edit import apply_pdf_ops
 from .convert import convert_file
 from .text import (
     detect_direction,
@@ -51,6 +52,7 @@ __all__ = [
     "apply_ops",
     "outline",
     "pdf_tools",
+    "apply_pdf_ops",
     "convert_file",
     "detect_direction",
     "normalize_persian",

@@ -50,6 +50,12 @@ during development; the package, CLI and skill are all `virasta`.
   interactive forms (`pdf forms`, `pdf fill [--flatten]` for text, checkbox,
   radio and choice fields; button/signature fields rejected; `-o` may equal
   the input).
+* **Chained PDF edits:** `virasta pdf edit IN -o OUT --ops ops.json` applies a
+  JSON array of `{op, ...}` operations (redact, highlight, stamp, watermark,
+  numbers, rotate, crop, delete, reorder, pages, metadata, toc, fill,
+  decrypt, and encrypt as the last op) on a temporary copy and writes the
+  output only when every op succeeds; page ranges follow the current document
+  at each step, unknown parameters are errors naming the valid ones.
 * **`virasta convert`** for DOCX → PDF (`auto|word|native|lite`) and legacy
   `.doc` via Word; `virasta read` to inspect a DOCX as a JSON spec.
 
