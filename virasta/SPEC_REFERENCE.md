@@ -20,6 +20,7 @@ Markdown instead (`virasta guide md`).
 | `sections` | `[{name, numbering: arabic\|roman\|upper-roman, restart: int\|bool}]` page-numbering sections; blocks of type `section` with `name` (Markdown `<!-- section: name -->`) start them |
 | `front_matter_roman` | bool: Roman front matter, Arabic body from the first numbered level-1 heading |
 | `index` | bool: topic index (auto-enabled by `{{index:term}}` / run field `index`); `labels.index` sets its title |
+| `equations` | `omml` (default: native Word math when the LaTeX is in the supported subset, else image/text fallback with a warning) or `image` |
 | `blocks` | array, see below |
 
 Colours: `#RGB`, `#RRGGBB`, `0xRRGGBB` or bare hex. Unknown keys are rejected

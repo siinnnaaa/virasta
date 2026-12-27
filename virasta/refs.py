@@ -759,11 +759,13 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         nonlocal citations_seen, math_failed
         for run in runs:
             if run.math:
+                math_source = run.math
                 try:
-                    path, width, height = render_latex_png(run.math, fontsize=11.0)
+                    path, width, height = render_latex_png(math_source, fontsize=11.0)
                     run.image = path
                     run.width_mm = width
                     run.height_mm = height
+                    run.omml_tex = math_source
                     run.text = ""
                     run.math = None
                 except Exception as exc:

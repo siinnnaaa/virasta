@@ -81,6 +81,7 @@ citation_style: numeric       # numeric, vancouver [1] or author-year, apa (Name
 csl: ieee.csl                 # CSL subset file (overrides citation_style); examples/ieee.csl, apa.csl
 refs: refs.bib               # BibTeX file (relative); or JSON spec "references"
 chapter_numbering: true       # figures/tables/equations numbered per chapter: ۲-۱
+equations: omml              # DOCX equations: native Word OMML (default) or image
 front_matter_roman: true      # Roman front matter, Arabic body from first numbered chapter
 sections: [{"name": "front", "numbering": "roman"}, {"name": "body", "numbering": "arabic", "restart": 1}]
 index: true                   # topic index at the end (auto-enabled by {{index:term}} markers)
@@ -109,6 +110,15 @@ font (`B Yekan`, `IRANSans`, `B Zar`, …) also works in `font:`; `virasta fonts
 lists the common, bundled and installed sets.  `latin_font` defaults to
 **Times New Roman** for all Latin text (numbers, English words and equations)
 unless overridden.
+
+Equations in DOCX: `equations: omml` (default) writes native Word math
+(Office Math Markup) for the supported LaTeX subset — `\frac`, `\sqrt`,
+scripts `^`/`_`, `\left...\right` delimiters, `pmatrix`, Greek letters, common
+symbols/operators/functions, `\text` and spacing commands (see
+`virasta/omml.py`).  Anything outside the subset falls back to the rendered
+image (or plain text) and is reported in `warnings`; `equations: image`
+forces the picture path.  HTML/Chrome and lite still use the rendered
+equation image.
 
 CSL subset: `csl:` (or spec `"csl"`, inline XML allowed) loads a CSL 1.0
 style and overrides `citation_style`.  Supported: `<citation>`/`<bibliography>`

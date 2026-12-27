@@ -19,7 +19,7 @@ Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `m
 `latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
 `digits: fa|en`, `style: ieee|persian-journal|journal|thesis`, `columns: 2` (`column_gap_mm`; Chrome/DOCX; lite warns), `toc: true`,
 `heading_numbers: true`, `bookmarks: true`, `chapter_numbering: true`,
-`front_matter_roman: true` or `sections: [...]` + `<!-- section: name -->` markers (Roman/arabic page numbers, restart), `index: true` + `{{index:term}}` (topic index),
+`front_matter_roman: true` or `sections: [...]` + `<!-- section: name -->` markers (Roman/arabic page numbers, restart), `index: true` + `{{index:term}}` (topic index), `equations: omml|image` (native Word math; image fallback),
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
 `citation_style: numeric|vancouver|author-year|apa`, `csl: style.csl` (CSL subset; inline XML ok; samples in `examples/*.csl`), `refs: refs.bib`.
 Paper metadata: `abstract`, `keywords`, JSON `authors`/`affiliations`, statement keys (`funding`, `competing_interests`, `data_availability`, `author_contributions`, `acknowledgements`, `ai_statement`), `glossary`, `abbreviations` (JSON may span lines).

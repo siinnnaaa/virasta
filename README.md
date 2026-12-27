@@ -114,7 +114,7 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 |---|---|
 | Headings, lists, tables, quotes, code, rules | standard Markdown; `<!-- pagebreak -->` |
 | Captions, numbering, cross references | `![کپشن](img.png){width=80mm #fig1}`, `: کپشن جدول {#tbl1}`, `@fig1` / `@tbl1` / `@eq1` |
-| Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`) |
+| Math | inline `$x^2$`, display `$$ E = mc^2 $$ {#eq1}` (needs `virasta[math]`); DOCX uses native Word OMML by default (`equations: omml\|image`, image fallback with warning) |
 | Citations | `[@key]` from `refs:` BibTeX; `citation_style: numeric\|vancouver\|author-year\|apa` or `csl: style.csl` (CSL subset; samples `examples/ieee.csl`, `apa.csl`) |
 | Layout | `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `header`, `footer`, `page_numbers`, `digits`, `table_caption` |
 | Structure | `style: ieee\|persian-journal\|journal\|thesis`, `columns: 2` (+ `column_gap_mm`; Chrome/DOCX, lite warns), `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman` / `sections` + `<!-- section: name -->` (Roman/arabic page numbers), `{{index:term}}` + `index` (topic index) |
@@ -376,11 +376,11 @@ CI runs ruff and the fast suite on Windows and Ubuntu × Python 3.10–3.14, plu
 
 ## 🗺 Status and roadmap
 
-**Status: 1.0.0 (2026-12-23).** Done: Markdown → DOCX + PDF with full RTL layout, ten bundled Persian fonts, two PDF engines, Markdown front matter + placeholders + directory builds, in-place DOCX editing and review, PDF toolkit with forms and chained `pdf edit`, `verify` with BibTeX/DOI checks, `lint`, `stats`, 11 starter templates, paper metadata and statements, chapter-scoped numbering, glossary/abbreviations, callouts, data charts, computed invoice/proforma blocks, two-column journal layout, CSL subset, Roman/arabic thesis page sections, topic index, agent guide/skill/prompt/MCP and `llms.txt`.
+**Status: 1.0.0 (2026-12-23).** Done: Markdown → DOCX + PDF with full RTL layout, ten bundled Persian fonts, two PDF engines, Markdown front matter + placeholders + directory builds, in-place DOCX editing and review, PDF toolkit with forms and chained `pdf edit`, `verify` with BibTeX/DOI checks, `lint`, `stats`, 11 starter templates, paper metadata and statements, chapter-scoped numbering, glossary/abbreviations, callouts, data charts, computed invoice/proforma blocks, two-column journal layout, CSL subset, Roman/arabic thesis page sections, topic index, native Word OMML equations (with image fallback), agent guide/skill/prompt/MCP and `llms.txt`.
 
 Next:
 
-* Tagged/accessible PDF (PDF/UA) and native Word (OMML) equations.
+* Tagged/accessible PDF (PDF/UA).
 
 Known limits: `header`/`footer`/`page` ops edit the first section only; table cells are plain text with no merged-cell resolution in edits; text boxes/content controls are untested; no OCR; PDF → DOCX is refused. See [`CHANGELOG.md`](CHANGELOG.md) for the full history.
 

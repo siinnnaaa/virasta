@@ -31,11 +31,12 @@ from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
-from docx.oxml import OxmlElement
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 
 from . import fonts as fontlib
+from . import omml
 from .docx_embed import embed_fonts
 from .model import (
     DividerBlock,
@@ -191,6 +192,7 @@ class _Ctx:
         self.current_num_id: int | None = None
         self.list_group_key: tuple[str, str] | None = None
         self.bookmark_id = 0
+        self.warnings: list[str] = []
 
     def next_bookmark(self) -> int:
         self.bookmark_id += 1
@@ -607,6 +609,27 @@ def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
               force_italic: bool = False) -> None:
     base_rtl = direction == "rtl"
     for run_spec in block.runs:
+        if run_spec.omml_tex and ctx.spec.equations != "image":
+            xml = omml.latex_to_omml(run_spec.omml_tex)
+            if xml is not None:
+                p._p.append(parse_xml(xml.encode("utf-8")))
+                continue
+            message = ("inline equation is outside the OMML subset; DOCX "
+                       f"uses an image: {run_spec.omml_tex[:60]}")
+            if message not in ctx.warnings:
+                ctx.warnings.append(message)
+        if run_spec.image and not run_spec.text:
+            # Rendered inline equation fallback.
+            available = (ctx.spec.page.width_mm - ctx.spec.page.margins.left
+                         - ctx.spec.page.margins.right)
+            width = run_spec.width_mm or 18.0
+            width = max(5.0, min(width, available * 0.8))
+            try:
+                r = p.add_run()
+                r.add_picture(run_spec.image, width=Mm(width))
+                continue
+            except Exception:
+                pass
         fmt = _run_format(block, run_spec, ctx, force_italic=force_italic)
         # Emit one run per formatted span with the paragraph's direction: Word
         # resolves bidi ordering for the whole paragraph with the Unicode
@@ -1042,9 +1065,17 @@ def _plain_table(doc, rows: int, cols: int, widths_mm: list[float],
 
 def add_equation(doc, block: EquationBlock, ctx: _Ctx) -> None:
     spec = ctx.spec
+    omml_xml = None
+    if spec.equations != "image":
+        omml_xml = omml.latex_to_omml(block.latex)
+        if omml_xml is None:
+            message = ("equation is outside the OMML subset; DOCX uses an "
+                       f"image: {block.latex[:60]}")
+            if message not in ctx.warnings:
+                ctx.warnings.append(message)
     image_path = block.path
     width, height = block.width_mm, block.height_mm
-    if not image_path or not Path(image_path).exists():
+    if omml_xml is None and (not image_path or not Path(image_path).exists()):
         from .refs import render_latex_png
         try:
             image_path, width, height = render_latex_png(block.latex, fontsize=14.0)
@@ -1071,14 +1102,17 @@ def add_equation(doc, block: EquationBlock, ctx: _Ctx) -> None:
     img_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     img_p.paragraph_format.space_before = Pt(4)
     img_p.paragraph_format.space_after = Pt(4)
-    max_w = available * 0.74
-    add_w = min(width or max_w, max_w)
-    add_h = (height * add_w / width) if (width and height and width > 0) else None
-    run = img_p.add_run()
-    kwargs = {"width": Mm(add_w)}
-    if add_h:
-        kwargs["height"] = Mm(add_h)
-    run.add_picture(image_path, **kwargs)
+    if omml_xml is not None:
+        img_p._p.append(parse_xml(omml_xml.encode("utf-8")))
+    else:
+        max_w = available * 0.74
+        add_w = min(width or max_w, max_w)
+        add_h = (height * add_w / width) if (width and height and width > 0) else None
+        run = img_p.add_run()
+        kwargs = {"width": Mm(add_w)}
+        if add_h:
+            kwargs["height"] = Mm(add_h)
+        run.add_picture(image_path, **kwargs)
 
     num_p = row.cells[2].paragraphs[0]
     num_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1643,8 +1677,12 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
         "fonts_embedded": embedded,
         "size_bytes": out_path.stat().st_size,
     }
-    if spec.warnings:
-        report["warnings"] = list(spec.warnings)
+    warnings = list(spec.warnings)
+    for message in ctx.warnings:
+        if message not in warnings:
+            warnings.append(message)
+    if warnings:
+        report["warnings"] = warnings
     return report
 
 

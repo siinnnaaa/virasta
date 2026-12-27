@@ -205,6 +205,8 @@ class Run:
     footnote: str | None = None
     #: Topic-index term from ``{{index:term}}`` (resolved into an IndexBlock).
     index: str | None = None
+    #: Original LaTeX of an inline equation (kept for native Word OMML).
+    omml_tex: str | None = None
     #: Set on a run by the resolver: a rendered inline equation image.
     image: str | None = None
     width_mm: float | None = None
@@ -567,6 +569,8 @@ class DocumentSpec:
     #: Generate a topic index from ``{{index:term}}`` markers (auto-enabled
     #: when any marker exists).
     index: bool = False
+    #: Equations in DOCX: native Word OMML (default, image fallback) or "image".
+    equations: str = "omml"
     warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
@@ -1736,6 +1740,8 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
         front_matter_roman=_bool(raw.get("front_matter_roman"),
                                  "front_matter_roman"),
         index=_bool(raw.get("index"), "index"),
+        equations=_choice(raw.get("equations"), "equations",
+                          {"omml", "image"}, default="omml"),
     )
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.

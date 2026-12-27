@@ -57,6 +57,13 @@ during development; the package, CLI and skill are all `virasta`.
   et-al, and/delimiter), `date` year parts and `sort`/`key`.  Macros,
   `choose`/`if`, locale terms and month/day dates fail with the element path
   (exit 2).  Samples: `examples/ieee.csl`, `examples/apa.csl`.
+* **Native Word equations (OMML):** new `virasta/omml.py` converts a
+  documented LaTeX subset (`\frac`, `\sqrt`, scripts, `\left...\right`,
+  `pmatrix`, Greek, common symbols/functions, `\text`, spacing) to Office Math
+  Markup; DOCX writes editable `m:oMath` for display and inline equations by
+  default (`equations: omml`), falls back to the rendered image with a
+  warning outside the subset, and `equations: image` forces pictures.  Chrome
+  and lite keep using rendered equation images.
 * **Thesis page sections:** `sections: [{name, numbering, restart}]` with
   `<!-- section: NAME -->` markers (Markdown) or `{type: section, name}`
   blocks, and the `front_matter_roman: true` shortcut that splits at the

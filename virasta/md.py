@@ -1057,6 +1057,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             spec["front_matter_roman"] = bool(value)
         elif key == "index":
             spec["index"] = bool(value)
+        elif key == "equations":
+            spec["equations"] = _text(value).lower()
         elif key in ("figure_label", "table_label", "equation_label",
                      "references_title"):
             target = {"figure_label": "figure", "table_label": "table",
@@ -1127,7 +1129,8 @@ OPTION_KEYS = (
     "chapter_numbering", "citation_style", "color", "column_gap",
     "column_gap_mm", "columns", "competing_interests", "csl",
     "cover", "creator", "data_availability", "date", "description", "digits",
-    "equation_label", "ethics", "figure_label", "font", "font_size", "footer",
+    "equation_label", "equations", "ethics", "figure_label", "font",
+    "font_size", "footer",
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
     "index", "institution", "keywords", "lang", "language", "landscape",
     "latin_font",
