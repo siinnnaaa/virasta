@@ -18,7 +18,7 @@ or raw OOXML code.
    `virasta build doc.md -o doc.docx -o doc.pdf`
    (use `--engine lite` when no Chrome/Edge is available). Starter projects:
    `virasta new --list`, `virasta new TEMPLATE -o DIR` (thesis, article,
-   ml-paper, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
+   ml-paper, ml-paper-fa, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
    Folders build recursively: `virasta build DIR -o OUT [--watch]`.
    **Paper metadata:** front matter `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`/`ai_statement`

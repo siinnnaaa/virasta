@@ -259,10 +259,11 @@ virasta new --list                                  list templates and their fil
 virasta new TEMPLATE -o DIR [--force]               create a starter project
 ```
 
-Templates: `thesis`, `article`, `ml-paper`, `letter`, `cv`, `report`, `invoice`,
-`proforma`, `memo`, `proposal`, `minutes`, `sop` — ready projects with `refs.bib`
-where needed, a sample `assets/sample.png` chart and computed invoice/proforma
-tables (12 templates); `ml-paper` is an English LTR ML paper with contributions,
+Templates: `thesis`, `article`, `ml-paper`, `ml-paper-fa`, `letter`, `cv`,
+`report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` — ready
+projects with `refs.bib` where needed, a sample `assets/sample.png` chart and
+computed invoice/proforma tables (13 templates); `ml-paper` is an English LTR
+ML paper and `ml-paper-fa` its Persian RTL twin, both with contributions,
 algorithm, experiments, ablations, limitations, broader impact, reproducibility
 and code/data statements. Every template verifies clean. Existing files are
 never overwritten without `--force`. The result carries `files` and a ready

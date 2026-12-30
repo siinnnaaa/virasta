@@ -62,7 +62,7 @@ def test_algorithm_numbering_crossref_and_renderers(tmp_path):
     assert "Algorithm 1" in html and "Training loop" in html
     assert 'class="algorithm"' in html and "return theta" in html
     lite = render_lite_html(spec)[0]
-    assert "Algorithm 1" in lite and "return&nbsp;theta" in lite
+    assert "Algorithm 1" in lite and "return theta" in lite
 
     out = tmp_path / "algorithm.docx"
     build_docx(spec, out, embed=False)
@@ -72,6 +72,30 @@ def test_algorithm_numbering_crossref_and_renderers(tmp_path):
     assert "Algorithm 1: Training loop of the proposed method" in xml_text
     assert "for t = 1 to T do" in xml_text and "return theta" in xml_text
     assert root.xpath("//w:body//w:pBdr", namespaces=W)
+
+
+def test_persian_algorithm_is_localized_and_rtl():
+    md = """---
+rtl: true
+lang: fa-IR
+---
+
+# روش
+
+رویهٔ پیشنهادی در @alg-fa آمده است.
+
+```algorithm
+{"caption": "رویهٔ آزمایشی", "label": "alg-fa", "lines": ["ورودی: داده", "خروجی: مدل"]}
+```
+"""
+    raw, warnings = markdown_to_spec(md)
+    assert not warnings
+    spec = parse_spec(raw)
+    html = render_html(spec)
+    assert "الگوریتم ۱" in html and "رویهٔ آزمایشی" in html
+    assert 'dir="rtl"' in html
+    lite = render_lite_html(spec)[0]
+    assert "الگوریتم ۱" in lite and "رویهٔ آزمایشی" in lite
 
 
 def test_algorithm_from_json_spec_and_validation():

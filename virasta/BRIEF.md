@@ -37,7 +37,7 @@ Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` 
 fenced `invoice` (invoice/proforma with computed totals and amount in words), `chart` (`bar`/`line`/`pie`) and `algorithm` (numbered pseudo-code box with caption/label/lines) blocks.
 
 ## DOCX, PDF and agents
-- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, ml-paper, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
+- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, ml-paper, ml-paper-fa, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
   (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`, `comment`; atomic).
   Multi-section header/footer/page ops cover all sections; `cell:[row,col]` uses the logical grid

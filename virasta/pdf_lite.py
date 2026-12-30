@@ -653,8 +653,7 @@ def _algorithm_html(block: AlgorithmBlock, ctx: _Direction) -> str:
                      "\u0600" <= ch <= "\u06ff" for ch in lines) else "ltr"))
     label, caption = caption_text(spec, "algorithm", block.number,
                                   block.caption)
-    cap_dir = ctx.of(f"{label} {caption or ''}",
-                     "rtl" if ctx.rtl_doc and direction == "rtl" else "ltr")
+    cap_dir = ctx.of(f"{label} {caption or ''}")
     if ctx.rtl_doc and cap_dir == "rtl":
         label = isolate_caption_label(label)
         caption = isolate_rtl_ltr_tokens(caption)
@@ -668,18 +667,28 @@ def _algorithm_html(block: AlgorithmBlock, ctx: _Direction) -> str:
                   f'text-align:{"right" if cap_dir == "rtl" else "left"}">'
                   f'{label_html}{sep}{_esc(caption)}</div>')
     id_attr = f' id="{_esc(block.label)}"' if block.label else ""
+    has_rtl = any("\u0600" <= ch <= "\u06ff" for ch in lines)
+    font_stack = _css_family(spec.defaults.font) if has_rtl else _CODE_STACK
     line_parts = []
-    for line in block.lines:
+    total = len(block.lines)
+    for idx, line in enumerate(block.lines):
         lead = len(line) - len(line.lstrip(" "))
-        body = _esc(line[lead:]).replace(" ", "&nbsp;")
-        line_parts.append("&nbsp;" * lead + (body or "&nbsp;"))
-    return (f'<div{id_attr} style="margin:8pt 0 10pt 0;'
-            f'break-inside:avoid;page-break-inside:avoid">{header}'
-            f'<div dir="{direction}" style="border:0.75pt solid #cbd5e1;'
-            f'background-color:#f8fafc;padding:6pt 8pt;'
-            f'font-family:{_CODE_STACK};font-size:9.5pt;line-height:1.4;'
+        body = _esc(line[lead:])
+        top = "border-top:0.75pt solid #cbd5e1;" if idx == 0 else ""
+        bottom = "border-bottom:0.75pt solid #cbd5e1;" if idx == total - 1 else ""
+        # Borders/background per line (not on one tall wrapper): MuPDF's
+        # Story drops following content when a bordered box crosses a page.
+        style = ("background-color:#f8fafc;"
+                 "border-left:0.75pt solid #cbd5e1;"
+                 "border-right:0.75pt solid #cbd5e1;"
+                 + top + bottom + "padding:1pt 6pt;")
+        line_parts.append(
+            f'<div style="{style}">{"&nbsp;" * lead}{body or "&nbsp;"}</div>')
+    return (f'<div{id_attr} style="margin:8pt 0 10pt 0">' + header +
+            f'<div dir="{direction}" style="'
+            f'font-family:{font_stack};font-size:9.5pt;line-height:1.4;'
             f'text-align:{"right" if direction == "rtl" else "left"}">'
-            + "<br>".join(line_parts) + "</div></div>")
+            + "".join(line_parts) + "</div></div>")
 
 
 def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:

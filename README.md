@@ -35,7 +35,7 @@ Markdown in · DOCX + PDF out · One JSON line per command
 ویراستا کمک می‌کند بدون درگیری با قالب‌بندی پیچیدهٔ Word و PDF، سند خود را سریع، تمیز و حرفه‌ای آماده کنید. کافی است متن خود را بنویسید؛ ویراستا چیدمان درست فارسی، فونت مناسب و ساختار سند را خودش سامان می‌دهد و خروجی Word و PDF آمادهٔ تحویل به شما می‌دهد.
 
 - **ظاهر حرفه‌ای و فارسی درست:** راست‌به‌چپ دقیق، متن‌های ترکیبی فارسی و انگلیسی، شماره‌گذاری یکدست و فونت‌های مناسب — بدون تنظیم دستی.
-- **برای همهٔ نیازهای رایج:** مقاله و پایان‌نامه، گزارش و نامه، رزومه، فاکتور و پیش‌فاکتور، پروپوزال، صورت‌جلسه و دستورالعمل‌های سازمانی؛ همیشه با خروجی Word و PDF. قالب آمادهٔ `ml-paper` هم برای مقاله‌های علمی مدرن با چکیده، الگوریتم، آزمایش‌ها، محدودیت‌ها و بیانیهٔ بازتولیدپذیری در دسترس است.
+- **برای همهٔ نیازهای رایج:** مقاله و پایان‌نامه، گزارش و نامه، رزومه، فاکتور و پیش‌فاکتور، پروپوزال، صورت‌جلسه و دستورالعمل‌های سازمانی؛ همیشه با خروجی Word و PDF. قالب‌های آمادهٔ `ml-paper` و نسخهٔ فارسی `ml-paper-fa` هم برای مقاله‌های علمی مدرن با چکیده، الگوریتم، آزمایش‌ها، محدودیت‌ها و بیانیهٔ بازتولیدپذیری در دسترس‌اند.
 - **ساده برای شما، آماده برای هوش مصنوعی:** با یک دستور ساده سند ساخته می‌شود؛ همان ابزار برای ایجنت‌های هوش مصنوعی هم بهینه شده تا سریع و قابل‌اتکا کار کند.
 
 برای شروع کافی است نصب کنید و یکی از قالب‌های آماده را بسازید؛ راهنمای کامل با دستور `virasta guide` در دسترس است.
@@ -116,7 +116,7 @@ page_numbers: "صفحه {page} از {total}"
 | Command | Purpose |
 |---|---|
 | `virasta build IN -o OUT …` | Markdown, JSON spec or stdin → DOCX/PDF; `--data`, `--save-spec`, `--engine auto\|native\|lite`, `--tagged`; recursive directory builds with `--watch` |
-| `virasta new TEMPLATE -o DIR` | Starter projects: `thesis`, `article`, `ml-paper`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` |
+| `virasta new TEMPLATE -o DIR` | Starter projects: `thesis`, `article`, `ml-paper`, `ml-paper-fa`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` |
 | `virasta docx outline / edit / comments / accept / reject / compare` | Inspect Word files, patch them atomically and review changes |
 | `virasta pdf info / extract / search / render / … / forms / fill / edit` | PDF toolkit; `pdf edit --ops ops.json` chains operations atomically |
 | `virasta convert IN -o OUT` | DOCX → PDF and legacy `.doc` → `.docx` |

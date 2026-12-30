@@ -43,7 +43,7 @@ PyMuPDF code.
    `B Nazanin` when installed (otherwise bundled `Vazirmatn`), or any of the
    ten bundled families; Latin text defaults to Times New Roman).
    Need a starting point? `virasta new --list` and `virasta new TEMPLATE -o DIR`
-   (thesis, article, ml-paper, letter, cv, report, invoice, proforma, memo, proposal,
+   (thesis, article, ml-paper, ml-paper-fa, letter, cv, report, invoice, proforma, memo, proposal,
    minutes, sop). Paper metadata: `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`; body
    paragraphs (and cover abstract/keywords) are justified by default
