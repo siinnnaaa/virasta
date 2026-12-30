@@ -48,7 +48,9 @@ PyMuPDF code.
    `keywords`/`funding`/`competing_interests`/`data_availability`; body
    paragraphs (and cover abstract/keywords) are justified by default
    (`align: auto`; headings, lists, code and table cells stay start-aligned;
-   override with `align:`); use
+   override with `align:`); numeric exponents in prose/tables use `<sup>`
+   (`10<sup>6</sup>`, not `10^6` or math), and Latin-number tokens (`6G`,
+   `5G`, `10km`) keep ASCII digits in Persian text; use
    `> [!THEOREM]`/`[!TIP]`/`[!EXAMPLE]`/`[!WARNING]` callout boxes, fenced
    `chart` JSON for data charts and fenced `invoice` JSON for computed
    invoices/proformas (amount in words).

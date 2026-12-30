@@ -127,7 +127,10 @@ virasta build dir/ -o built/ --format pdf --watch            # whole folder
 Body paragraphs (and cover abstracts/keywords) are justified by default in
 both RTL and LTR documents (`align: auto` → `justify`; last line on the start
 edge); headings, lists, code and table cells stay start-aligned, table headers
-centred. Set `align` on any block or `defaults.align` to override.
+centred. Set `align` on any block or `defaults.align` to override. Numeric
+exponents in prose and tables use `<sup>` (`10<sup>6</sup>`), not `10^6` or a
+math block; numbers attached to Latin letters/units (`6G`, `5G-Advanced`,
+`10km`, `1Tbps`) always keep ASCII digits in Persian text.
 
 ### Paper metadata, chapters and back matter
 

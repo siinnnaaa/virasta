@@ -219,10 +219,15 @@ and keywords are justified too.  Set `align: left|right|center` on a block (or
 for every block, including mixed Persian/English sentences and Latin-only
 headings such as «۶-۳ IPv6», so mixed text stays readable; set
 `direction: ltr` on a single block to override.  Column widths are computed
-from content so Latin terms in parentheses do not break awkwardly.  A number
-followed by a Latin unit is joined as one LTR token with ASCII digits
+from content so Latin terms in parentheses do not break awkwardly.  Numbers
+attached to Latin letters or units keep **ASCII digits** even in Persian prose
+and tables (`6G`, `5G-Advanced`, `4G`, `10km`, `1Tbps`, never `۶G` or `۵G`).  A
+number followed by a Latin unit is joined as one LTR token
 («۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and
-Chrome otherwise reverse the number and unit in an RTL line.  Numeric ranges,
+Chrome otherwise reverse the number and unit in an RTL line.  Numeric exponents
+in running text and table cells use `<sup>` (`10<sup>6</sup>` → 10⁶), never
+`10^6`, and are not turned into a formula; true equations still use `$$…$$` /
+`$…$`.  Table cells accept `<sup>`/`<sub>` markup.  Numeric ranges,
 IP/CIDR/MAC addresses, parenthetical codes and Latin references (`۴۶–۱۵۰۰`,
 `۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`, `RFC ۷۹۱`) are likewise isolated as
 LTR tokens with ASCII digits so they never flip under bidi.  Bare Persian

@@ -36,7 +36,8 @@ from pathlib import Path
 from typing import Any
 
 from .model import CALLOUT_VARIANTS, PAGE_SIZES_MM, SpecError, parse_spec
-from .text import rtl_ratio, to_latin_digits
+from .text import (rtl_ratio, to_latin_digits, to_subscript,
+                   to_superscript)
 
 # ---------------------------------------------------------------------------
 # Line grammar
@@ -344,6 +345,25 @@ def inline_runs(text: str) -> list[dict]:
     return out
 
 
+def _inline_plain(text: str) -> str:
+    """Plain text for fields that cannot store rich runs (tables/captions).
+
+    ``<sup>``/``<sub>`` markup becomes Unicode superscripts/subscripts so a
+    cell such as ``10<sup>6</sup>`` keeps its exponent instead of collapsing
+    to ``106``; the HTML and DOCX writers turn those back into real
+    superscripts.
+    """
+    out: list[str] = []
+    for run in inline_runs(text):
+        chunk = run["text"]
+        if run.get("superscript"):
+            chunk = to_superscript(chunk)
+        elif run.get("subscript"):
+            chunk = to_subscript(chunk)
+        out.append(chunk)
+    return "".join(out)
+
+
 def inline(text: str) -> tuple[str, list[dict] | None]:
     """``(plain text, runs or None)``; ``None`` when the text carries no formatting."""
     runs = inline_runs(text)
@@ -402,7 +422,7 @@ def _read_quote(lines: list[str], i: int) -> tuple[dict, int]:
         block["type"] = "callout"
         block["variant"] = variant
         if title:
-            block["title"] = inline(title)[0]
+            block["title"] = _inline_plain(title)
         return block, i
 
     buf: list[str] = []
@@ -467,7 +487,7 @@ def _read_table(lines: list[str], i: int) -> tuple[dict, int]:
         rows.append(_split_row(lines[i]))
         i += 1
     width = max(len(header), 1)
-    fixed = [[inline(cell)[0] for cell in (row + [""] * width)[:width]]
+    fixed = [[_inline_plain(cell) for cell in (row + [""] * width)[:width]]
              for row in rows]
     block: dict = {"type": "table", "header": True, "rows": fixed,
                    "line": start + 1}
@@ -497,7 +517,7 @@ def _read_table(lines: list[str], i: int) -> tuple[dict, int]:
                 attrs = _parse_attrs(am.group(1))
                 raw = raw[:am.start()].strip()
             if raw:
-                block["caption"] = inline(raw)[0]
+                block["caption"] = _inline_plain(raw)
             if attrs.get("label"):
                 block["label"] = attrs["label"]
             if attrs.get("numbered") is False:
@@ -597,7 +617,7 @@ def _read_image(m: re.Match) -> dict:
     block: dict = {"type": "image", "path": path}
     caption = m.group(1).strip()
     if caption:
-        block["caption"] = inline(caption)[0]
+        block["caption"] = _inline_plain(caption)
     attrs_raw = m.group(4) or ""
     attrs_text = attrs_raw.strip()
     if attrs_text.startswith("{") and attrs_text.endswith("}"):
@@ -745,7 +765,7 @@ def _read_body(lines: list[str]) -> list[dict]:
                 body.append(lines[i].strip())
                 i += 1
             blocks.append({"type": "footnote_def", "key": fm_def.group(1).strip(),
-                           "text": inline(_join(body))[0], "line": start + 1})
+                           "text": _inline_plain(_join(body)), "line": start + 1})
             continue
         if _RE_FENCE.match(line):
             block, i = _read_code(lines, i)

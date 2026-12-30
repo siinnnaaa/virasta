@@ -24,7 +24,8 @@ from docx.oxml.ns import qn
 
 from . import fonts as fontlib
 from .text import (LIST_NUMBER_FORMATS, first_strong_direction,
-                   strip_bidi_controls, to_latin_digits)
+                   strip_bidi_controls, to_latin_digits, to_subscript,
+                   to_superscript)
 
 _EMU_PER_MM = 36000
 _TWIPS_PER_MM = 56.69291338582677
@@ -37,7 +38,20 @@ _MONO_FONTS = ("consolas", "cascadia mono", "cascadia code", "courier new",
 
 
 def _text_of(el) -> str:
-    return "".join(t.text or "" for t in el.iter(qn("w:t")))
+    parts: list[str] = []
+    for r in el.iter(qn("w:r")):
+        text = "".join(t.text or "" for t in r.findall(qn("w:t")))
+        if not text:
+            continue
+        rPr = r.find(qn("w:rPr"))
+        va = rPr.find(qn("w:vertAlign")) if rPr is not None else None
+        val = va.get(qn("w:val")) if va is not None else None
+        if val == "superscript":
+            text = to_superscript(text)
+        elif val == "subscript":
+            text = to_subscript(text)
+        parts.append(text)
+    return "".join(parts)
 
 
 def _int_attr(el, name: str) -> int | None:
@@ -96,7 +110,8 @@ def _run_info(r_el):
                 text += "\n"
     info = {
         "text": strip_bidi_controls(text), "bold": False, "italic": False, "underline": False,
-        "strike": False, "color": None, "size_pt": None, "font": None,
+        "strike": False, "superscript": False, "subscript": False,
+        "color": None, "size_pt": None, "font": None,
         "rtl": False, "link": None, "page_breaks": breaks,
     }
     if rPr is None:
@@ -108,6 +123,11 @@ def _run_info(r_el):
     info["underline"] = rPr.find(qn("w:u")) is not None and \
         rPr.find(qn("w:u")).get(qn("w:val"), "single") != "none"
     info["strike"] = rPr.find(qn("w:strike")) is not None
+    va = rPr.find(qn("w:vertAlign"))
+    if va is not None:
+        val = va.get(qn("w:val"))
+        info["superscript"] = val == "superscript"
+        info["subscript"] = val == "subscript"
     info["rtl"] = rPr.find(qn("w:rtl")) is not None
     color = rPr.find(qn("w:color"))
     if color is not None and color.get(qn("w:val")) not in (None, "auto"):
@@ -136,7 +156,8 @@ def _compact_run(info: dict) -> dict:
     (the writers split runs at bidi boundaries themselves), so it is noise.
     """
     info.pop("rtl", None)
-    for key in ("bold", "italic", "underline", "strike", "page_breaks"):
+    for key in ("bold", "italic", "underline", "strike", "superscript",
+                "subscript", "page_breaks"):
         if not info.get(key):
             info.pop(key, None)
     for key in list(info):

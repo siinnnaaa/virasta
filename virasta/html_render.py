@@ -42,6 +42,7 @@ from .text import (
     document_direction,
     format_list_number,
     isolate_rtl_ltr_tokens,
+    script_segments,
     segment_runs,
     to_persian_digits,
 )
@@ -318,15 +319,27 @@ def _plain_segments_html(text: str, direction: str, cs_family: str,
     parts: list[str] = []
     if rtl_doc and direction == "rtl":
         text = isolate_rtl_ltr_tokens(text)
-    for seg in segment_runs(text, base=direction):
-        if not seg.text:
+    for chunk, kind in script_segments(text):
+        if not chunk:
             continue
-        fam = cs_family if seg.rtl else latin_family
-        styles = f"font-family:{fam}"
-        if extra:
-            styles += ";" + extra
-        body = esc(seg.text).replace(chr(10), "<br>")
-        parts.append(f'<span style="{styles}">{body}</span>')
+        inner: list[str] = []
+        for seg in segment_runs(chunk, base=direction):
+            if not seg.text:
+                continue
+            fam = cs_family if seg.rtl else latin_family
+            styles = f"font-family:{fam}"
+            if extra:
+                styles += ";" + extra
+            body = esc(seg.text).replace(chr(10), "<br>")
+            inner.append(f'<span style="{styles}">{body}</span>')
+        markup = "".join(inner)
+        if kind == "superscript":
+            markup = ('<span style="font-size:70%;vertical-align:super">'
+                      + markup + "</span>")
+        elif kind == "subscript":
+            markup = ('<span style="font-size:70%;vertical-align:sub">'
+                      + markup + "</span>")
+        parts.append(markup)
     return "".join(parts)
 
 

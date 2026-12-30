@@ -66,6 +66,7 @@ from .text import (
     has_ltr,
     has_rtl,
     isolate_rtl_ltr_tokens,
+    script_segments,
     to_persian_digits,
 )
 
@@ -974,12 +975,16 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             if value:
                 if ctx.rtl_doc and cell_rtl:
                     value = isolate_rtl_ltr_tokens(value)
-                r = p.add_run(value)
-                format_run(r, latin_font=latin_family, cs_font=font_family,
-                           size_pt=size, color=ctx.spec.defaults.color,
-                           bold=bool(is_header and block.header_bold),
-                           italic=False, underline=False, strike=False,
-                           rtl=cell_rtl)
+                for chunk, script in script_segments(value):
+                    if not chunk:
+                        continue
+                    r = p.add_run(chunk)
+                    format_run(r, latin_font=latin_family, cs_font=font_family,
+                               size_pt=size, color=ctx.spec.defaults.color,
+                               bold=bool(is_header and block.header_bold),
+                               italic=False, underline=False, strike=False,
+                               rtl=cell_rtl,
+                               vertical=None if script == "normal" else script)
 
 
     if block.caption and not caption_above:

@@ -45,7 +45,7 @@ from .html_render import (
     _list_marker_html,
 )
 from .images import image_align, image_size_mm
-from .text import auto_column_widths_pct, isolate_rtl_ltr_tokens
+from .text import auto_column_widths_pct, isolate_rtl_ltr_tokens, script_segments
 from .model import (
     DividerBlock,
     DocumentSpec,
@@ -318,14 +318,26 @@ def _plain_segments_html(text: str, direction: str, cs_name: str,
     parts: list[str] = []
     if rtl_doc and direction == "rtl":
         text = isolate_rtl_ltr_tokens(text)
-    for seg in segment_runs(text, base=direction):
-        if not seg.text:
+    for chunk, kind in script_segments(text):
+        if not chunk:
             continue
-        name = cs_name if seg.rtl else latin_name
-        for piece, stack in _fallback_pieces(seg.text, _css_family(name),
-                                             _family_coverage(name)):
-            body = _esc(piece).replace("\n", "<br>")
-            parts.append(f'<span style="font-family:{stack}">{body}</span>')
+        inner: list[str] = []
+        for seg in segment_runs(chunk, base=direction):
+            if not seg.text:
+                continue
+            name = cs_name if seg.rtl else latin_name
+            for piece, stack in _fallback_pieces(seg.text, _css_family(name),
+                                                 _family_coverage(name)):
+                body = _esc(piece).replace("\n", "<br>")
+                inner.append(f'<span style="font-family:{stack}">{body}</span>')
+        markup = "".join(inner)
+        if kind == "superscript":
+            markup = ('<span style="font-size:70%;vertical-align:super">'
+                      + markup + "</span>")
+        elif kind == "subscript":
+            markup = ('<span style="font-size:70%;vertical-align:sub">'
+                      + markup + "</span>")
+        parts.append(markup)
     return "".join(parts)
 
 

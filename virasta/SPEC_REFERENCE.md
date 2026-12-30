@@ -61,7 +61,10 @@ Default alignment: body paragraphs, quotes, callouts, footnotes, references,
 statements and cover abstract/keywords are `justify` (`align: auto`; last line
 on the start edge); headings, titles, lists, code and table body cells stay
 start-aligned (`right` in RTL, `left` in LTR), table header cells are centred.
-Set `align` on a block to override.
+Set `align` on a block to override.  Markdown table cells accept
+`<sup>`/`<sub>` markup (`10<sup>6</sup>` is stored as `10⁶` and written as a
+real superscript run in DOCX/HTML/PDF); numbers attached to Latin letters or
+units use ASCII digits (`6G`, `10km`).
 
 ## Example
 

@@ -28,7 +28,9 @@ or raw OOXML code.
    `csl: style.csl` (subset, inline XML allowed; samples `examples/ieee.csl`,
    `apa.csl`) overrides `citation_style`; body paragraphs are justified by
    default (`align: auto`; headings, lists, code and table cells stay
-   start-aligned); `front_matter_roman: true` or
+   start-aligned); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
+   `10^6` or math) and Latin-number tokens (`6G`, `5G`, `10km`) keep ASCII
+   digits in Persian text/tables; `front_matter_roman: true` or
    `sections:` + `<!-- section: name -->` markers give Roman/arabic page
    sections; `{{index:term}}` markers generate a topic index; `equations: omml`
    (default) writes native Word math for the supported LaTeX subset, falling

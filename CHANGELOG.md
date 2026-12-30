@@ -2,6 +2,15 @@
 
 All notable changes to Virasta are documented here.
 
+## Unreleased
+
+* **Numeric exponents and Latin-number tokens:** Markdown table cells accept
+  `<sup>`/`<sub>` (`10<sup>6</sup>`, `H<sub>2</sub>O`) and render them as real
+  superscripts/subscripts in DOCX, Chrome PDF and lite PDF instead of plain
+  `10^6` text or formula images; numbers attached to Latin letters or units
+  (`6G`, `5G-Advanced`, `10km`, `1Tbps`) always keep ASCII digits in Persian
+  text and tables.
+
 ## 1.0.0 — 2026-12-23
 
 First official public release of **Virasta** (ویراستا), published as MIT at

@@ -24,6 +24,72 @@ _PERSIAN_DIGIT_MAP = {ord(c): str(i) for i, c in enumerate(PERSIAN_DIGITS)}
 _ARABIC_DIGIT_MAP = {ord(c): str(i) for i, c in enumerate(ARABIC_DIGITS)}
 _FA_DIGIT_MAP = {ord(c): PERSIAN_DIGITS[i] for i, c in enumerate(LATIN_DIGITS)}
 
+#: Plain-text Unicode superscript/subscript forms used in table cells and
+#: captions, where rich runs are not stored in the spec string.
+_SUPERSCRIPT_MAP = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    "n": "ⁿ", "i": "ⁱ",
+}
+_SUBSCRIPT_MAP = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+    "a": "ₐ", "e": "ₑ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ",
+    "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "o": "ₒ",
+    "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ",
+    "v": "ᵥ", "x": "ₓ",
+}
+_SUPERSCRIPT_REVERSE = {v: k for k, v in _SUPERSCRIPT_MAP.items()}
+_SUBSCRIPT_REVERSE = {v: k for k, v in _SUBSCRIPT_MAP.items()}
+
+
+def to_superscript(text: str) -> str:
+    """Convert digits/symbols to Unicode superscripts for plain-text cells."""
+    text = to_latin_digits(text)
+    return "".join(_SUPERSCRIPT_MAP.get(ch, ch) for ch in text)
+
+
+def to_subscript(text: str) -> str:
+    """Convert digits/symbols to Unicode subscripts for plain-text cells."""
+    text = to_latin_digits(text)
+    return "".join(_SUBSCRIPT_MAP.get(ch, ch) for ch in text)
+
+
+def script_segments(text: str) -> list[tuple[str, str]]:
+    """Split Unicode superscript/subscript characters back into normal text.
+
+    Returns ``[(segment_text, "normal"|"superscript"|"subscript"), ...]``;
+    used by the HTML and DOCX writers to render table-cell exponents as real
+    superscripts instead of relying on fallback fonts for Unicode glyphs.
+    """
+    if not text:
+        return []
+    out: list[tuple[str, str]] = []
+    buf: list[str] = []
+    kind = "normal"
+
+    def flush() -> None:
+        nonlocal buf
+        if buf:
+            out.append(("".join(buf), kind))
+            buf = []
+
+    for ch in text:
+        if ch in _SUPERSCRIPT_REVERSE:
+            new_kind, normal = "superscript", _SUPERSCRIPT_REVERSE[ch]
+        elif ch in _SUBSCRIPT_REVERSE:
+            new_kind, normal = "subscript", _SUBSCRIPT_REVERSE[ch]
+        else:
+            new_kind, normal = "normal", ch
+        if new_kind != kind:
+            flush()
+            kind = new_kind
+        buf.append(normal)
+    flush()
+    return out
+
 #: Bidi control characters that should never leak into a generated document.
 BIDI_CONTROLS = dict.fromkeys(
     [0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,

@@ -307,7 +307,20 @@ class TestSmallHelpers:
         assert join("802.11 PHY") == "802.11 PHY"
         assert join("RFC ۷۹۱") == "RFC ۷۹۱"
         assert join("ده‌ها km") == "ده‌ها km"
+        # Latin-letter tokens keep ASCII digits even in Persian prose.
+        assert join("نسل ۶G و ۵G") == "نسل 6G و 5G"
+        assert join("شبکه‌های ۶G و 5G-Advanced") == "شبکه‌های 6G و 5G-Advanced"
+        assert join("چگالی ۱۰km") == "چگالی 10km"
+        assert join("۴G") == "4G"
         assert textlib.to_latin_digits("۹٫۶") == "9.6"
+
+    def test_unicode_superscript_helpers(self):
+        assert textlib.to_superscript("6") == "⁶"
+        assert textlib.to_superscript("۱۰") == "¹⁰"
+        assert textlib.to_subscript("2") == "₂"
+        assert textlib.script_segments("10⁶ H₂O") == [
+            ("10", "normal"), ("6", "superscript"),
+            (" H", "normal"), ("2", "subscript"), ("O", "normal")]
 
     def test_isolate_rtl_ltr_tokens(self):
         iso = textlib.isolate_rtl_ltr_tokens
