@@ -170,5 +170,5 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CHANGELOG.md`](CHANGELOG.md). Doc
 
 <div align="center">
 <sub>MIT licensed · Bundled fonts under SIL OFL 1.1 · Cite with <a href="CITATION.cff">CITATION.cff</a></sub><br>
-<sub>Made for Persian documents — Virasta · ویراستا</sub>
+<sub>Made with ❤️ for Persian — Virasta · ویراستا</sub>
 </div>
