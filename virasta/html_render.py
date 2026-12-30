@@ -625,8 +625,7 @@ def _algorithm_html(block: AlgorithmBlock, ctx: _Direction,
                  else detect_direction(lines_text, default="ltr"))
     label, caption = caption_text(spec, "algorithm", block.number,
                                   block.caption)
-    cap_dir = ctx.of(f"{label} {caption or ''}",
-                     "rtl" if ctx.rtl_doc and direction == "rtl" else "ltr")
+    cap_dir = ctx.of(f"{label} {caption or ''}")
     if ctx.rtl_doc and cap_dir == "rtl":
         label = isolate_caption_label(label)
         caption = isolate_rtl_ltr_tokens(caption)
