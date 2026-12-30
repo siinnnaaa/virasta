@@ -178,6 +178,22 @@ def has_ltr(text: str) -> bool:
     return any(unicodedata.bidirectional(ch) == "L" for ch in text)
 
 
+def is_mixed_script(text: str) -> bool:
+    """True when *text* contains both RTL letters and Latin letters."""
+    return has_rtl(text) and has_ltr(text)
+
+
+def latin_script_size(size_pt: float, ratio: float) -> float:
+    """Font size for Latin segments inside a mixed RTL line.
+
+    Rounded to the half-point grid Word stores (``w:sz``/``w:szCs``), with a
+    4 pt floor; a ratio of 1 returns *size_pt* unchanged.
+    """
+    if not ratio or ratio == 1:
+        return size_pt
+    return max(4.0, round(size_pt * ratio * 2) / 2)
+
+
 # ---------------------------------------------------------------------------
 # Number + Latin unit in RTL text
 # ---------------------------------------------------------------------------
@@ -252,6 +268,18 @@ def join_latin_units(text: str) -> str:
         piece = _RE_REVERSED_UNIT.sub(_fix_reversed, piece)
         parts[i] = piece
     return "".join(parts)
+
+
+def isolate_caption_label(text: str) -> str:
+    """Isolate a caption label unless it is purely Persian/digits.
+
+    Generated labels such as ``شکل ۲-۱`` must keep their Persian digits;
+    running the generic LTR-token isolator would turn ``۲-۱`` into ASCII
+    ``2-1``.  Latin labels (``Figure 1``) are still isolated normally.
+    """
+    if not has_ltr(text):
+        return text
+    return isolate_rtl_ltr_tokens(text)
 
 
 def isolate_rtl_ltr_tokens(text: str) -> str:

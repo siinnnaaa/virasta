@@ -4,6 +4,15 @@ All notable changes to Virasta are documented here.
 
 ## Unreleased
 
+* **Consistent localized numbering:** generated heading and chapter-caption
+  numbers keep Persian digits at every level in RTL documents (`۳`, `۳-۱`,
+  `جدول ۳-۱`) instead of being converted to ASCII by LTR-token isolation;
+  LTR documents keep ASCII numbers.
+* **Mixed Persian/English typography:** in RTL mixed-script lines, Latin
+  segments now render at `latin_size_ratio` of the Persian size (default
+  `0.9`: 16 pt Persian → 14.5 pt Latin; `1` disables), in DOCX via separate
+  `w:sz`/`w:szCs`, and in Chrome/lite HTML spans; pure English blocks and LTR
+  documents stay uniform.  Cover metadata abstracts now parse `<sup>`/`<sub>`.
 * **Numeric exponents and Latin-number tokens:** Markdown table cells accept
   `<sup>`/`<sub>` (`10<sup>6</sup>`, `H<sub>2</sub>O`) and render them as real
   superscripts/subscripts in DOCX, Chrome PDF and lite PDF instead of plain

@@ -50,7 +50,10 @@ PyMuPDF code.
    (`align: auto`; headings, lists, code and table cells stay start-aligned;
    override with `align:`); numeric exponents in prose/tables use `<sup>`
    (`10<sup>6</sup>`, not `10^6` or math), and Latin-number tokens (`6G`,
-   `5G`, `10km`) keep ASCII digits in Persian text; use
+   `5G`, `10km`) keep ASCII digits in Persian text; mixed RTL lines shrink
+   Latin segments to `latin_size_ratio` of the Persian size (default 0.9:
+   16 pt → 14.5 pt; `1` disables); generated heading/caption numbers keep one
+   digit style at every level (`۳`, `۳-۱` in RTL); use
    `> [!THEOREM]`/`[!TIP]`/`[!EXAMPLE]`/`[!WARNING]` callout boxes, fenced
    `chart` JSON for data charts and fenced `invoice` JSON for computed
    invoices/proformas (amount in words).

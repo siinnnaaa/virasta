@@ -1021,6 +1021,12 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             defaults["line_spacing"] = float(value)
         elif key == "align":
             defaults["align"] = _text(value).lower()
+        elif key == "latin_size_ratio":
+            try:
+                defaults["latin_size_ratio"] = float(value)
+            except (TypeError, ValueError):
+                raise SpecError(f"latin_size_ratio must be a number, got {value!r}",
+                                "front matter") from None
         elif key == "lists":
             defaults["list_numbering"] = _text(value).lower()
         elif key == "style":
@@ -1155,7 +1161,7 @@ OPTION_KEYS = (
     "font_size", "footer",
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
     "index", "institution", "keywords", "lang", "language", "landscape",
-    "latin_font",
+    "latin_font", "latin_size_ratio",
     "license", "line_spacing", "list_of_figures", "list_of_tables", "lists",
     "margin", "margins", "page_numbers", "quotes", "references_title", "refs",
     "front_matter_roman", "rtl", "sections", "size", "size_pt", "spec",

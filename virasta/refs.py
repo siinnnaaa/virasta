@@ -974,7 +974,7 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
             number = localize_digits(
                 spec, "-".join(str(counters[i] or 1) for i in range(1, level + 1)))
             block.number = number
-            prefix = Run(text=number + " ")
+            prefix = Run(text=number + " ", preserve_digits=True)
             if block.runs:
                 block.runs.insert(0, prefix)
             else:
@@ -1059,10 +1059,11 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         for text, kind, size, before, after, bold, align in cover_parts:
             if not text:
                 continue
+            runs = _script_runs(text)
             cover_blocks.append(TextBlock(
-                kind=kind, text=text, runs=[Run(text=text)], align=align,
-                bold=bold, size_pt=size, space_before_pt=before,
-                space_after_pt=after))
+                kind=kind, text="".join(r.text for r in runs), runs=runs,
+                align=align, bold=bold, size_pt=size,
+                space_before_pt=before, space_after_pt=after))
         cover_blocks.append(PageBreakBlock())
 
     if generated or cover_blocks:
@@ -1079,6 +1080,24 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
     _resolve_page_sections(spec)
     _resolve_index(spec, labels)
     return warnings
+
+
+def _script_runs(text: str) -> list[Run]:
+    """Split ``<sup>``/``<sub>`` markup in plain metadata into styled runs."""
+    runs: list[Run] = []
+    for part in re.split(r"(<(?:sup|sub)>.*?</(?:sup|sub)>)", text,
+                         flags=re.IGNORECASE | re.DOTALL):
+        if not part:
+            continue
+        match = re.fullmatch(r"<(sup|sub)>(.*?)</\1>", part,
+                             flags=re.IGNORECASE | re.DOTALL)
+        if match:
+            kind = match.group(1).lower()
+            runs.append(Run(text=match.group(2), superscript=kind == "sup",
+                            subscript=kind == "sub"))
+        else:
+            runs.append(Run(text=part))
+    return runs
 
 
 def _resolve_index(spec: DocumentSpec, labels: dict[str, str]) -> None:

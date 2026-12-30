@@ -41,7 +41,11 @@ from .text import (
     detect_direction,
     document_direction,
     format_list_number,
+    has_ltr,
+    is_mixed_script,
+    isolate_caption_label,
     isolate_rtl_ltr_tokens,
+    latin_script_size,
     script_segments,
     segment_runs,
     to_persian_digits,
@@ -232,6 +236,19 @@ def _style_for_block(block: TextBlock, ctx: _Direction, section_font: str) -> li
     return styles
 
 
+def block_font_size_pt(block: TextBlock, spec: DocumentSpec) -> float:
+    """Nominal size of *block* before any mixed-script Latin adjustment."""
+    if block.size_pt:
+        return block.size_pt
+    if block.is_heading:
+        return HEADING_SIZES_PT.get(block.level or 1, 12.0)
+    if block.kind == "title":
+        return 26.0
+    if block.kind == "code":
+        return 9.5
+    return spec.defaults.size_pt
+
+
 def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
                preserve_newlines: bool = False) -> str:
     """Render inline runs, splitting each run at bidi boundaries.
@@ -247,6 +264,10 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
     out: list[str] = []
     default_cs = block.font or spec.defaults.font
     default_latin = spec.defaults.latin_font or default_cs
+    full_text = block.text or "".join(r.text for r in block.runs)
+    mixed = (ctx.rtl_doc and block.kind != "code"
+             and is_mixed_script(full_text))
+    base_size = block_font_size_pt(block, spec)
     for run in block.runs:
         styles: list[str] = []
         if run.bold and not block.bold:
@@ -291,7 +312,8 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
         cs_stack = _font_stack(run.font or default_cs)
         latin_stack = _font_stack(run.font or default_latin)
         run_text = (isolate_rtl_ltr_tokens(run.text)
-                    if ctx.rtl_doc and direction == "rtl" else run.text)
+                    if (ctx.rtl_doc and direction == "rtl"
+                        and not run.preserve_digits) else run.text)
         for seg in segment_runs(run_text, base=direction):
             if not seg.text:
                 continue
@@ -299,6 +321,12 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
             if not run.code:
                 seg_styles.append(
                     "font-family:" + (cs_stack if seg.rtl else latin_stack))
+            if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
+                    and not run.superscript and not run.subscript):
+                nominal = run.size_pt or base_size
+                latin_size = latin_script_size(nominal,
+                                               spec.defaults.latin_size_ratio)
+                seg_styles.append(f"font-size:{latin_size:g}pt")
             text = esc(seg.text)
             if not preserve_newlines:
                 text = text.replace(chr(10), "<br>")
@@ -315,8 +343,13 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
 
 def _plain_segments_html(text: str, direction: str, cs_family: str,
                          latin_family: str, extra: str = "",
-                         rtl_doc: bool = False) -> str:
+                         rtl_doc: bool = False,
+                         base_size_pt: float | None = None,
+                         latin_ratio: float = 1.0) -> str:
     parts: list[str] = []
+    raw_text = text
+    mixed = (rtl_doc and base_size_pt is not None
+             and is_mixed_script(raw_text))
     if rtl_doc and direction == "rtl":
         text = isolate_rtl_ltr_tokens(text)
     for chunk, kind in script_segments(text):
@@ -330,6 +363,10 @@ def _plain_segments_html(text: str, direction: str, cs_family: str,
             styles = f"font-family:{fam}"
             if extra:
                 styles += ";" + extra
+            if (mixed and not seg.rtl and has_ltr(seg.text)
+                    and base_size_pt is not None):
+                small = latin_script_size(base_size_pt, latin_ratio)
+                styles += f";font-size:{small:g}pt"
             body = esc(seg.text).replace(chr(10), "<br>")
             inner.append(f'<span style="{styles}">{body}</span>')
         markup = "".join(inner)
@@ -458,7 +495,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
         cap_dir = ctx.of(f"{label} {body}")
         if ctx.rtl_doc and cap_dir == "rtl":
-            label = isolate_rtl_ltr_tokens(label)
+            label = isolate_caption_label(label)
             body = isolate_rtl_ltr_tokens(body)
         id_attr = (f' id="{html.escape(block.label, quote=True)}"'
                    if block.label else "")
@@ -517,7 +554,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
                 value, direction,
                 _font_stack(block.font or section_font),
                 _font_stack(ctx.spec.defaults.latin_font or section_font),
-                rtl_doc=ctx.rtl_doc)
+                rtl_doc=ctx.rtl_doc, base_size_pt=size,
+                latin_ratio=ctx.spec.defaults.latin_size_ratio)
             parts.append(
                 f'<{tag}{span_attrs} dir="{direction}" '
                 f'style="{";".join(cell_styles)}">{cell_body}</{tag}>'
@@ -560,7 +598,7 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
         if spec is not None:
             label, body = caption_text(spec, "figure", block.number, block.caption)
             if rtl_doc:
-                label = isolate_rtl_ltr_tokens(label)
+                label = isolate_caption_label(label)
                 body = isolate_rtl_ltr_tokens(body)
             size = max(7.0, spec.defaults.size_pt - 1.5)
             label_html = f"<b>{esc(label)}</b>" if label else ""
@@ -975,7 +1013,9 @@ def _hf_inner(spec: DocumentSpec, text: str, align: str, size_pt: float,
             text, direction,
             _font_stack(spec.defaults.font),
             _font_stack(spec.defaults.latin_font or spec.defaults.font),
-            rtl_doc=spec.page.rtl or spec.defaults.direction == "rtl")
+            rtl_doc=spec.page.rtl or spec.defaults.direction == "rtl",
+            base_size_pt=size_pt,
+            latin_ratio=spec.defaults.latin_size_ratio)
     return (f'<div dir="{direction}" style="position:absolute;top:{top_mm:g}mm;left:0;'
             f'width:{width_mm:g}mm;text-align:{align_v};font-size:{size_pt:g}pt;'
             f'color:#{color};line-height:1.2;white-space:nowrap;overflow:hidden;'

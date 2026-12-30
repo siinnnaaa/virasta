@@ -54,6 +54,27 @@ rtl: true
     assert table["rows"][1] == ["تراکم", "10⁶ دستگاه بر km²", "H₂O"]
 
 
+def test_cover_abstract_sup_markup_renders_as_superscript(tmp_path):
+    spec = _spec("""---
+rtl: false
+cover: true
+abstract: "Density reaches 10<sup>7</sup> devices per square kilometer."
+---
+
+Body.
+""")
+    html = render_html(spec)
+    assert "10<sup>7</sup>" not in html  # markup is parsed, not shown literally
+    assert "vertical-align:super" in html
+    out = tmp_path / "cover.docx"
+    build_docx(spec, out, embed=False)
+    with zipfile.ZipFile(out) as zf:
+        root = etree.fromstring(zf.read("word/document.xml"))
+    vals = [v.get(f"{{{W['w']}}}val")
+            for v in root.xpath("//w:body/w:p//w:vertAlign", namespaces=W)]
+    assert "superscript" in vals
+
+
 def test_paragraph_superscript_renders_and_roundtrips(tmp_path):
     spec = _spec("""---
 rtl: true

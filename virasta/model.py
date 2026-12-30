@@ -211,6 +211,9 @@ class Run:
     image: str | None = None
     width_mm: float | None = None
     height_mm: float | None = None
+    #: Generated heading numbers keep their localized (e.g. Persian) digits
+    #: and are not rewritten to ASCII by LTR-token isolation.
+    preserve_digits: bool = False
 
 
 @dataclass
@@ -433,6 +436,9 @@ class Defaults:
     line_spacing: float = 1.4
     direction: str = "auto"       # "auto" | "rtl" | "ltr"
     align: str = "auto"
+    #: Latin/English segments in a mixed-script RTL line render at this
+    #: fraction of the Persian size (16 pt -> 14.5 pt by default; 1 disables).
+    latin_size_ratio: float = 0.9
     #: ``literal`` writes the bullet/number glyph into the paragraph (DOCX and
     #: PDF look identical); ``native`` emits real ``w:numbering`` definitions.
     list_numbering: str = "literal"
@@ -1384,6 +1390,9 @@ def _parse_defaults(raw: Any, path: str) -> Defaults:
     d.line_spacing = _num(rd.get("line_spacing"), f"{path}.line_spacing", default=1.4, minimum=0.5, maximum=5)
     d.direction = _choice(rd.get("direction"), f"{path}.direction", {"auto", "rtl", "ltr"}, default="auto")
     d.align = _choice(rd.get("align"), f"{path}.align", ALIGNMENTS, default="auto")
+    d.latin_size_ratio = _num(rd.get("latin_size_ratio"),
+                              f"{path}.latin_size_ratio", default=0.9,
+                              minimum=0.5, maximum=1.5)
     d.list_numbering = _choice(rd.get("list_numbering"), f"{path}.list_numbering",
                                {"literal", "native"}, default="literal")
     return d

@@ -43,9 +43,12 @@ from .html_render import (
     _Direction,
     _ListNumbers,
     _list_marker_html,
+    block_font_size_pt,
 )
 from .images import image_align, image_size_mm
-from .text import auto_column_widths_pct, isolate_rtl_ltr_tokens, script_segments
+from .text import (auto_column_widths_pct, has_ltr, is_mixed_script,
+                   isolate_caption_label, isolate_rtl_ltr_tokens,
+                   latin_script_size, script_segments)
 from .model import (
     DividerBlock,
     DocumentSpec,
@@ -249,6 +252,10 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
     out: list[str] = []
     default_cs = block.font or spec.defaults.font
     default_latin = spec.defaults.latin_font or default_cs
+    full_text = block.text or "".join(r.text for r in block.runs)
+    mixed = (ctx.rtl_doc and block.kind != "code"
+             and is_mixed_script(full_text))
+    base_size = block_font_size_pt(block, spec)
     for run in block.runs:
         if run.image:
             entry = (image_names or {}).get(run.image)
@@ -284,11 +291,17 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
         cs_name = run.font or default_cs
         latin_name = run.font or default_latin
         run_text = (isolate_rtl_ltr_tokens(run.text)
-                    if ctx.rtl_doc and direction == "rtl" and not run.code
-                    else run.text)
+                    if (ctx.rtl_doc and direction == "rtl" and not run.code
+                        and not run.preserve_digits) else run.text)
         for seg in segment_runs(run_text, base=direction):
             if not seg.text:
                 continue
+            small_style = None
+            if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
+                    and not run.superscript and not run.subscript):
+                nominal = run.size_pt or base_size
+                small_style = ("font-size:%gpt" % latin_script_size(
+                    nominal, spec.defaults.latin_size_ratio))
             if run.code:
                 pieces = [(seg.text, _CODE_STACK)]
             else:
@@ -299,6 +312,8 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
                 seg_styles = list(styles)
                 if not run.code:
                     seg_styles.append("font-family:" + stack)
+                if small_style:
+                    seg_styles.append(small_style)
                 text = _esc(piece)
                 if not preserve_newlines:
                     text = text.replace("\n", "<br>")
@@ -314,8 +329,12 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
 
 
 def _plain_segments_html(text: str, direction: str, cs_name: str,
-                         latin_name: str, rtl_doc: bool = False) -> str:
+                         latin_name: str, rtl_doc: bool = False,
+                         base_size_pt: float | None = None,
+                         latin_ratio: float = 1.0) -> str:
     parts: list[str] = []
+    mixed = (rtl_doc and base_size_pt is not None
+             and is_mixed_script(text))
     if rtl_doc and direction == "rtl":
         text = isolate_rtl_ltr_tokens(text)
     for chunk, kind in script_segments(text):
@@ -326,10 +345,15 @@ def _plain_segments_html(text: str, direction: str, cs_name: str,
             if not seg.text:
                 continue
             name = cs_name if seg.rtl else latin_name
+            small = (mixed and not seg.rtl and has_ltr(seg.text)
+                     and base_size_pt is not None)
+            small_style = ("font-size:%gpt" % latin_script_size(
+                base_size_pt, latin_ratio)) if small else ""
             for piece, stack in _fallback_pieces(seg.text, _css_family(name),
                                                  _family_coverage(name)):
                 body = _esc(piece).replace("\n", "<br>")
-                inner.append(f'<span style="font-family:{stack}">{body}</span>')
+                style = f"font-family:{stack}" + (f";{small_style}" if small_style else "")
+                inner.append(f'<span style="{style}">{body}</span>')
         markup = "".join(inner)
         if kind == "superscript":
             markup = ('<span style="font-size:70%;vertical-align:super">'
@@ -513,7 +537,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
         cap_size = max(7.0, ctx.spec.defaults.size_pt - 1.5)
         cap_dir = ctx.of(f"{label} {body}")
         if ctx.rtl_doc and cap_dir == "rtl":
-            label = isolate_rtl_ltr_tokens(label)
+            label = isolate_caption_label(label)
             body = isolate_rtl_ltr_tokens(body)
         id_attr = (f' id="{_esc(block.label)}"' if block.label else "")
         label_html = (f'<b><span style="font-family:{cs_family}">'
@@ -576,7 +600,8 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
                 if block.header_bold:
                     cell_styles.append("font-weight:bold")
             body = _plain_segments_html(value, direction, cs_name, latin_name,
-                                        rtl_doc=ctx.rtl_doc)
+                                        rtl_doc=ctx.rtl_doc, base_size_pt=size,
+                                        latin_ratio=ctx.spec.defaults.latin_size_ratio)
             if not body:
                 body = "&nbsp;"
             parts.append(
@@ -605,7 +630,7 @@ def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
         label, body = caption_text(spec, "figure", block.number, block.caption)
         cap_dir = ctx.of(f"{label} {body}")
         if ctx.rtl_doc and cap_dir == "rtl":
-            label = isolate_rtl_ltr_tokens(label)
+            label = isolate_caption_label(label)
             body = isolate_rtl_ltr_tokens(body)
         size = max(7.0, spec.defaults.size_pt - 1.5)
         cs_family = _css_family(spec.defaults.font)
@@ -775,7 +800,10 @@ def _hf_box_html(spec: DocumentSpec, text: str, align: str, size_pt: float,
     else:
         body = _plain_segments_html(
             text, direction, spec.defaults.font,
-            spec.defaults.latin_font or spec.defaults.font)
+            spec.defaults.latin_font or spec.defaults.font,
+            rtl_doc=spec.page.rtl or spec.defaults.direction == "rtl",
+            base_size_pt=size_pt,
+            latin_ratio=spec.defaults.latin_size_ratio)
     return (f'<div dir="{direction}" style="text-align:{align_v};'
             f'font-family:{_css_family(spec.defaults.font)};font-size:{size_pt:g}pt;'
             f'color:#{color};line-height:1.2">{body}</div>')

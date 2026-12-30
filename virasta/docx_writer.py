@@ -65,7 +65,10 @@ from .text import (
     format_list_number,
     has_ltr,
     has_rtl,
+    is_mixed_script,
+    isolate_caption_label,
     isolate_rtl_ltr_tokens,
+    latin_script_size,
     script_segments,
     to_persian_digits,
 )
@@ -396,12 +399,16 @@ def _set_rpr_child(rPr, tag: str, **attrs: str):
 def format_run(run, *, latin_font: str, cs_font: str, size_pt: float | None,
                color: str | None, bold: bool, italic: bool, underline: bool,
                strike: bool, rtl: bool, vertical: str | None = None,
-               language: str = "fa-IR") -> None:
+               language: str = "fa-IR",
+               latin_size_pt: float | None = None) -> None:
     rPr = run._r.get_or_add_rPr()
     _set_run_fonts(rPr, latin_font, cs_font)
     if size_pt is not None:
         run.font.size = Pt(size_pt)
         _set_rpr_child(rPr, "w:szCs", **{"w:val": str(int(round(size_pt * 2)))})
+    if latin_size_pt is not None and size_pt is not None:
+        _set_rpr_child(rPr, "w:sz",
+                       **{"w:val": str(int(round(latin_size_pt * 2)))})
     if color:
         run.font.color.rgb = RGBColor.from_string(color.upper())
     if bold:
@@ -592,6 +599,15 @@ def _run_format(block: TextBlock, run_spec, ctx: _Ctx,
         color = "444444"
     else:
         color = ctx.spec.defaults.color
+    full_text = block.text or "".join(r.text for r in block.runs)
+    mixed = (ctx.rtl_doc and block.kind != "code"
+             and is_mixed_script(full_text))
+    latin_size_pt = None
+    if (mixed and size is not None and not run_spec.code
+            and not run_spec.superscript and not run_spec.subscript
+            and has_ltr(run_spec.text)):
+        latin_size_pt = latin_script_size(
+            size, ctx.spec.defaults.latin_size_ratio)
     vertical = None
     if run_spec.superscript:
         vertical = "superscript"
@@ -601,6 +617,7 @@ def _run_format(block: TextBlock, run_spec, ctx: _Ctx,
         "latin_font": latin,
         "cs_font": fam,
         "size_pt": size,
+        "latin_size_pt": latin_size_pt,
         "color": color,
         "bold": bool(run_spec.bold or block.bold),
         # ``force_italic`` is used for quotes.  It has to travel through
@@ -648,7 +665,8 @@ def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
         if not run_spec.text:
             continue
         text = (isolate_rtl_ltr_tokens(run_spec.text)
-                if ctx.rtl_doc and base_rtl else run_spec.text)
+                if ctx.rtl_doc and base_rtl and not run_spec.preserve_digits
+                else run_spec.text)
         rtl = base_rtl and (has_rtl(run_spec.text) or not has_ltr(run_spec.text))
         if run_spec.link:
             _add_hyperlink(p, run_spec.link, text, {**fmt, "rtl": rtl})
@@ -850,7 +868,7 @@ def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
             strike=False, rtl=direction == "rtl", vertical=None)
 
     if ctx.rtl_doc and direction == "rtl":
-        label = isolate_rtl_ltr_tokens(label)
+        label = isolate_caption_label(label)
         body = isolate_rtl_ltr_tokens(body)
     if label:
         r = cp.add_run(label + (": " if body else ""))
@@ -972,6 +990,11 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
             p.paragraph_format.space_after = Pt(0)
             p.paragraph_format.line_spacing = 1.15
 
+            mixed_cell = (ctx.rtl_doc and cell_rtl
+                          and is_mixed_script(value))
+            latin_size = (latin_script_size(
+                size, ctx.spec.defaults.latin_size_ratio)
+                if mixed_cell else None)
             if value:
                 if ctx.rtl_doc and cell_rtl:
                     value = isolate_rtl_ltr_tokens(value)
@@ -984,7 +1007,8 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
                                bold=bool(is_header and block.header_bold),
                                italic=False, underline=False, strike=False,
                                rtl=cell_rtl,
-                               vertical=None if script == "normal" else script)
+                               vertical=None if script == "normal" else script,
+                               latin_size_pt=latin_size)
 
 
     if block.caption and not caption_above:
@@ -1312,6 +1336,9 @@ def _format_hf_paragraph(p, hf: HeaderFooter | PageNumbers, ctx: _Ctx,
         "latin_font": fontlib.canonical_family(ctx.spec.defaults.latin_font),
         "cs_font": fontlib.canonical_family(ctx.spec.defaults.font),
         "size_pt": size_pt,
+        "latin_size_pt": (latin_script_size(
+            size_pt, ctx.spec.defaults.latin_size_ratio)
+            if ctx.rtl_doc and is_mixed_script(text) else None),
         "color": color,
         "bold": False, "italic": False, "underline": False, "strike": False,
         "vertical": None,

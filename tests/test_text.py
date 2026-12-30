@@ -321,6 +321,10 @@ class TestSmallHelpers:
         assert textlib.script_segments("10⁶ H₂O") == [
             ("10", "normal"), ("6", "superscript"),
             (" H", "normal"), ("2", "subscript"), ("O", "normal")]
+        assert textlib.is_mixed_script("متن English") is True
+        assert textlib.is_mixed_script("English only") is False
+        assert textlib.latin_script_size(16, 0.9) == 14.5
+        assert textlib.latin_script_size(16, 1) == 16
 
     def test_isolate_rtl_ltr_tokens(self):
         iso = textlib.isolate_rtl_ltr_tokens

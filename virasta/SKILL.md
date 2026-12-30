@@ -30,7 +30,10 @@ or raw OOXML code.
    default (`align: auto`; headings, lists, code and table cells stay
    start-aligned); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
    `10^6` or math) and Latin-number tokens (`6G`, `5G`, `10km`) keep ASCII
-   digits in Persian text/tables; `front_matter_roman: true` or
+   digits in Persian text/tables; in mixed RTL lines Latin segments render at
+   `latin_size_ratio` of the Persian size (default `0.9`; 16 pt → 14.5 pt;
+   `1` disables); generated heading/caption numbers keep one digit style at
+   every level (`۳`, `۳-۱` in RTL; `3`, `3-1` in LTR); `front_matter_roman: true` or
    `sections:` + `<!-- section: name -->` markers give Roman/arabic page
    sections; `{{index:term}}` markers generate a topic index; `equations: omml`
    (default) writes native Word math for the supported LaTeX subset, falling

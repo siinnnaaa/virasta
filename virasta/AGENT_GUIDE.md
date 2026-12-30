@@ -66,7 +66,7 @@ table_caption: below          # below | above (default: below, Persian standard)
 size: A4                      # A3 A4 A5 B5 Letter Legal, or "210x297"
 landscape: true
 margin: 20                    # or "20,25,20,25" = top,right,bottom,left
-font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align  # default align: justify
+font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align, latin_size_ratio: 0.9
 header: متن سربرگ             # footer too; containing {page}/{total} = page numbers
 page_numbers: "صفحه {page} از {total}"    # or true
 digits: fa                    # fa|en for page numbers; quotes: true; lists: native
@@ -219,15 +219,23 @@ and keywords are justified too.  Set `align: left|right|center` on a block (or
 for every block, including mixed Persian/English sentences and Latin-only
 headings such as «۶-۳ IPv6», so mixed text stays readable; set
 `direction: ltr` on a single block to override.  Column widths are computed
-from content so Latin terms in parentheses do not break awkwardly.  Numbers
-attached to Latin letters or units keep **ASCII digits** even in Persian prose
-and tables (`6G`, `5G-Advanced`, `4G`, `10km`, `1Tbps`, never `۶G` or `۵G`).  A
-number followed by a Latin unit is joined as one LTR token
+from content so Latin terms in parentheses do not break awkwardly.  In a
+mixed Persian/English line (RTL document), Latin segments render at
+`latin_size_ratio` of the Persian size — default `0.9` (16 pt Persian → 14.5 pt
+Latin, 10 pt → 9 pt; `latin_size_ratio: 1` disables), applied to paragraphs,
+tables, captions/covers, headers/footers; pure English blocks/lines keep their
+normal size.  Numbers attached to Latin letters or units keep **ASCII digits**
+even in Persian prose and tables (`6G`, `5G-Advanced`, `4G`, `10km`, `1Tbps`,
+never `۶G` or `۵G`).  A number followed by a Latin unit is joined as one LTR token
 («۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and
 Chrome otherwise reverse the number and unit in an RTL line.  Numeric exponents
 in running text and table cells use `<sup>` (`10<sup>6</sup>` → 10⁶), never
 `10^6`, and are not turned into a formula; true equations still use `$$…$$` /
-`$…$`.  Table cells accept `<sup>`/`<sub>` markup.  Numeric ranges,
+`$…$`.  Table cells accept `<sup>`/`<sub>` markup.  Generated numbering is
+consistent at every level: when heading 1 numbers use Persian digits in an RTL
+document (`۳`), sub-headings (`۳-۱`), chapter-scoped captions (`جدول ۳-۱`) and
+TOC entries keep Persian digits too — they are never rewritten to Latin
+`3-1`.  Numeric ranges,
 IP/CIDR/MAC addresses, parenthetical codes and Latin references (`۴۶–۱۵۰۰`,
 `۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`, `RFC ۷۹۱`) are likewise isolated as
 LTR tokens with ASCII digits so they never flip under bidi.  Bare Persian
