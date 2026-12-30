@@ -15,7 +15,7 @@ Markdown in · DOCX + PDF out · One JSON line per command
 
 [Quick start](#quick-start) · [Why Virasta](#why-virasta) · [For AI agents](#for-ai-agents) · [Examples](examples/README.md) · [Documentation](https://siinnnaaa.github.io/virasta/)
 
-<div dir="rtl">
+<div dir="rtl" style="text-align:right">
 
 ساخت، ویرایش و تبدیل اسناد فارسی Word و PDF — با یک دستور، خروجی DOCX و PDF تحویل بگیرید.
 
