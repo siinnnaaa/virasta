@@ -18,7 +18,7 @@ or raw OOXML code.
    `virasta build doc.md -o doc.docx -o doc.pdf`
    (use `--engine lite` when no Chrome/Edge is available). Starter projects:
    `virasta new --list`, `virasta new TEMPLATE -o DIR` (thesis, article,
-   letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
+   ml-paper, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
    Folders build recursively: `virasta build DIR -o OUT [--watch]`.
    **Paper metadata:** front matter `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`/`ai_statement`
@@ -43,7 +43,10 @@ or raw OOXML code.
    **Rich blocks:** `> [!TIP]`/`[!THEOREM]`/`[!EXAMPLE]`/`[!WARNING]`/… callout
    boxes; fenced `invoice` JSON (invoice/proforma with computed totals and
    amount in words); fenced `chart` JSON (`bar`/`line`/`pie`, needs
-   matplotlib; otherwise a table with a warning).
+   matplotlib; otherwise a table with a warning); fenced `algorithm` JSON
+   (numbered `Algorithm N` box with `caption`/`title`, `lines`, `label`,
+   cross-referenced with `@label`).  Paper statements also support
+   `limitations`, `broader_impact`, `reproducibility` and `code_availability`.
    **Edit Word in place:** `virasta docx outline in.docx` →
    `virasta docx edit in.docx -o out.docx --ops patch.json` (all sections for
    header/footer/page ops; `cell:[row,col]` uses the logical grid for merged

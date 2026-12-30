@@ -50,6 +50,7 @@ from .text import (auto_column_widths_pct, has_ltr, is_mixed_script,
                    isolate_caption_label, isolate_rtl_ltr_tokens,
                    latin_script_size, script_segments)
 from .model import (
+    AlgorithmBlock,
     DividerBlock,
     DocumentSpec,
     EquationBlock,
@@ -644,6 +645,43 @@ def _image_html(block: ImageBlock, entry: str, ctx: _Direction) -> str:
     return "".join(parts)
 
 
+def _algorithm_html(block: AlgorithmBlock, ctx: _Direction) -> str:
+    spec = ctx.spec
+    lines = "\n".join(block.lines)
+    direction = (block.direction if block.direction in ("rtl", "ltr")
+                 else ("rtl" if spec.page.rtl and any(
+                     "\u0600" <= ch <= "\u06ff" for ch in lines) else "ltr"))
+    label, caption = caption_text(spec, "algorithm", block.number,
+                                  block.caption)
+    cap_dir = ctx.of(f"{label} {caption or ''}",
+                     "rtl" if ctx.rtl_doc and direction == "rtl" else "ltr")
+    if ctx.rtl_doc and cap_dir == "rtl":
+        label = isolate_caption_label(label)
+        caption = isolate_rtl_ltr_tokens(caption)
+    size = max(7.0, spec.defaults.size_pt - 1.5)
+    header = ""
+    if label or caption:
+        label_html = f"<b>{_esc(label)}</b>" if label else ""
+        sep = ": " if label and caption else ""
+        header = (f'<div dir="{cap_dir}" style="font-size:{size:.1f}pt;'
+                  f'font-weight:bold;color:#0f172a;margin:0 0 3pt 0;'
+                  f'text-align:{"right" if cap_dir == "rtl" else "left"}">'
+                  f'{label_html}{sep}{_esc(caption)}</div>')
+    id_attr = f' id="{_esc(block.label)}"' if block.label else ""
+    line_parts = []
+    for line in block.lines:
+        lead = len(line) - len(line.lstrip(" "))
+        body = _esc(line[lead:]).replace(" ", "&nbsp;")
+        line_parts.append("&nbsp;" * lead + (body or "&nbsp;"))
+    return (f'<div{id_attr} style="margin:8pt 0 10pt 0;'
+            f'break-inside:avoid;page-break-inside:avoid">{header}'
+            f'<div dir="{direction}" style="border:0.75pt solid #cbd5e1;'
+            f'background-color:#f8fafc;padding:6pt 8pt;'
+            f'font-family:{_CODE_STACK};font-size:9.5pt;line-height:1.4;'
+            f'text-align:{"right" if direction == "rtl" else "left"}">'
+            + "<br>".join(line_parts) + "</div></div>")
+
+
 def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:
     spec = ctx.spec
     rtl = spec.page.rtl or spec.defaults.direction == "rtl"
@@ -1003,6 +1041,8 @@ def render_lite_html(spec: DocumentSpec) -> tuple[str, _FontSet]:
                 except OSError:
                     eq_name = None
             body.append(_equation_html(block, eq_name, ctx))
+        elif isinstance(block, AlgorithmBlock):
+            body.append(_algorithm_html(block, ctx))
         elif isinstance(block, TocBlock):
             body.append(_toc_html(block, ctx, spec))
         elif isinstance(block, IndexBlock):

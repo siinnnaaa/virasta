@@ -94,7 +94,8 @@ keywords: پردازش متن، ویرایش  # comma/، separated, or a JSON ar
 authors: [{"name": "…", "affiliation": "…", "email": "…", "orcid": "…", "corresponding": true}]
 affiliations: ["دانشگاه …"]
 funding: "…"                  # statements: competing_interests, data_availability,
-author_contributions: "…"     # acknowledgements, ai_statement, ethics, license
+author_contributions: "…"     # acknowledgements, ai_statement, ethics, license,
+                              # limitations, broader_impact, reproducibility, code_availability
 glossary: [{"term": "…", "definition": "…"}]   # auto واژه‌نامه table at the end
 abbreviations: [{"short": "RTL", "long": "right-to-left"}]
 ```
@@ -202,6 +203,10 @@ Fenced ```` ```invoice ```` and ```` ```chart ```` blocks hold JSON:
   (`[{name, values}]` or `values`), `title`, `caption`, `x_label`, `y_label`,
   `width_mm`; rendered with matplotlib (`pip install "virasta[math]"`);
   without it the data is shown as a table with a warning.
+* `algorithm`: JSON with `caption` (or `title`), `lines` (array) or `text`,
+  optional `label` and `numbered`; printed as a numbered **Algorithm** box
+  (caption above, monospace pseudo-code below) and cross-referenced with
+  `@alg1` / `@label`.
 
 One resolver (`virasta.refs`) numbers figures/tables/equations, replaces
 cross references and citations, numbers headings and builds the TOC, lists and
@@ -254,10 +259,12 @@ virasta new --list                                  list templates and their fil
 virasta new TEMPLATE -o DIR [--force]               create a starter project
 ```
 
-Templates: `thesis`, `article`, `letter`, `cv`, `report`, `invoice`,
-`proforma`, `memo`, `proposal`, `minutes`, `sop` — Persian RTL Markdown with
-`refs.bib` where needed, a tiny `assets/sample.png` chart and computed
-invoice/proforma tables; every template verifies clean. Existing files are
+Templates: `thesis`, `article`, `ml-paper`, `letter`, `cv`, `report`, `invoice`,
+`proforma`, `memo`, `proposal`, `minutes`, `sop` — ready projects with `refs.bib`
+where needed, a sample `assets/sample.png` chart and computed invoice/proforma
+tables (12 templates); `ml-paper` is an English LTR ML paper with contributions,
+algorithm, experiments, ablations, limitations, broader impact, reproducibility
+and code/data statements. Every template verifies clean. Existing files are
 never overwritten without `--force`. The result carries `files` and a ready
 `next` build command.
 

@@ -346,6 +346,19 @@ class EquationBlock(Block):
 
 
 @dataclass
+class AlgorithmBlock(Block):
+    """Numbered pseudocode / algorithm box (caption above, code below)."""
+
+    lines: list[str] = field(default_factory=list)
+    caption: str | None = None
+    label: str | None = None
+    number: int | str | None = None
+    numbered: bool = True
+    direction: str = "auto"
+    kind: str = "algorithm"
+
+
+@dataclass
 class TocEntry:
     level: int
     title: str
@@ -594,6 +607,9 @@ class DocumentSpec:
             elif isinstance(b, TableBlock):
                 for row in b.rows:
                     parts.extend(row)
+            elif isinstance(b, AlgorithmBlock):
+                parts.append(b.caption or "")
+                parts.extend(b.lines)
         return "\n".join(parts)
 
     def is_rtl_document(self) -> bool:
@@ -952,6 +968,35 @@ def _parse_chart(raw: dict, path: str, norm: Normalization) -> ChartBlock:
     return chart
 
 
+def _parse_algorithm(raw: dict, path: str, norm: Normalization) -> AlgorithmBlock:
+    alg = AlgorithmBlock()
+    raw_lines = raw.get("lines", raw.get("text"))
+    if raw_lines is None:
+        _fail(path, "algorithm needs 'lines' (array/string) or 'text'")
+    if isinstance(raw_lines, str):
+        lines = raw_lines.splitlines()
+    elif isinstance(raw_lines, list):
+        lines = [_str(line, f"{path}.lines[{i}]") for i, line in enumerate(raw_lines)]
+    else:
+        _fail(f"{path}.lines", "expected an array of strings or a string")
+    lines = [_normalize(line, norm, f"{path}.lines[{i}]")
+             for i, line in enumerate(lines)]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines:
+        _fail(f"{path}.lines", "expected at least one non-empty line")
+    alg.lines = lines
+    caption = raw.get("caption", raw.get("title"))
+    if caption is not None:
+        alg.caption = _normalize(_str(caption, f"{path}.caption"), norm,
+                                 f"{path}.caption")
+    alg.direction = _choice(raw.get("direction"), f"{path}.direction",
+                            {"auto", "rtl", "ltr"}, default="auto")
+    alg.label = _label(raw.get("label"), f"{path}.label")
+    alg.numbered = _bool(raw.get("numbered"), f"{path}.numbered", default=True)
+    return alg
+
+
 def _parse_equation(raw: dict, path: str, norm: Normalization, source_dir: str) -> EquationBlock:
     eq = EquationBlock()
     latex = raw.get("latex", raw.get("text"))
@@ -1028,7 +1073,7 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
     d = _as_dict(raw, path)
     btype = _choice(d.get("type"), f"{path}.type",
                     {"paragraph", "heading", "quote", "code", "title", "callout",
-                     "table", "image", "equation", "chart", "page_break",
+                     "table", "image", "equation", "algorithm", "chart", "page_break",
                      "spacer", "divider", "bullets", "numbers", "ordered_list",
                      "bullet_list", "invoice", "section", "section_break"},
                     default="paragraph")
@@ -1040,6 +1085,8 @@ def _parse_block(raw: Any, path: str, norm: Normalization, source_dir: str,
         return [_parse_image(d, path, norm, source_dir)]
     if btype == "equation":
         return [_parse_equation(d, path, norm, source_dir)]
+    if btype == "algorithm":
+        return [_parse_algorithm(d, path, norm)]
     if btype == "chart":
         return [_parse_chart(d, path, norm)]
     if btype == "page_break":
@@ -1199,7 +1246,7 @@ def block_spans_columns(block, spec: "DocumentSpec") -> bool:
     usable = page.width_mm - page.margins.left - page.margins.right
     gap = page.column_gap_mm
     col_w = max(10.0, (usable - gap * (page.columns - 1)) / page.columns)
-    if isinstance(block, (TocBlock, IndexBlock, PageBreakBlock)):
+    if isinstance(block, (TocBlock, IndexBlock, PageBreakBlock, AlgorithmBlock)):
         return True
     if isinstance(block, TextBlock):
         return block.kind in ("title", "code")
@@ -1539,6 +1586,16 @@ _STATEMENT_ALIASES = {
     "ai_statement": "ai_statement",
     "funding": "funding",
     "ethics": "ethics",
+    "limitations": "limitations",
+    "limitations_and_future_work": "limitations",
+    "broader_impact": "broader_impact",
+    "broader_impacts": "broader_impact",
+    "impact_statement": "broader_impact",
+    "societal_impact": "broader_impact",
+    "reproducibility": "reproducibility",
+    "reproducibility_statement": "reproducibility",
+    "code": "code_availability",
+    "code_availability": "code_availability",
     "license": "license",
 }
 

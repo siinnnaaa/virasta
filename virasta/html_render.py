@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import fonts as fontlib
 from .model import (
+    AlgorithmBlock,
     DividerBlock,
     DocumentSpec,
     EquationBlock,
@@ -617,6 +618,40 @@ def _image_html(block: ImageBlock, spec: DocumentSpec | None = None) -> str:
             f'{caption_html}</figure>')
 
 
+def _algorithm_html(block: AlgorithmBlock, ctx: _Direction,
+                    spec: DocumentSpec) -> str:
+    lines_text = "\n".join(block.lines)
+    direction = (block.direction if block.direction in ("rtl", "ltr")
+                 else detect_direction(lines_text, default="ltr"))
+    label, caption = caption_text(spec, "algorithm", block.number,
+                                  block.caption)
+    cap_dir = ctx.of(f"{label} {caption or ''}",
+                     "rtl" if ctx.rtl_doc and direction == "rtl" else "ltr")
+    if ctx.rtl_doc and cap_dir == "rtl":
+        label = isolate_caption_label(label)
+        caption = isolate_rtl_ltr_tokens(caption)
+    size = max(7.0, spec.defaults.size_pt - 1.5)
+    header = ""
+    if label or caption:
+        label_html = f"<b>{esc(label)}</b>" if label else ""
+        sep = ": " if label and caption else ""
+        header = (f'<div dir="{cap_dir}" style="font-size:{size:.1f}pt;'
+                  f'font-weight:700;color:#0f172a;margin:0 0 3pt 0;'
+                  f'text-align:{"right" if cap_dir == "rtl" else "left"}">'
+                  f'{label_html}{sep}{esc(caption)}</div>')
+    id_attr = (f' id="{html.escape(block.label, quote=True)}"'
+               if block.label else "")
+    body = esc(lines_text).replace("\n", "<br>")
+    return (f'<div{id_attr} class="algorithm" style="margin:8pt 0 10pt 0;'
+            f'break-inside:avoid;page-break-inside:avoid">{header}'
+            f'<div dir="{direction}" style="border:0.75pt solid #cbd5e1;'
+            f'background:#f8fafc;border-radius:4pt;padding:6pt 8pt;'
+            f'font-family:\'Cascadia Mono\',\'Consolas\',monospace;'
+            f'font-size:9.5pt;line-height:1.4;white-space:pre-wrap;'
+            f'text-align:{"right" if direction == "rtl" else "left"}">'
+            f'{body}</div></div>')
+
+
 def _equation_html(block: EquationBlock, spec: DocumentSpec) -> str:
     if not block.path:
         return (f'<p dir="ltr" style="text-align:center;font-family:monospace">'
@@ -808,6 +843,8 @@ def render_html(spec: DocumentSpec) -> str:
             fragment = _image_html(block, spec)
         elif isinstance(block, EquationBlock):
             fragment = _equation_html(block, spec)
+        elif isinstance(block, AlgorithmBlock):
+            fragment = _algorithm_html(block, ctx, spec)
         elif isinstance(block, TocBlock):
             fragment = _toc_html(block, ctx, spec)
         elif isinstance(block, IndexBlock):

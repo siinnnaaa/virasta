@@ -4,6 +4,17 @@ All notable changes to Virasta are documented here.
 
 ## Unreleased
 
+* **Algorithm blocks:** fenced `algorithm` JSON (`caption`/`title`, `lines` or
+  `text`, `label`, `numbered`) renders as a numbered `Algorithm N` box with the
+  caption above and monospace pseudo-code below in Chrome, lite and DOCX;
+  cross-references (`@alg1` / `@label`) are resolved and `verify` checks the
+  caption in PDFs.
+* **Modern ML paper structure:** new English LTR `ml-paper` template
+  (abstract, contributions, related work, method, algorithm, experiments,
+  ablations, discussion/limitations, conclusion) and new paper statement keys
+  `limitations`, `broader_impact`, `reproducibility` and `code_availability`
+  (localized labels, front matter and JSON spec support).  Based on a structural
+  analysis of 100 landmark AI papers.
 * **Consistent localized numbering:** generated heading and chapter-caption
   numbers keep Persian digits at every level in RTL documents (`۳`, `۳-۱`,
   `جدول ۳-۱`) instead of being converted to ASCII by LTR-token isolation;

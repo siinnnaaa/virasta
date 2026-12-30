@@ -26,6 +26,7 @@ from PIL import Image, ImageDraw
 from . import md, pdf_tools, tagging
 from .docx_reader import read_docx
 from .model import (
+    AlgorithmBlock,
     DocumentSpec,
     ImageBlock,
     TableBlock,
@@ -265,6 +266,10 @@ def _spec_texts(spec: DocumentSpec) -> list[str]:
             if block.caption:
                 label, body = caption_text(spec, "figure", block.number, block.caption)
                 texts.append(f"{label} {body}")
+        elif isinstance(block, AlgorithmBlock):
+            label, body = caption_text(spec, "algorithm", block.number, block.caption)
+            texts.append(f"{label} {body}".strip())
+            texts.extend(block.lines)
         elif isinstance(block, TocBlock):
             if block.title:
                 texts.append(block.title)
@@ -417,6 +422,8 @@ def spec_issues(spec: DocumentSpec, spec_warnings: list[str] | None = None, *,
                 prev_level = level
         elif isinstance(block, TableBlock):
             text = " ".join(cell for row in block.rows for cell in row)
+        elif isinstance(block, AlgorithmBlock):
+            text = " ".join(block.lines)
         if text:
             match = placeholder_re.search(text)
             if match:
@@ -692,6 +699,13 @@ def _layout_issues(doc, spec: DocumentSpec, image_pages: set[int],
                 issues.append(_issue(
                     "caption_missing", "warning",
                     f"table caption {label!r} was not found in the PDF text"))
+        elif isinstance(block, AlgorithmBlock) and block.number:
+            label, body = caption_text(spec, "algorithm", block.number,
+                                       block.caption)
+            if not find_caption(label, body) and not caption_present_in_text(label, body):
+                issues.append(_issue(
+                    "caption_missing", "warning",
+                    f"algorithm caption {label!r} was not found in the PDF text"))
 
     # Orphan headings: a heading that is the last body line of a non-final page.
     body_limit = lambda page: page.rect.height - bottom + 0.5 * PT_PER_MM  # noqa: E731

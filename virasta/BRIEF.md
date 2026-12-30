@@ -26,7 +26,7 @@ Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `m
 `front_matter_roman: true` or `sections: [...]` + `<!-- section: name -->` markers (Roman/arabic page numbers, restart), `index: true` + `{{index:term}}` (topic index), `equations: omml|image` (native Word math; image fallback), `tagged: true|false` (accessible PDF tags; default on),
 `list_of_figures`, `list_of_tables`, `figure_label: "شکل {n}"`,
 `citation_style: numeric|vancouver|author-year|apa`, `csl: style.csl` (CSL subset; inline XML ok; samples in `examples/*.csl`), `refs: refs.bib`.
-Paper metadata: `abstract`, `keywords`, JSON `authors`/`affiliations`, statement keys (`funding`, `competing_interests`, `data_availability`, `author_contributions`, `acknowledgements`, `ai_statement`), `glossary`, `abbreviations` (JSON may span lines).
+Paper metadata: `abstract`, `keywords`, JSON `authors`/`affiliations`, statement keys (`funding`, `competing_interests`, `data_availability`, `code_availability`, `author_contributions`, `acknowledgements`, `ai_statement`, `ethics`, `limitations`, `broader_impact`, `reproducibility`, `license`), `glossary`, `abbreviations` (JSON may span lines).
 Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` `[text](url)`,
 `-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`,
 `![caption](img.png){width=120mm #fig1 alt="text"}` (numbered: «شکل ۱: caption»; `numbered=false` off),
@@ -34,10 +34,10 @@ Body: `#`…`######` headings (`{#sec-id}`), `**bold**` `*italic*` `` `code` `` 
 `$$ E = mc^2 $$ {#eq1}` and `$x^2$` equations (optional `pip install "virasta[math]"`),
 `[@key]` citations from `refs.bib` (bibliography generated at the end), `{{placeholder}}` with `--data`,
 `> [!TIP]` callout boxes (`NOTE`/`WARNING`/`EXAMPLE`/`DEFINITION`/`THEOREM`/`KEY`/`OBJECTIVE`/`EXERCISE`/`SUMMARY`),
-fenced `invoice` (invoice/proforma with computed totals and amount in words) and `chart` (`bar`/`line`/`pie`) blocks.
+fenced `invoice` (invoice/proforma with computed totals and amount in words), `chart` (`bar`/`line`/`pie`) and `algorithm` (numbered pseudo-code box with caption/label/lines) blocks.
 
 ## DOCX, PDF and agents
-- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
+- Starter projects: `virasta new --list`, `virasta new TEMPLATE -o DIR [--force]` (thesis, article, ml-paper, letter, cv, report, invoice, proforma, memo, proposal, minutes, sop).
 - `virasta docx outline in.docx [--chars 100]` → block numbers for `docx edit`
   (`fill`, `replace`, `set`, `insert`, `append`, `delete`, `header`, `footer`, `meta`, `page`, `comment`; atomic).
   Multi-section header/footer/page ops cover all sections; `cell:[row,col]` uses the logical grid

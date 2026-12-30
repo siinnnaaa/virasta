@@ -43,7 +43,7 @@ PyMuPDF code.
    `B Nazanin` when installed (otherwise bundled `Vazirmatn`), or any of the
    ten bundled families; Latin text defaults to Times New Roman).
    Need a starting point? `virasta new --list` and `virasta new TEMPLATE -o DIR`
-   (thesis, article, letter, cv, report, invoice, proforma, memo, proposal,
+   (thesis, article, ml-paper, letter, cv, report, invoice, proforma, memo, proposal,
    minutes, sop). Paper metadata: `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`; body
    paragraphs (and cover abstract/keywords) are justified by default
@@ -55,8 +55,10 @@ PyMuPDF code.
    16 pt → 14.5 pt; `1` disables); generated heading/caption numbers keep one
    digit style at every level (`۳`, `۳-۱` in RTL); use
    `> [!THEOREM]`/`[!TIP]`/`[!EXAMPLE]`/`[!WARNING]` callout boxes, fenced
-   `chart` JSON for data charts and fenced `invoice` JSON for computed
-   invoices/proformas (amount in words).
+   `chart` JSON for data charts, fenced `algorithm` JSON for numbered
+   pseudo-code, and fenced `invoice` JSON for computed invoices/proformas
+   (amount in words); paper statements include `limitations`,
+   `broader_impact`, `reproducibility` and `code_availability`.
 2. `virasta build report.md -o report.docx -o report.pdf --engine lite`
    (`--engine lite` needs no browser; use `auto` when Chrome/Edge exists).
    A folder builds recursively with `virasta build DIR -o OUT --watch`.

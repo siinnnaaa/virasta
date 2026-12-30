@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import csl as csl_lib
 from .model import (
+    AlgorithmBlock,
     CALLOUT_VARIANTS,
     ChartBlock,
     DocumentSpec,
@@ -59,6 +60,7 @@ def labels_for(spec: DocumentSpec) -> dict[str, str]:
         "figure": "شکل {n}" if rtl else "Figure {n}",
         "table": "جدول {n}" if rtl else "Table {n}",
         "equation": "معادله {n}" if rtl else "Equation {n}",
+        "algorithm": "الگوریتم {n}" if rtl else "Algorithm {n}",
         "toc": "فهرست مطالب" if rtl else "Contents",
         "list_of_figures": "فهرست شکل‌ها" if rtl else "List of Figures",
         "list_of_tables": "فهرست جدول‌ها" if rtl else "List of Tables",
@@ -85,6 +87,10 @@ _DECLARATION_LABELS = {
     "acknowledgements": ("قدردانی", "Acknowledgements"),
     "ai_statement": ("استفاده از هوش مصنوعی", "AI use statement"),
     "ethics": ("ملاحظات اخلاقی", "Ethics statement"),
+    "limitations": ("محدودیت‌ها", "Limitations"),
+    "broader_impact": ("پیامدهای گسترده", "Broader impact"),
+    "reproducibility": ("بازتولیدپذیری", "Reproducibility"),
+    "code_availability": ("دسترس‌پذیری کد", "Code availability"),
     "license": ("مجوز", "License"),
 }
 
@@ -641,7 +647,7 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
         spec.blocks = converted
 
     # -- 1. number figures, tables and equations ---------------------------
-    fig_no = tbl_no = eq_no = 0
+    fig_no = tbl_no = eq_no = alg_no = 0
     chapter = 0
     figures: list[tuple[str, str]] = []
     tables: list[tuple[str, str]] = []
@@ -663,7 +669,7 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 and (block.level or 1) == 1 and not block.unnumbered):
             chapter += 1
             if spec.chapter_numbering:
-                fig_no = tbl_no = eq_no = 0
+                fig_no = tbl_no = eq_no = alg_no = 0
             new_blocks.append(block)
             continue
         if isinstance(block, ImageBlock):
@@ -685,6 +691,16 @@ def resolve_document(spec: DocumentSpec) -> list[str]:
                 label = register(block, block.label or scoped_label("tbl", tbl_no),
                                  _Target("table", number, block.caption))
                 tables.append((label, f"{caption_label(spec, 'table', number, labels)}: {block.caption}"))
+            elif block.label:
+                block.label = unique_id(block.label)
+            new_blocks.append(block)
+        elif isinstance(block, AlgorithmBlock):
+            if block.numbered:
+                alg_no += 1
+                number = scoped(alg_no)
+                block.number = number
+                register(block, block.label or scoped_label("alg", alg_no),
+                         _Target("algorithm", number, block.caption or ""))
             elif block.label:
                 block.label = unique_id(block.label)
             new_blocks.append(block)

@@ -35,7 +35,7 @@ Markdown in · DOCX + PDF out · One JSON line per command
 ویراستا کمک می‌کند بدون درگیری با قالب‌بندی پیچیدهٔ Word و PDF، سند خود را سریع، تمیز و حرفه‌ای آماده کنید. کافی است متن خود را بنویسید؛ ویراستا چیدمان درست فارسی، فونت مناسب و ساختار سند را خودش سامان می‌دهد و خروجی Word و PDF آمادهٔ تحویل به شما می‌دهد.
 
 - **ظاهر حرفه‌ای و فارسی درست:** راست‌به‌چپ دقیق، متن‌های ترکیبی فارسی و انگلیسی، شماره‌گذاری یکدست و فونت‌های مناسب — بدون تنظیم دستی.
-- **برای همهٔ نیازهای رایج:** مقاله و پایان‌نامه، گزارش و نامه، رزومه، فاکتور و پیش‌فاکتور، پروپوزال، صورت‌جلسه و دستورالعمل‌های سازمانی؛ همیشه با خروجی Word و PDF.
+- **برای همهٔ نیازهای رایج:** مقاله و پایان‌نامه، گزارش و نامه، رزومه، فاکتور و پیش‌فاکتور، پروپوزال، صورت‌جلسه و دستورالعمل‌های سازمانی؛ همیشه با خروجی Word و PDF. قالب آمادهٔ `ml-paper` هم برای مقاله‌های علمی مدرن با چکیده، الگوریتم، آزمایش‌ها، محدودیت‌ها و بیانیهٔ بازتولیدپذیری در دسترس است.
 - **ساده برای شما، آماده برای هوش مصنوعی:** با یک دستور ساده سند ساخته می‌شود؛ همان ابزار برای ایجنت‌های هوش مصنوعی هم بهینه شده تا سریع و قابل‌اتکا کار کند.
 
 برای شروع کافی است نصب کنید و یکی از قالب‌های آماده را بسازید؛ راهنمای کامل با دستور `virasta guide` در دسترس است.
@@ -85,8 +85,8 @@ No browser available? Add `--engine lite`. Need equations or charts? Install `vi
 - **Citations:** `[@key]` with `refs: refs.bib`; `citation_style: numeric|vancouver|author-year|apa` or `csl: style.csl` (CSL subset; samples in `examples/ieee.csl` and `examples/apa.csl`).
 - **Layout keys:** `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `latin_size_ratio`, `header`, `footer`, `page_numbers`, `digits`, `table_caption`, `tagged`, `cover`, `columns`.
 - **Structure keys:** `style: ieee|persian-journal|journal|thesis`, `columns: 2`, `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman`, `sections` + `<!-- section: name -->`, `{{index:term}}` + `index`.
-- **Paper metadata:** `authors`, `affiliations`, `abstract`, `keywords`, `funding`, `competing_interests`, `data_availability`, `author_contributions`, `ai_statement`, `glossary`, `abbreviations`.
-- **Rich blocks:** `{{name}}` placeholders with `--data`; callouts such as `> [!TIP] …`; fenced `chart` JSON (`bar`/`line`/`pie`); fenced `invoice` JSON with computed totals and amount in words.
+- **Paper metadata:** `authors`, `affiliations`, `abstract`, `keywords`, `funding`, `competing_interests`, `data_availability`, `code_availability`, `author_contributions`, `ai_statement`, `ethics`, `limitations`, `broader_impact`, `reproducibility`, `glossary`, `abbreviations`.
+- **Rich blocks:** `{{name}}` placeholders with `--data`; callouts such as `> [!TIP] …`; fenced `chart` JSON (`bar`/`line`/`pie`); fenced `algorithm` JSON for numbered pseudo-code (`Algorithm 1`, cross-reference `@alg1`); fenced `invoice` JSON with computed totals and amount in words.
 
 Minimal Persian example:
 
@@ -116,7 +116,7 @@ page_numbers: "صفحه {page} از {total}"
 | Command | Purpose |
 |---|---|
 | `virasta build IN -o OUT …` | Markdown, JSON spec or stdin → DOCX/PDF; `--data`, `--save-spec`, `--engine auto\|native\|lite`, `--tagged`; recursive directory builds with `--watch` |
-| `virasta new TEMPLATE -o DIR` | Starter projects: `thesis`, `article`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` |
+| `virasta new TEMPLATE -o DIR` | Starter projects: `thesis`, `article`, `ml-paper`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` |
 | `virasta docx outline / edit / comments / accept / reject / compare` | Inspect Word files, patch them atomically and review changes |
 | `virasta pdf info / extract / search / render / … / forms / fill / edit` | PDF toolkit; `pdf edit --ops ops.json` chains operations atomically |
 | `virasta convert IN -o OUT` | DOCX → PDF and legacy `.doc` → `.docx` |

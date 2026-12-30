@@ -39,6 +39,7 @@ from . import fonts as fontlib
 from . import omml
 from .docx_embed import embed_fonts
 from .model import (
+    AlgorithmBlock,
     DividerBlock,
     DocumentSpec,
     EquationBlock,
@@ -1181,6 +1182,65 @@ def add_equation(doc, block: EquationBlock, ctx: _Ctx) -> None:
         _wrap_bookmark(num_p, ctx, block.label)
 
 
+def add_algorithm(doc, block: AlgorithmBlock, ctx: _Ctx) -> None:
+    """Numbered pseudocode: caption above, bordered monospace box below."""
+    spec = ctx.spec
+    lines_text = "\n".join(block.lines)
+    if block.direction in ("rtl", "ltr"):
+        rtl = block.direction == "rtl"
+    else:
+        rtl = detect_direction(lines_text, default="ltr") == "rtl"
+    label, caption = caption_text(spec, "algorithm", block.number,
+                                  block.caption)
+    sample = f"{label} {caption or ''}"
+    cap_direction = ctx.direction(sample)
+    cap_rtl = cap_direction == "rtl"
+    if ctx.rtl_doc and cap_rtl:
+        label = isolate_caption_label(label)
+        caption = isolate_rtl_ltr_tokens(caption)
+    cap = doc.add_paragraph()
+    cap.paragraph_format.space_before = Pt(6)
+    cap.paragraph_format.space_after = Pt(2)
+    cap.paragraph_format.keep_with_next = True
+    if cap_rtl:
+        _ensure(cap._p.get_or_add_pPr(), "w:bidi", PPR_ORDER)
+    latin_family = fontlib.canonical_family(spec.defaults.latin_font)
+    cs_family = fontlib.canonical_family(spec.defaults.font)
+    size = max(7.0, spec.defaults.size_pt - 1.5)
+    fmt = dict(latin_font=latin_family, cs_font=cs_family, size_pt=size,
+               color=spec.defaults.color, bold=True, italic=False,
+               underline=False, strike=False, rtl=cap_rtl, vertical=None)
+    if label:
+        r = cap.add_run(label + (": " if caption else ""))
+        format_run(r, **fmt)
+    if caption:
+        r = cap.add_run(caption)
+        format_run(r, **{**fmt, "bold": False})
+    if block.label:
+        _wrap_bookmark(cap, ctx, block.label)
+
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(0)
+    p.paragraph_format.space_after = Pt(10)
+    p.paragraph_format.line_spacing = 1.15
+    p.paragraph_format.keep_together = True
+    pPr = p._p.get_or_add_pPr()
+    if rtl:
+        _ensure(pPr, "w:bidi", PPR_ORDER)
+    pBdr = _ensure(pPr, "w:pBdr", PPR_ORDER)
+    for side in ("top", "left", "bottom", "right"):
+        pBdr.append(_make(f"w:{side}", **{"w:val": "single", "w:sz": "4",
+                                          "w:space": "6", "w:color": "CBD5E1"}))
+    shd = _ensure(pPr, "w:shd", PPR_ORDER)
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), "F8FAFC")
+    r = p.add_run(lines_text)
+    format_run(r, latin_font="Consolas", cs_font=cs_family, size_pt=9.5,
+               color=spec.defaults.color, bold=False, italic=False,
+               underline=False, strike=False, rtl=rtl, vertical=None)
+
+
 def add_toc(doc, block: TocBlock, ctx: _Ctx) -> None:
     spec = ctx.spec
     rtl = spec.page.rtl or ctx.default_direction == "rtl"
@@ -1754,6 +1814,9 @@ def _add_block(doc, block, ctx: _Ctx) -> None:
     elif isinstance(block, EquationBlock):
         ctx.in_list = False
         add_equation(doc, block, ctx)
+    elif isinstance(block, AlgorithmBlock):
+        ctx.in_list = False
+        add_algorithm(doc, block, ctx)
     elif isinstance(block, TocBlock):
         ctx.in_list = False
         add_toc(doc, block, ctx)

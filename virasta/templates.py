@@ -120,6 +120,9 @@ funding: "این پژوهش با حمایت گرنت شمارهٔ ۱۲۳۴ ان�
 competing_interests: "نویسندگان تعارض منافعی اعلام نمی‌کنند."
 data_availability: "داده‌ها و کد در مخزن عمومی پروژه در دسترس است."
 author_contributions: "نویسندهٔ اول: روش و نوشتار؛ نویسندهٔ دوم: تحلیل داده‌ها."
+limitations: "محدودیت‌های پژوهش و جهت‌گیری‌های آینده را شرح دهید."
+reproducibility: "تنظیمات آزمایش و جزئیات پیاده‌سازی برای بازتولید نتایج در دسترس است."
+code_availability: "کد پیاده‌سازی در مخزن عمومی پروژه منتشر شده است."
 date: ۱۴۰۵
 margin: 22,25,22,25
 citation_style: numeric
@@ -147,6 +150,115 @@ $$ z = \\frac{a}{b} $$ {#eq-ratio}
 # نتیجه‌گیری {#conclusion}
 
 جمع‌بندی، کارهای آینده و مقایسه با مستندسازی برنامه‌نویسی [@knuth1984].
+"""
+)
+
+_ML_PAPER = (
+    _HEADER
+    + """title: "Paper Title: A Concise and Informative Claim"
+subject: "Machine learning paper draft"
+author: "First Author; Second Author"
+rtl: false
+lang: en-US
+style: ieee
+page_numbers: "{page}"
+table_caption: above
+citation_style: numeric
+refs: refs.bib
+funding: "This work was supported by grant 1234."
+competing_interests: "The authors declare no competing interests."
+data_availability: "The datasets used in this study are publicly available."
+code_availability: "The implementation is available in the project repository."
+reproducibility: "Training settings, seeds and hyperparameters are provided in the appendix."
+ethics: "This study uses only public benchmark data and raises no human-subject concerns."
+limitations: "The approach is evaluated on standard benchmarks; extending it to larger domain shifts remains future work."
+broader_impact: "Potential benefits include more efficient scientific workflows; risks are discussed in the ethics statement."
+author_contributions: "First Author: method and experiments; Second Author: analysis and writing."
+---
+
+First Author; Second Author — Department of Computer Science, Example University
+
+# Abstract {#abstract .unnumbered}
+
+State the problem, the proposed method, the setup and the main quantitative result in one paragraph. Mention the key baseline comparison and the main limitation [@shannon1948].
+
+**Keywords:** machine learning, representation learning, reproducibility
+
+# Introduction {#intro}
+
+Introduce the task and why it matters, then summarize the gap left by prior work [@proakis2008]. End with a short list of contributions:
+
+- We formulate the problem as a likelihood objective in @eq-loss.
+- We propose a lightweight training procedure summarized in @alg-train.
+- We report main results in @tbl-results and compare against strong baselines.
+
+# Related Work {#related}
+
+Review the closest lines of work, group them by assumption or method, and explain how this paper differs [@knuth1984; @shannon1948].
+
+# Method {#method}
+
+## Problem Formulation {#formulation}
+
+Given inputs $x_i$ and targets $y_i$, train parameters $\\theta$ by minimizing the empirical loss:
+
+$$ L(\\theta) = \\frac{1}{N} \\sum_{i=1}^{N} \\ell(f(x_i), y_i) $$ {#eq-loss}
+
+## Proposed Approach {#approach}
+
+Describe the model, the training objective and the inference procedure. The iterative training loop is shown in @alg-train.
+
+```algorithm
+{
+  "caption": "Training procedure of the proposed method",
+  "label": "alg-train",
+  "lines": [
+    "Input: dataset D, learning rate eta, epochs T",
+    "Initialize parameters theta",
+    "for t = 1 to T do",
+    "    Sample a mini-batch B from D",
+    "    Compute loss L(theta; B)",
+    "    Update theta with the gradient of L(theta; B)",
+    "end for",
+    "return theta"
+  ]
+}
+```
+
+# Experiments {#experiments}
+
+## Setup {#setup}
+
+Describe datasets, splits, evaluation metrics, baselines and implementation details. Use the same metric definitions throughout the paper.
+
+| Setting | Value |
+|:--------|------:|
+| Optimizer | Adam |
+| Learning rate | 0.001 |
+| Batch size | 64 |
+: Training configuration {#tbl-setup}
+
+## Main Results {#results}
+
+Report the main comparison in a caption-above table and cite it as @tbl-results.
+
+| Method | Metric A | Metric B |
+|:-------|---------:|---------:|
+| Baseline | 0.81 | 0.74 |
+| Proposed | 0.87 | 0.80 |
+: Main comparison with baseline methods {#tbl-results}
+
+## Ablation Study {#ablation}
+
+Remove one component at a time and report the change.
+
+# Discussion and Limitations {#discussion}
+
+Discuss what the results imply, when the method may fail, and which assumptions are most restrictive. State concrete limitations rather than generic caveats.
+
+# Conclusion {#conclusion}
+
+Summarize the contribution, the strongest evidence and the next research step in one short paragraph.
 """
 )
 
@@ -623,6 +735,15 @@ TEMPLATES: dict[str, dict] = {
                        "citations and bibliography",
         "file": "article.md",
         "markdown": _ARTICLE,
+        "refs": True,
+        "image": False,
+    },
+    "ml-paper": {
+        "description": "Modern machine-learning paper: abstract, contributions, "
+                       "method, algorithm, experiments, ablations, limitations and "
+                       "reproducibility statements",
+        "file": "paper.md",
+        "markdown": _ML_PAPER,
         "refs": True,
         "image": False,
     },

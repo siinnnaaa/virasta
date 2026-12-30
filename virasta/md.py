@@ -459,7 +459,7 @@ def _read_code(lines: list[str], i: int) -> tuple[dict, int]:
         body.pop()
     text = "\n".join(body)
     info_kind = info.split()[0] if info else ""
-    if info_kind in ("invoice", "chart"):
+    if info_kind in ("invoice", "chart", "algorithm"):
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:
@@ -977,7 +977,8 @@ def apply_options(spec: dict, options: dict, source_dir: str | None = None,
             spec["statements"] = {**spec.get("statements", {}), **value}
         elif key in ("funding", "competing_interests", "data_availability",
                      "author_contributions", "acknowledgements", "ai_statement",
-                     "ethics", "license"):
+                     "ethics", "limitations", "broader_impact", "reproducibility",
+                     "code_availability", "license"):
             if value is not None and _text(value):
                 spec["statements"] = {**spec.get("statements", {}),
                                       key: _text(value)}
@@ -1162,8 +1163,9 @@ OPTION_KEYS = (
     "funding", "glossary", "header", "heading_number_depth", "heading_numbers",
     "index", "institution", "keywords", "lang", "language", "landscape",
     "latin_font", "latin_size_ratio",
-    "license", "line_spacing", "list_of_figures", "list_of_tables", "lists",
+    "license", "limitations", "line_spacing", "list_of_figures", "list_of_tables", "lists",
     "margin", "margins", "page_numbers", "quotes", "references_title", "refs",
+    "broader_impact", "reproducibility", "code_availability",
     "front_matter_roman", "rtl", "sections", "size", "size_pt", "spec",
     "statements", "style", "subject", "table_caption", "table_label", "tagged",
     "title", "toc", "toc_levels", "toc_title",
