@@ -277,10 +277,10 @@ def _spec_texts(spec: DocumentSpec) -> list[str]:
                 texts.append(block.title)
             for entry in block.entries:
                 texts.append(entry.title)
-    for key in ("title", "subtitle", "author", "subject", "date", "institution"):
-        value = spec.meta.get(key)
-        if value:
-            texts.append(value)
+    # Metadata (author, subject, description, ...) lives in document properties
+    # and is not visible page text; cover titles/authors/abstract are already
+    # resolved into ordinary blocks before this check runs.  Counting metadata
+    # here reported visible-looking text as "missing from the PDF".
     for value in spec.footnotes.values():
         texts.append(value)
     for hf in (spec.header, spec.footer):
@@ -701,8 +701,10 @@ def _layout_issues(doc, spec: DocumentSpec, image_pages: set[int],
                 if norm.startswith(label_norm):
                     hits.append((index + 1, line))
                 elif relaxed and parts:
-                    head = norm[:max(16, len(label_norm) + 8)]
-                    if all(part in head for part in parts):
+                    # MuPDF may return the lite caption line in visual
+                    # (reversed) word order with shaped glyphs, so look for
+                    # the label tokens anywhere in the line.
+                    if all(part in norm for part in parts):
                         hits.append((index + 1, line))
         return hits
 

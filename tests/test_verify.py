@@ -282,6 +282,7 @@ def test_verify_lite_coverage_catches_missing_text(tmp_path, capsys):
 
     src = _md(tmp_path, """---
 rtl: true
+font: Vazirmatn
 ---
 
 # عنوان آزمایش
@@ -308,6 +309,23 @@ rtl: true
     doc.close()
     report = verify_pdf(pdf, spec=spec, engine="lite")
     assert any(i["rule"] == "text_missing_in_pdf" for i in report["items"])
+
+
+def test_verify_lite_algorithm_caption_with_vazirmatn(tmp_path, capsys):
+    src = _md(tmp_path, """---
+rtl: true
+font: Vazirmatn
+---
+
+# الگوریتم نمونه
+
+```algorithm
+{"caption": "روش آموزش رویکرد پیشنهادی", "lines": ["ورودی: x", "return x"], "label": "alg1"}
+```
+""")
+    code, data = run(["verify", str(src), "--engine", "lite"], capsys)
+    assert code == 0, data
+    assert not any(i["rule"] == "caption_missing" for i in data["items"])
 
 
 def test_verify_stdin(tmp_path, monkeypatch, capsys):

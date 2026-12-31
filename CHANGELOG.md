@@ -2,6 +2,15 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.1.2 — 2026-12-31
+
+* **`verify` lite false positives fixed:** invisible document metadata (author,
+  subject, description, ...) is no longer counted as page text in
+  `text_missing_in_pdf`, and lite caption matching accepts visual-order
+  (reversed) caption lines returned for bundled Vazirmatn.  This eliminates
+  spurious `text_missing_in_pdf` / `caption_missing` warnings on machines
+  without B Nazanin (CI, Linux) and on the `ml-paper-fa` template.
+
 ## 1.1.1 — 2026-12-31
 
 * **PyMuPDF compatibility pin:** require `PyMuPDF>=1.24.0,<2`.  PyMuPDF 2.x
