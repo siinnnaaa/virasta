@@ -11,14 +11,15 @@ you build.
 | `en_letter.json` | LTR letter on Letter-size paper, set in the bundled Vazirmatn: inline formatting, a Persian phrase inside an English sentence, bullets, a table, a quote, a small grey note, English page numbers |
 | `lab_report.md` + `refs.bib` | A complete Persian lab report: numbered headings, TOC, list of figures/tables, figure and table captions (`شکل ۱: …`, `جدول ۱: …`), `@fig-ber`/`@tbl-results`/`@eq-snr` cross references, display `$$…$$` and inline `$…$` equations, BibTeX citations (`[@proakis2008]`) and a generated bibliography, PDF bookmarks and page numbers |
 | `article_ieee.md` | The same academic workflow with `style: ieee`: Letter, Times New Roman 10 pt, `Fig. {n}` / `TABLE {n}`, numbered headings, numeric citations from `refs.bib` |
+| `crypto_practice_fa.md` | Persian cryptography practice sheet with arithmetic (`17 mod 5 = 2`, `37×(-46) + 131 = 85`), auto scripts (`x^2`, `Z_7`, `37^(-1)`), tables and exercises; builds and verifies clean in Chrome and lite |
 | `ieee.csl`, `apa.csl` | Sample CSL style files for the supported subset (`csl:` in front matter) |
 | `assets/sample.png` | The 600 × 220 image used by both reports (`assets/sample.png`, relative to the document file) |
 | `README.md` | This file |
 
-`fa_report.json` names B Nazanin, which is also the default Persian font when
-it is installed; the bundled Vazirmatn stands in otherwise.  `fa_report.md`
-names no font, so it uses that same default (B Nazanin when installed,
-Vazirmatn otherwise), and `en_letter.json` uses Vazirmatn explicitly.  Latin
+`fa_report.json` names B Nazanin explicitly (an installed Persian font on
+Windows); the default on every platform is now the bundled Vazirmatn.
+`fa_report.md` names no font, so it uses that default, and `en_letter.json`
+uses Vazirmatn explicitly.  Latin
 text (English words, numbers, equations) uses **Times New Roman** by default
 in every document; set `latin_font:` in front matter or `defaults.latin_font`
 in a spec to change it.  The other bundled Persian families (`Sahel`, `Samim`,

@@ -12,7 +12,7 @@ Markdown instead (`virasta guide md`).
 | Key | Fields |
 |---|---|
 | `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl`, `columns` (1–4), `column_gap_mm` |
-| `defaults` | `font` (complex-script family, default `B Nazanin` when installed, otherwise bundled `Vazirmatn`), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align` (default `auto`: justify body text, start-align headings/titles/lists/code, centre table cells; set `left`/`right`/`center`/`justify` to override), `latin_size_ratio` (default `0.9`: Latin segments in mixed RTL text render at this share of the Persian size, e.g. 16 pt → 14.5 pt; `1` disables), `list_numbering` (`literal`/`native`) |
+| `defaults` | `font` (complex-script family, default bundled `Vazirmatn` on every platform; `B Nazanin` works by name when installed), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align` (default `auto`: justify body text, start-align headings/titles/lists/code, centre table cells; set `left`/`right`/`center`/`justify` to override), `latin_size_ratio` (default `0.9`: Latin segments in mixed RTL text render at this share of the Persian size, e.g. 16 pt → 14.5 pt; `1` disables), `list_numbering` (`literal`/`native`) |
 | `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
@@ -78,7 +78,7 @@ LTR docs.
 ```json
 {
   "page": {"size": "A4", "rtl": true, "margins_mm": {"top": 25, "bottom": 25, "left": 22, "right": 22}},
-  "defaults": {"font": "B Nazanin", "latin_font": "Times New Roman", "size_pt": 13, "line_spacing": 1.5},
+  "defaults": {"font": "Vazirmatn", "latin_font": "Times New Roman", "size_pt": 13, "line_spacing": 1.5},
   "header": {"text": "گزارش نمونه — نسخه ۱", "size_pt": 9, "color": "#777777"},
   "page_numbers": {"enabled": true, "format": "صفحه {page} از {total}", "digits": "fa"},
   "blocks": [

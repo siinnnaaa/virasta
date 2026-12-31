@@ -294,38 +294,47 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
         run_text = (isolate_rtl_ltr_tokens(run.text)
                     if (ctx.rtl_doc and direction == "rtl" and not run.code
                         and not run.preserve_digits) else run.text)
-        for seg in segment_runs(run_text, base=direction):
-            if not seg.text:
+        chunks = [(run_text, "normal")] if run.code else script_segments(run_text)
+        for script_chunk, script_kind in chunks:
+            if not script_chunk:
                 continue
-            small_style = None
-            if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
-                    and not run.superscript and not run.subscript):
-                nominal = run.size_pt or base_size
-                small_style = ("font-size:%gpt" % latin_script_size(
-                    nominal, spec.defaults.latin_size_ratio))
-            if run.code:
-                pieces = [(seg.text, _CODE_STACK)]
-            else:
-                name = cs_name if seg.rtl else latin_name
-                pieces = _fallback_pieces(seg.text, _css_family(name),
-                                          _family_coverage(name))
-            for piece, stack in pieces:
-                seg_styles = list(styles)
-                if not run.code:
-                    seg_styles.append("font-family:" + stack)
-                if small_style:
-                    seg_styles.append(small_style)
-                text = _esc(piece)
-                if not preserve_newlines:
-                    text = text.replace("\n", "<br>")
-                style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
-                if run.link:
-                    href = html.escape(run.link, quote=True)
-                    out.append(f'<a href="{href}"{style_attr}>{text}</a>')
-                elif style_attr:
-                    out.append(f"<span{style_attr}>{text}</span>")
+            for seg in segment_runs(script_chunk, base=direction):
+                if not seg.text:
+                    continue
+                small_style = None
+                if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
+                        and script_kind == "normal"
+                        and not run.superscript and not run.subscript):
+                    nominal = run.size_pt or base_size
+                    small_style = ("font-size:%gpt" % latin_script_size(
+                        nominal, spec.defaults.latin_size_ratio))
+                if run.code:
+                    pieces = [(seg.text, _CODE_STACK)]
                 else:
-                    out.append(text)
+                    name = cs_name if seg.rtl else latin_name
+                    pieces = _fallback_pieces(seg.text, _css_family(name),
+                                              _family_coverage(name))
+                for piece, stack in pieces:
+                    seg_styles = list(styles)
+                    if not run.code:
+                        seg_styles.append("font-family:" + stack)
+                    if script_kind == "superscript":
+                        seg_styles.append("vertical-align:super;font-size:70%")
+                    elif script_kind == "subscript":
+                        seg_styles.append("vertical-align:sub;font-size:70%")
+                    if small_style:
+                        seg_styles.append(small_style)
+                    text = _esc(piece)
+                    if not preserve_newlines:
+                        text = text.replace("\n", "<br>")
+                    style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
+                    if run.link:
+                        href = html.escape(run.link, quote=True)
+                        out.append(f'<a href="{href}"{style_attr}>{text}</a>')
+                    elif style_attr:
+                        out.append(f"<span{style_attr}>{text}</span>")
+                    else:
+                        out.append(text)
     return "".join(out)
 
 

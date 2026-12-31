@@ -21,10 +21,10 @@ AR_DIGITS = "\u0660-\u0669"
 FA_DIGITS = "\u06f0-\u06f9"
 
 RULES = (
-    "arabic_letters", "arabic_digits", "mixed_digits", "missing_zwnj_prefix",
-    "missing_zwnj_suffix", "space_before_punct", "missing_space_after_punct",
-    "quote_spacing", "double_space", "repeated_word", "ellipsis",
-    "trailing_space",
+    "arabic_letters", "arabic_digits", "mixed_digits", "missing_multiplication",
+    "missing_zwnj_prefix", "missing_zwnj_suffix", "space_before_punct",
+    "missing_space_after_punct", "quote_spacing", "double_space",
+    "repeated_word", "ellipsis", "trailing_space",
 )
 
 # Words that legitimately end in a "suffix-like" sequence.
@@ -52,6 +52,8 @@ _RULE_SPECS = [
      lambda m: to_persian_digits(m.group(0))
      if (re.search(r"[0-9]", m.group(0))
          and re.search(f"[{FA_DIGITS}{AR_DIGITS}]", m.group(0))) else None),
+    ("missing_multiplication", re.compile(r"(?<=[0-9۰-۹])[xX](?=[0-9۰-۹])"),
+     "use the multiplication sign × instead of x (3×5)", lambda m: "×"),
     ("missing_zwnj_prefix", re.compile(rf"(?<=[\s(«\"'])(ن?می[{FA}]+)"),
      "missing ZWNJ after «می/نمی» (می‌کند، نمی‌تواند)",
      lambda m: None if (not m.group(1).startswith("نمی")
@@ -86,7 +88,7 @@ _RULE_SPECS = [
 ]
 
 # Separate rules whose match is not the full replacement span.
-_REPEATED_RE = _RULE_SPECS[8][1]
+_REPEATED_RE = _RULE_SPECS[9][1]
 _QUOTE_OPEN = re.compile(rf"(?<=[{FA}A-Za-z0-9])«")
 _QUOTE_INNER = re.compile(r"«[ \t]+|[ \t]+»")
 

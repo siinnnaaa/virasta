@@ -59,6 +59,18 @@ s = "میکند ... ,"
     assert issues == [], issues
 
 
+def test_lint_missing_multiplication_sign():
+    issues = lint_text("حاصل 3x5 برابر 6x7 است.")
+    found = [i for i in issues if i["rule"] == "missing_multiplication"]
+    assert len(found) == 2
+    assert [i["fix"] for i in found] == ["×", "×"]
+    fixed, count = fix_text("حاصل 3x5 برابر 6x7 است.", issues)
+    assert count == 2 and "3×5" in fixed and "6×7" in fixed
+    # Algebra (2x+3) and snake_case names are not multiplication.
+    assert not [i for i in lint_text("عبارت (2x+3) و user_id را بنویس.")
+                if i["rule"] == "missing_multiplication"]
+
+
 def test_lint_preserves_markdown_hard_line_break():
     assert lint_text("خط اول  \nخط دوم") == []
     assert lint_text("Sentence one.  Sentence two.") == []

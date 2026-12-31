@@ -88,30 +88,29 @@ def test_scheherazade_alias_and_book_bold_faces():
         assert set(fontlib.bundled_font_files(family)) == {"regular", "bold"}
 
 
-def test_b_nazanin_is_preferred_default_with_vazirmatn_fallback(monkeypatch):
-    # B Nazanin is the default Persian family when installed; otherwise the
-    # bundled Vazirmatn is used so a fresh install still works everywhere.
-    expected = "B Nazanin" if fontlib.is_installed("B Nazanin") else "Vazirmatn"
-    assert fontlib.default_family() == expected
-    assert fontlib.PREFERRED_DEFAULT == "B Nazanin"
+def test_vazirmatn_is_the_default_everywhere(monkeypatch):
+    # The bundled Vazirmatn is the default on every machine, with or without
+    # B Nazanin installed, so Windows/Linux/CI output is identical.
+    assert fontlib.default_family() == "Vazirmatn"
+    assert fontlib.PREFERRED_DEFAULT == "Vazirmatn"
     assert fontlib.FALLBACK_DEFAULT == "Vazirmatn"
-    assert fontlib.canonical_family("default") == expected
-    assert fontlib.canonical_family("persian") == expected
+    assert fontlib.canonical_family("default") == "Vazirmatn"
+    assert fontlib.canonical_family("persian") == "Vazirmatn"
+    assert fontlib.canonical_family("B Nazanin") == "B Nazanin"
     spec = parse_spec({"blocks": [{"type": "paragraph", "text": "متن"}]})
-    assert spec.defaults.font == expected
+    assert spec.defaults.font == "Vazirmatn"
 
     monkeypatch.setattr(fontlib, "installed_fonts", lambda refresh=False: {})
     assert fontlib.default_family() == "Vazirmatn"
-    assert fontlib.canonical_family("default") == "Vazirmatn"
     fallback = parse_spec({"blocks": [{"type": "paragraph", "text": "متن"}]})
     assert fallback.defaults.font == "Vazirmatn"
 
 
 def test_available_fonts_lists_common_families_and_defaults():
     data = fontlib.available_fonts()
-    assert data["preferred"] == "B Nazanin"
+    assert data["preferred"] == "Vazirmatn"
     assert data["fallback"] == "Vazirmatn"
-    assert data["default"] in ("B Nazanin", "Vazirmatn")
+    assert data["default"] == "Vazirmatn"
     common = {item["family"]: item for item in data["common"]}
     assert "B Nazanin" in common
     assert common["B Nazanin"]["installed"] == fontlib.is_installed("B Nazanin")

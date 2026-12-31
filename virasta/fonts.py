@@ -6,12 +6,11 @@ The tool ships with ten free Persian families (all SIL OFL):
 * book / naskh: Amiri, Lateef, Scheherazade New
 * display / calligraphy: Rakkas, Jomhuria, Gulzar (nastaliq)
 
-The preferred default Persian family is **B Nazanin**, the most common
-Persian document font on Windows.  It is proprietary and not bundled, so when
-it is not installed the bundled Vazirmatn is used instead.  Any other font
-installed in Windows (B Yekan, IRANSans, B Zar, ...) also works in both DOCX
-and PDF output.  Latin text uses Times New Roman by default
-(``defaults.latin_font``).
+The default Persian family is the bundled **Vazirmatn** on every platform, so
+output looks the same on Windows, Linux, macOS and CI.  Other bundled families
+(Sahel, Samim, Amiri, ...) or an installed font (B Nazanin, B Yekan, IRANSans,
+...) can be selected with ``font:`` in the front matter.  Latin text uses
+Times New Roman by default (``defaults.latin_font``).
 
 Windows fonts live in two places (system-wide and per-user).  We index them
 once and cache the result in the user's cache directory.
@@ -98,10 +97,9 @@ ALIASES = {
     "bmitra": "B Mitra",
 }
 
-#: Preferred default Persian family: B Nazanin is the common Persian document
-#: font on Windows.  It is proprietary and not bundled, so machines without it
-#: fall back to the bundled Vazirmatn.
-PREFERRED_DEFAULT = "B Nazanin"
+#: Default Persian family: bundled Vazirmatn everywhere.  B Nazanin stays
+#: available by name for users who want the legacy Windows font.
+PREFERRED_DEFAULT = "Vazirmatn"
 FALLBACK_DEFAULT = "Vazirmatn"
 DEFAULT_FAMILY = PREFERRED_DEFAULT
 
@@ -133,14 +131,8 @@ _STYLE_KEYS = {
 
 
 def default_family() -> str:
-    """Return the default Persian family for this machine.
-
-    B Nazanin when it is installed, otherwise the bundled Vazirmatn so a fresh
-    install still renders and embeds the same family everywhere.
-    """
-    if _lookup(PREFERRED_DEFAULT) is not None:
-        return PREFERRED_DEFAULT
-    return FALLBACK_DEFAULT
+    """Return the default Persian family (bundled Vazirmatn everywhere)."""
+    return PREFERRED_DEFAULT
 
 
 def canonical_family(name: str | None) -> str:

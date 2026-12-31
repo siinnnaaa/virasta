@@ -9,7 +9,7 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 - Results go to files (`-o`); read commands print content only without `-o`.
 - Always surface `warnings`. Never guess a document's contents: `docx outline`, `pdf info`, `pdf extract` first.
 - Layout rule: body paragraphs are justified by default (`align: auto`); headings, titles, lists and code are start-aligned (right in RTL); table cells (header and body) are centred by default. Override with `align:` or column alignment hints.
-- Standard: numeric exponents use `<sup>` (`10<sup>6</sup>` → 10⁶), not `10^6` or a math block; Latin-number tokens (`6G`, `5G`, `4G`, `10km`, `1Tbps`) always use ASCII digits in Persian text/tables (never `۶G`).
+- Standard: numeric exponents use `<sup>` (`10<sup>6</sup>` → 10⁶), not `10^6` or a math block; `x^2`, `GF(2^5)`, `Z_7`, `s_{i-2}`, `37^(-1)` auto-convert to real scripts and arithmetic (`17 mod 5 = 2`, `37×(-46) + 131 = 85`) stays ordered LTR; Latin-number tokens (`6G`, `5G`, `4G`, `10km`, `1Tbps`) always use ASCII digits in Persian text/tables (never `۶G`).
 - Mixed RTL text: Latin segments are `0.9×` the Persian size by default (16 pt → 14.5 pt, 10 pt → 9 pt); override with `latin_size_ratio:` (`1` disables).
 - Numbering rule: keep one digit style at every heading/caption level — if heading 1 is `۳`, sub-heading is `۳-۱` (Persian digits), never mixed with Latin `3-1`; generated labels keep Persian digits in RTL docs.
 - On Windows PowerShell: inline JSON loses quotes → pass JSON via `-`, a file, or `key=value,key=value`; for Persian stdin set `$OutputEncoding = [Text.Encoding]::UTF8`.
@@ -19,7 +19,7 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 `--engine lite` needs no browser; `auto` uses Chrome/Edge when found, else `lite` with a warning.
 Directory: `virasta build docs/ -o out/ [--format docx|pdf] [--watch]` builds every `.md` recursively.
 Front matter (flat `key: value`): `title`, `author`, `rtl: true`, `size: A4`, `margin: 20`,
-`font: B Nazanin` (default when installed; fallback/bundled: Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar),
+`font: Vazirmatn` (bundled default everywhere; also Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar, or B Nazanin by name),
 `latin_font: Times New Roman` (default), `page_numbers: "صفحه {page} از {total}"`,
 `digits: fa|en`, `style: ieee|persian-journal|journal|thesis`, `columns: 2` (`column_gap_mm`; Chrome/DOCX; lite warns), `toc: true`,
 `heading_numbers: true`, `bookmarks: true`, `chapter_numbering: true`,
@@ -49,7 +49,7 @@ fenced `invoice` (invoice/proforma with computed totals and amount in words), `c
 - Chain PDF ops atomically: `virasta pdf edit in.pdf -o out.pdf --ops ops.json` (array of `{"op": "redact"|"stamp"|"numbers"|…, …}`; output only if all succeed).
 - `virasta verify FILE [--engine lite] [--strict] [--sheet sheet.png] [--thumbnails DIR] [--check-doi]`
   checks blank pages, margins, overlapping text, fonts, images, captions, alt text, references (fields, DOI, uncited) and missing text (also for lite); `--check-doi` resolves DOIs online.
-- `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing), `virasta stats report.md`
+- `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing incl. `3x5` → `3×5`), `virasta stats report.md`
 - `virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]`
 - `virasta skill --install [--format opencode,claude,codex,cursor,gemini,agents]`
   installs `SKILL.md` + `references/*.md`; `virasta mcp` serves tools over MCP stdio.

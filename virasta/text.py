@@ -30,7 +30,14 @@ _SUPERSCRIPT_MAP = {
     "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
     "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
     "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
-    "n": "ⁿ", "i": "ⁱ",
+    "a": "ᵃ", "b": "ᵇ", "c": "ᶜ", "d": "ᵈ", "e": "ᵉ", "f": "ᶠ",
+    "g": "ᵍ", "h": "ʰ", "i": "ⁱ", "j": "ʲ", "k": "ᵏ", "l": "ˡ",
+    "m": "ᵐ", "n": "ⁿ", "o": "ᵒ", "p": "ᵖ", "r": "ʳ", "s": "ˢ",
+    "t": "ᵗ", "u": "ᵘ", "v": "ᵛ", "w": "ʷ", "x": "ˣ", "y": "ʸ",
+    "z": "ᶻ", "A": "ᴬ", "B": "ᴮ", "D": "ᴰ", "E": "ᴱ", "G": "ᴳ",
+    "H": "ᴴ", "I": "ᴵ", "J": "ᴶ", "K": "ᴷ", "L": "ᴸ", "M": "ᴹ",
+    "N": "ᴺ", "O": "ᴼ", "P": "ᴾ", "R": "ᴿ", "T": "ᵀ", "U": "ᵁ",
+    "V": "ⱽ", "W": "ᵂ", "*": "⁎",
 }
 _SUBSCRIPT_MAP = {
     "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
@@ -89,6 +96,99 @@ def script_segments(text: str) -> list[tuple[str, str]]:
         buf.append(normal)
     flush()
     return out
+
+# ---------------------------------------------------------------------------
+# Caret / underscore auto-scripts (x^2, GF(2^5), Z_7, s_{i-2})
+# ---------------------------------------------------------------------------
+
+_RE_SCRIPT_OP = re.compile(
+    r"(\^|_)(?:\{([^{}]+)\}|\(([^()]+)\)|([0-9]+|[A-Za-z]|\*)(?![A-Za-z0-9]))")
+_RE_SCRIPT_PROTECT = re.compile(r"(\{\{.*?\}\}|https?://[^\s]+|www\.[^\s]+)")
+_GREEK = "αβγδεζηθικλμνξοπρστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ"
+
+
+def _is_script_base(ch: str) -> bool:
+    return bool(ch) and (ch.isalnum() or ch in ")]}" or ch in _GREEK)
+
+
+def autoscript_segments(text: str) -> list[tuple[str, str]]:
+    """Split ``x^2`` / ``Z_7`` / ``s_{i-2}`` into normal and script segments.
+
+    Returns ``[(text, "normal"|"superscript"|"subscript"), ...]``.  Braces
+    around a multi-character script are removed, Persian digits are converted
+    to ASCII, code/links/LaTeX are not handled here (callers skip those runs),
+    and URLs, ``{{placeholders}}`` and ordinary snake_case names are left
+    alone.
+    """
+    if not text or ("^" not in text and "_" not in text):
+        return [(text, "normal")] if text else []
+    out: list[tuple[str, str]] = []
+
+    def add(chunk: str, kind: str = "normal") -> None:
+        if not chunk:
+            return
+        if out and out[-1][1] == kind:
+            out[-1] = (out[-1][0] + chunk, kind)
+        else:
+            out.append((chunk, kind))
+
+    parts = _RE_SCRIPT_PROTECT.split(text)
+    for index, part in enumerate(parts):
+        if index % 2:
+            add(part)
+            continue
+        pos = 0
+        for match in _RE_SCRIPT_OP.finditer(part):
+            op = match.group(1)
+            content = (match.group(2) if match.group(2) is not None
+                       else match.group(3) if match.group(3) is not None
+                       else match.group(4))
+            start = match.start()
+            prev = part[start - 1] if start > 0 else ""
+            if not _is_script_base(prev):
+                continue
+            if op == "_":
+                # Only short math-style bases: Z_7, s_i, GF_2, x_{i-2};
+                # keep file_name_1 and user_id intact.
+                j = start
+                while j > 0 and (part[j - 1].isalnum() or part[j - 1] in "_"):
+                    j -= 1
+                base = part[j:start]
+                if len(base) > 2:
+                    continue
+            if start < pos:
+                continue
+            add(part[pos:start])
+            add(to_latin_digits(content),
+                "superscript" if op == "^" else "subscript")
+            pos = match.end()
+        if pos < len(part):
+            add(part[pos:])
+    return out
+
+
+def auto_script_unicode(text: str) -> str:
+    """Convert ``x^2`` / ``Z_7`` markers to Unicode super/subscripts.
+
+    Used for plain-string fields (table cells, captions) that cannot hold
+    separate runs.  A script that contains a character with no Unicode
+    super/subscript form keeps its ``^``/``_`` marker rather than losing it.
+    """
+    if not text or ("^" not in text and "_" not in text):
+        return text
+    out: list[str] = []
+    for chunk, kind in autoscript_segments(text):
+        if kind == "normal":
+            out.append(chunk)
+            continue
+        table = _SUPERSCRIPT_MAP if kind == "superscript" else _SUBSCRIPT_MAP
+        converted = "".join(table.get(ch, "") for ch in chunk)
+        if len(converted) == len(chunk):
+            out.append(converted)
+        else:
+            out.append(("^" if kind == "superscript" else "_") + chunk)
+    return "".join(out)
+
 
 #: Bidi control characters that should never leak into a generated document.
 BIDI_CONTROLS = dict.fromkeys(
@@ -248,8 +348,9 @@ def join_latin_units(text: str) -> str:
     def _join_spaced(m: re.Match) -> str:
         unit = m[3]
         # All-caps words of 3+ letters are standard names ("802.11 PHY",
-        # "RFC 791"), not units that should glue to a number.
-        if unit.isupper() and len(unit) > 2:
+        # "RFC 791"), and mod/div are arithmetic operators ("17 mod 5"), not
+        # units that should glue to a number.
+        if (unit.isupper() and len(unit) > 2) or unit.lower() in ("mod", "div"):
             return m[0]
         return f"{m[1]}{to_latin_digits(m[2])}{unit}"
 
@@ -268,6 +369,63 @@ def join_latin_units(text: str) -> str:
         piece = _RE_REVERSED_UNIT.sub(_fix_reversed, piece)
         parts[i] = piece
     return "".join(parts)
+
+
+_SCRIPT_CHARS = "".join(sorted(set(_SUPERSCRIPT_REVERSE) | set(_SUBSCRIPT_REVERSE)))
+_MATH_OP = r"(?:[+\-−×÷⊕·*/=<>≤≥≠≈≡≅∼~→↦∈]|mod\b|div\b)"
+_MATH_ATOM = (
+    rf"(?:\([^()\n]+\)"
+    rf"|(?:[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹٠-٩]+)?[A-Za-z]?'?"
+    rf"|[A-Za-z]{{1,2}}'?|[{_GREEK}])[{_SCRIPT_CHARS}]*)")
+_RE_MATH_PRODUCT = re.compile(
+    r"(?<![A-Za-z0-9۰-۹٠-٩])\([^()\n]*\)(?:[ \t]*\([^()\n]*\))+"
+    r"(?![A-Za-z0-9۰-۹٠-٩])")
+_MATH_CONNECTOR = rf"(?:[ \t]*{_MATH_OP}[ \t]*|[ \t]+(?=\())"
+_RE_MATH_EXPR = re.compile(
+    rf"(?<![A-Za-z0-9۰-۹٠-٩])(?P<expr>[+\-−≡]?{_MATH_ATOM}"
+    rf"(?:{_MATH_CONNECTOR}{_MATH_ATOM})+)(?![A-Za-z0-9۰-۹٠-٩])")
+
+
+def _valid_math(expr: str) -> bool:
+    if any(ch.isdigit() for ch in expr):
+        return True
+    return any(ch in "=×÷⊕+−<>≤≥≠≈*" for ch in expr)
+
+
+def _wrap_plain_ltr(piece: str) -> str:
+    def _wrap(m: re.Match) -> str:
+        tok = m.group(0)
+        # Plain Latin words ("Sara Smith", "GET") already render fine in RTL;
+        # only digits, separators and parentheses can flip under bidi.
+        if not (any(ch in "./:–—-_+()" for ch in tok)
+                or (any(ch.isdigit() for ch in tok) and has_ltr(tok))):
+            return tok
+        return f"{_LRE}{to_latin_digits(tok)}{_PDF}"
+
+    piece = _RE_LTR_SPAN.sub(_wrap, piece)
+    return _RE_LATIN_DIGITS.sub(
+        lambda m: f"{_LRE}{m[1]} {to_latin_digits(m[2])}{_PDF}", piece)
+
+
+def _isolate_piece(piece: str) -> str:
+    spans: list[tuple[int, int]] = []
+    for match in _RE_MATH_PRODUCT.finditer(piece):
+        spans.append((match.start(), match.end()))
+    for match in _RE_MATH_EXPR.finditer(piece):
+        expr = match.group("expr")
+        if _valid_math(expr):
+            spans.append((match.start(), match.end()))
+    spans.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    out: list[str] = []
+    pos = 0
+    for start, end in spans:
+        if start < pos:
+            continue
+        out.append(_wrap_plain_ltr(piece[pos:start]))
+        out.append(f"{_LRE}{to_latin_digits(piece[start:end])}{_PDF}")
+        pos = end
+    out.append(_wrap_plain_ltr(piece[pos:]))
+    return "".join(out)
 
 
 def isolate_caption_label(text: str) -> str:
@@ -295,21 +453,9 @@ def isolate_rtl_ltr_tokens(text: str) -> str:
     if not text:
         return text
     text = join_latin_units(text)
-
-    def _wrap(m: re.Match) -> str:
-        tok = m.group(0)
-        # Plain Latin words ("Sara Smith", "GET") already render fine in RTL;
-        # only digits, separators and parentheses can flip under bidi.
-        if not (any(ch in "./:–—-_+()" for ch in tok)
-                or (any(ch.isdigit() for ch in tok) and has_ltr(tok))):
-            return tok
-        return f"{_LRE}{to_latin_digits(tok)}{_PDF}"
-
     parts = re.split(r"(\{\{.*?\}\})", text)
     for i in range(0, len(parts), 2):
-        piece = _RE_LTR_SPAN.sub(_wrap, parts[i])
-        parts[i] = _RE_LATIN_DIGITS.sub(
-            lambda m: f"{_LRE}{m[1]} {to_latin_digits(m[2])}{_PDF}", piece)
+        parts[i] = _isolate_piece(parts[i])
     return "".join(parts)
 
 

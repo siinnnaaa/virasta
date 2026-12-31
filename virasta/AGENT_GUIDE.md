@@ -66,7 +66,7 @@ table_caption: below          # below | above (default: below, Persian standard)
 size: A4                      # A3 A4 A5 B5 Letter Legal, or "210x297"
 landscape: true
 margin: 20                    # or "20,25,20,25" = top,right,bottom,left
-font: B Nazanin               latin_font, font_size: 12, color, line_spacing, align, latin_size_ratio: 0.9
+font: Vazirmatn              latin_font, font_size: 12, color, line_spacing, align, latin_size_ratio: 0.9
 header: متن سربرگ             # footer too; containing {page}/{total} = page numbers
 page_numbers: "صفحه {page} از {total}"    # or true
 digits: fa                    # fa|en for page numbers; quotes: true; lists: native
@@ -102,16 +102,15 @@ abbreviations: [{"short": "RTL", "long": "right-to-left"}]
 Statements are collected under an unnumbered «بیانیه‌ها» heading before the
 references.  `glossary`/`abbreviations` become tables with localized headings.
 
-The default Persian font is **B Nazanin** when it is installed (the common
-Persian document font on Windows); otherwise the bundled `Vazirmatn` is used
-automatically.  Bundled free families that need no installation (all SIL OFL):
-`Vazirmatn` (fallback), `Sahel`, `Samim` (regular + bold), `Amiri`, `Lateef`,
-`Scheherazade New` (book/Naskh, regular + bold), and `Lalezar`, `Rakkas`,
-`Jomhuria`, `Gulzar` (display/calligraphy, regular).  Any installed Windows
-font (`B Yekan`, `IRANSans`, `B Zar`, …) also works in `font:`; `virasta fonts`
-lists the common, bundled and installed sets.  `latin_font` defaults to
-**Times New Roman** for all Latin text (numbers, English words and equations)
-unless overridden.
+The default Persian font is the bundled **Vazirmatn** on every platform, so
+Windows, Linux, macOS and CI produce the same output.  Bundled free families
+that need no installation (all SIL OFL): `Vazirmatn`, `Sahel`, `Samim` (regular
++ bold), `Amiri`, `Lateef`, `Scheherazade New` (book/Naskh, regular + bold),
+and `Lalezar`, `Rakkas`, `Jomhuria`, `Gulzar` (display/calligraphy, regular).
+Any installed font (`B Nazanin`, `B Yekan`, `IRANSans`, `B Zar`, …) also works
+by name in `font:`; `virasta fonts` lists the common, bundled and installed
+sets.  `latin_font` defaults to **Times New Roman** for all Latin text
+(numbers, English words and equations) unless overridden.
 
 Equations in DOCX: `equations: omml` (default) writes native Word math
 (Office Math Markup) for the supported LaTeX subset — `\frac`, `\sqrt`,
@@ -244,8 +243,15 @@ TOC entries keep Persian digits too — they are never rewritten to Latin
 `3-1`.  Numeric ranges,
 IP/CIDR/MAC addresses, parenthetical codes and Latin references (`۴۶–۱۵۰۰`,
 `۲۵۵.۲۵۵.۲۵۵.۲۵۲`, `/30`, `FCS (CRC-32)`, `RFC ۷۹۱`) are likewise isolated as
-LTR tokens with ASCII digits so they never flip under bidi.  Bare Persian
-numbers, `{{placeholders}}`, plain Latin words and LTR documents are untouched.
+LTR tokens with ASCII digits so they never flip under bidi.  In prose and
+tables, caret/underscore scripts convert to real superscripts/subscripts
+automatically: `x^2` → x², `GF(2^5)` → GF(2⁵), `Z_7` → Z₇, `s_{i-2}` → sᵢ₋₂,
+`37^(-1)` → 37⁻¹ (code, links, LaTeX and URLs are left alone).  Whole
+arithmetic expressions such as `17 mod 5 = 2`, `37×(-46) + 131 = 85`,
+`x^2 + y_1 = 5`, `≡ 46 (mod 131)` and adjacent parentheticals are isolated as
+one LTR span so operands keep their left-to-right order inside RTL prose.
+Bare Persian numbers, `{{placeholders}}`, plain Latin words and LTR documents
+are untouched.
 Images share one geometry resolver (`virasta.images`) in DOCX, Chrome PDF and
 lite PDF: aspect ratio is always preserved (`width`+`height` is a contain box,
 never a stretch), automatic sizing honours DPI/EXIF without upscaling small
@@ -475,9 +481,10 @@ fences, inline code, URLs, HTML tags and front matter are untouched.  Every
 issue carries `line`, `col`, `rule`, `message`, `original` and `fix`; `--fix`
 writes the corrected text to `-o OUT` (or overwrites with `--in-place`).
 `--strict` exits `2` when issues remain.  Rules:
-`arabic_letters`, `arabic_digits`, `mixed_digits`, `missing_zwnj_prefix`,
-`missing_zwnj_suffix`, `space_before_punct`, `missing_space_after_punct`,
-`quote_spacing`, `double_space`, `repeated_word`, `ellipsis`, `trailing_space`.
+`arabic_letters`, `arabic_digits`, `mixed_digits`, `missing_multiplication`
+(`3x5` → `3×5`), `missing_zwnj_prefix`, `missing_zwnj_suffix`,
+`space_before_punct`, `missing_space_after_punct`, `quote_spacing`,
+`double_space`, `repeated_word`, `ellipsis`, `trailing_space`.
 `virasta stats FILE` reports words, Persian/Latin words, headings, figures,
 tables, equations, citations and `@label` cross references.
 

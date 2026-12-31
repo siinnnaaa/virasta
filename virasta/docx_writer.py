@@ -669,11 +669,26 @@ def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
                 if ctx.rtl_doc and base_rtl and not run_spec.preserve_digits
                 else run_spec.text)
         rtl = base_rtl and (has_rtl(run_spec.text) or not has_ltr(run_spec.text))
-        if run_spec.link:
-            _add_hyperlink(p, run_spec.link, text, {**fmt, "rtl": rtl})
-        else:
-            r = p.add_run(text)
-            format_run(r, rtl=rtl, **fmt)
+        chunks = ([(text, "normal")] if run_spec.code
+                  else script_segments(text))
+        for chunk_text, script_kind in chunks:
+            if not chunk_text:
+                continue
+            chunk_fmt = dict(fmt)
+            if script_kind == "normal":
+                pass
+            elif script_kind == "superscript":
+                chunk_fmt["vertical"] = "superscript"
+            elif script_kind == "subscript":
+                chunk_fmt["vertical"] = "subscript"
+            if script_kind != "normal":
+                chunk_fmt["latin_size_pt"] = None
+            if run_spec.link:
+                _add_hyperlink(p, run_spec.link, chunk_text,
+                               {**chunk_fmt, "rtl": rtl})
+            else:
+                r = p.add_run(chunk_text)
+                format_run(r, rtl=rtl, **chunk_fmt)
 
 
 def _list_marker(block: TextBlock, direction: str, number: int,

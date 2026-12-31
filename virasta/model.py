@@ -21,6 +21,7 @@ from typing import Any
 from . import fonts as fontlib
 from .text import (
     LIST_NUMBER_FORMATS,
+    auto_script_unicode,
     document_direction,
     join_latin_units,
     normalize_persian,
@@ -1737,6 +1738,67 @@ def _parse_footnotes(raw: Any, path: str, norm: Normalization) -> dict[str, str]
     return out
 
 
+def _convert_auto_script_run(run: Run) -> None:
+    if (run.superscript or run.subscript or run.code or run.link or run.math
+            or run.ref or run.cite or run.footnote or run.index or run.image):
+        return
+    run.text = auto_script_unicode(run.text)
+
+
+def _apply_auto_scripts(spec: DocumentSpec) -> None:
+    """Turn ``x^2`` / ``Z_7`` markers into Unicode super/subscript characters.
+
+    Keeping the base, exponent and surrounding expression in one run text
+    lets the bidi isolator keep a whole formula such as ``37⁻¹ ≡ 46`` as one
+    LTR span; the writers then split the script characters into real
+    superscript/subscript runs or spans.  Code, links, LaTeX math, equations
+    and URLs are left untouched; table cells, captions, footnotes and
+    headers/footers get the same notation.
+    """
+    for block in spec.blocks:
+        if isinstance(block, TextBlock):
+            if block.kind == "code":
+                continue
+            for run in block.runs:
+                _convert_auto_script_run(run)
+            block.text = "".join(r.text for r in block.runs)
+            if block.title:
+                block.title = auto_script_unicode(block.title)
+        elif isinstance(block, TableBlock):
+            block.rows = [[auto_script_unicode(cell) for cell in row]
+                          for row in block.rows]
+            if block.caption:
+                block.caption = auto_script_unicode(block.caption)
+        elif isinstance(block, ImageBlock) and block.caption:
+            block.caption = auto_script_unicode(block.caption)
+        elif isinstance(block, ChartBlock):
+            if block.title:
+                block.title = auto_script_unicode(block.title)
+            if block.caption:
+                block.caption = auto_script_unicode(block.caption)
+        elif isinstance(block, TocBlock):
+            block.title = auto_script_unicode(block.title)
+            for entry in block.entries:
+                entry.title = auto_script_unicode(entry.title)
+    if spec.abstract:
+        spec.abstract = auto_script_unicode(spec.abstract)
+    spec.keywords = [auto_script_unicode(k) for k in spec.keywords]
+    spec.statements = {k: auto_script_unicode(v)
+                       for k, v in spec.statements.items()}
+    for key, text in spec.footnotes.items():
+        spec.footnotes[key] = auto_script_unicode(text)
+    for hf in (spec.header, spec.footer):
+        if hf is None:
+            continue
+        hf.text = auto_script_unicode(hf.text)
+        for run in hf.runs:
+            _convert_auto_script_run(run)
+        for line in hf.lines:
+            line.text = auto_script_unicode(line.text)
+            for run in line.runs:
+                _convert_auto_script_run(run)
+
+
 def _join_latin_units_in_spec(spec: DocumentSpec) -> None:
     """Apply :func:`join_latin_units` to every prose text in an RTL spec.
 
@@ -1888,6 +1950,7 @@ def parse_spec(raw: Any, *, source_dir: str | os.PathLike | None = None,
     if not blocks:
         # An empty document is valid (blank page) but almost always a mistake.
         raise SpecError("document has no content blocks", "blocks")
+    _apply_auto_scripts(spec)
     if resolve:
         from .refs import resolve_document
         spec.warnings.extend(resolve_document(spec))

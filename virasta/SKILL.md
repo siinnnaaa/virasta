@@ -30,7 +30,9 @@ or raw OOXML code.
    default (`align: auto`; headings, lists and code stay
    start-aligned; table cells are centred by default); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
    `10^6` or math) and Latin-number tokens (`6G`, `5G`, `10km`) keep ASCII
-   digits in Persian text/tables; in mixed RTL lines Latin segments render at
+   digits in Persian text/tables; `x^2`, `GF(2^5)`, `Z_7`, `s_{i-2}` and
+   `37^(-1)` auto-convert to real superscripts/subscripts, and arithmetic
+   (`17 mod 5 = 2`, `37×(-46) + 131 = 85`) stays ordered LTR inside RTL prose; in mixed RTL lines Latin segments render at
    `latin_size_ratio` of the Persian size (default `0.9`; 16 pt → 14.5 pt;
    `1` disables); generated heading/caption numbers keep one digit style at
    every level (`۳`, `۳-۱` in RTL; `3`, `3-1` in LTR); `front_matter_roman: true` or
@@ -57,10 +59,10 @@ or raw OOXML code.
    `warnings` lists formatting Markdown cannot express.
    **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|edit|…>`;
    `pdf edit in.pdf -o out.pdf --ops ops.json` chains several ops atomically.
-   **Fonts:** Persian defaults to B Nazanin when installed, otherwise the
-   bundled Vazirmatn; nine more bundled families (Sahel, Samim, Amiri, Lateef,
-   Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) work by name in
-   `font:`; Latin text defaults to Times New Roman (`latin_font:`).
+   **Fonts:** Persian defaults to the bundled Vazirmatn on every platform;
+   nine more bundled families (Sahel, Samim, Amiri, Lateef, Scheherazade New,
+   Lalezar, Rakkas, Jomhuria, Gulzar) and installed fonts such as B Nazanin
+   work by name in `font:`; Latin text defaults to Times New Roman (`latin_font:`).
    **Verify:** `virasta verify doc.pdf` (or `doc.md`) checks blank pages,
    margins, overlapping text, fonts, images, captions, alt text, references
    (invalid/missing BibTeX fields, malformed or uncited entries) and missing

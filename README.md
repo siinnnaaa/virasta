@@ -73,7 +73,7 @@ No browser available? Add `--engine lite`. Need equations or charts? Install `vi
 | **Academic documents** | Two-column journal layout, captions and cross-references, BibTeX/CSL citations, tables of contents, footnotes, OMML equations, thesis page sections, topic index and tagged PDFs |
 | **Word editing** | Atomic JSON patches for fill/replace/set/insert/delete, headers/footers and merged cells; comments, tracked changes and document compare |
 | **PDF toolkit** | Extract, search, render, redact, highlight, stamp, watermark, merge/split, forms, fill, encryption and chained `pdf edit` operations |
-| **Fonts** | B Nazanin when installed, bundled Vazirmatn fallback, ten Persian families, Times New Roman for Latin text, and smaller Latin segments in mixed Persian/English lines |
+| **Fonts** | Bundled Vazirmatn as the default everywhere, ten Persian families (B Nazanin, Sahel, Samim, Amiri, …), Times New Roman for Latin text, and smaller Latin segments in mixed Persian/English lines |
 | **Agent-first CLI** | One JSON line per command, results in files, actionable errors, `guide`, `skill`, `prompt`, MCP server and `llms.txt` |
 
 <details>
@@ -81,7 +81,7 @@ No browser available? Add `--engine lite`. Need equations or charts? Install `vi
 
 - **Blocks:** `#`…`######` headings (`{#id .unnumbered}`), `-`/`1.` lists, `> quote`, fenced code, pipe tables (cells centred by default), `---`, `<!-- pagebreak -->`.
 - **Captions and references:** `![caption](img.png){width=80mm #fig1 alt="text"}`; `: table caption {#tbl1}` below a table; `@fig1` / `@tbl1` / `@eq1`.
-- **Math:** `$x^2$` inline and `$$ E = mc^2 $$ {#eq1}` display equations. DOCX uses native Word OMML by default (`equations: omml|image`). Exponents in prose and tables use `<sup>` (`10<sup>6</sup>`), not `10^6` or a math block.
+- **Math:** `$x^2$` inline and `$$ E = mc^2 $$ {#eq1}` display equations. DOCX uses native Word OMML by default (`equations: omml|image`). In prose and tables `x^2`, `GF(2^5)`, `Z_7`, `s_{i-2}` and `37^(-1)` become real superscripts/subscripts automatically; arithmetic such as `17 mod 5 = 2` or `37×(-46) + 131 = 85` stays correctly ordered LTR inside RTL text.
 - **Citations:** `[@key]` with `refs: refs.bib`; `citation_style: numeric|vancouver|author-year|apa` or `csl: style.csl` (CSL subset; samples in `examples/ieee.csl` and `examples/apa.csl`).
 - **Layout keys:** `size`, `margin`, `landscape`, `font`, `latin_font`, `font_size`, `line_spacing`, `align`, `latin_size_ratio`, `header`, `footer`, `page_numbers`, `digits`, `table_caption`, `tagged`, `cover`, `columns`.
 - **Structure keys:** `style: ieee|persian-journal|journal|thesis`, `columns: 2`, `heading_numbers`, `toc`, `list_of_figures`, `list_of_tables`, `bookmarks`, `chapter_numbering`, `front_matter_roman`, `sections` + `<!-- section: name -->`, `{{index:term}}` + `index`.
@@ -155,7 +155,7 @@ pip install -e ".[dev]"       # from a clone, with development tools
 - **Python 3.10+** with `python-docx`, `PyMuPDF`, `fonttools` and `Pillow` (installed by pip).
 - **Chrome, Edge, Chromium or Brave** for full-fidelity PDFs; `--engine lite` needs no browser.
 - **Microsoft Word + pywin32** only for `convert --engine word` and legacy `.doc` files on Windows.
-- The default Persian font is **B Nazanin** when installed; otherwise bundled **Vazirmatn** is used. Bundled SIL OFL families: Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria and Gulzar.
+- The default Persian font is the bundled **Vazirmatn** on every platform (B Nazanin still works by name when installed). Bundled SIL OFL families: Vazirmatn, Sahel, Samim, Amiri, Lateef, Scheherazade New, Lalezar, Rakkas, Jomhuria and Gulzar.
 
 ## Development
 

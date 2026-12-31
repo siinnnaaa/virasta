@@ -315,30 +315,38 @@ def _runs_html(block: TextBlock, ctx: _Direction, direction: str,
         run_text = (isolate_rtl_ltr_tokens(run.text)
                     if (ctx.rtl_doc and direction == "rtl"
                         and not run.preserve_digits) else run.text)
-        for seg in segment_runs(run_text, base=direction):
-            if not seg.text:
+        for script_chunk, script_kind in script_segments(run_text):
+            if not script_chunk:
                 continue
-            seg_styles = list(styles)
-            if not run.code:
-                seg_styles.append(
-                    "font-family:" + (cs_stack if seg.rtl else latin_stack))
-            if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
-                    and not run.superscript and not run.subscript):
-                nominal = run.size_pt or base_size
-                latin_size = latin_script_size(nominal,
-                                               spec.defaults.latin_size_ratio)
-                seg_styles.append(f"font-size:{latin_size:g}pt")
-            text = esc(seg.text)
-            if not preserve_newlines:
-                text = text.replace(chr(10), "<br>")
-            style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
-            if run.link:
-                href = html.escape(run.link, quote=True)
-                out.append(f'<a href="{href}"{style_attr}>{text}</a>')
-            elif style_attr:
-                out.append(f"<span{style_attr}>{text}</span>")
-            else:
-                out.append(text)
+            for seg in segment_runs(script_chunk, base=direction):
+                if not seg.text:
+                    continue
+                seg_styles = list(styles)
+                if not run.code:
+                    seg_styles.append(
+                        "font-family:" + (cs_stack if seg.rtl else latin_stack))
+                if script_kind == "superscript":
+                    seg_styles.append("vertical-align:super;font-size:70%")
+                elif script_kind == "subscript":
+                    seg_styles.append("vertical-align:sub;font-size:70%")
+                if (mixed and not seg.rtl and has_ltr(seg.text) and not run.code
+                        and script_kind == "normal"
+                        and not run.superscript and not run.subscript):
+                    nominal = run.size_pt or base_size
+                    latin_size = latin_script_size(nominal,
+                                                   spec.defaults.latin_size_ratio)
+                    seg_styles.append(f"font-size:{latin_size:g}pt")
+                text = esc(seg.text)
+                if not preserve_newlines:
+                    text = text.replace(chr(10), "<br>")
+                style_attr = f' style="{";".join(seg_styles)}"' if seg_styles else ""
+                if run.link:
+                    href = html.escape(run.link, quote=True)
+                    out.append(f'<a href="{href}"{style_attr}>{text}</a>')
+                elif style_attr:
+                    out.append(f"<span{style_attr}>{text}</span>")
+                else:
+                    out.append(text)
     return "".join(out)
 
 

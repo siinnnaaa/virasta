@@ -2,6 +2,28 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.2.0 — 2027-01-01
+
+* **Vazirmatn is the default font everywhere:** the bundled Vazirmatn is now
+  the default Persian family on Windows, Linux, macOS and CI (no dependency on
+  whether B Nazanin is installed); B Nazanin stays selectable by name.
+* **Automatic math scripts:** caret/underscore notation in prose and table
+  cells now renders as real superscripts/subscripts — `x^2` → x²,
+  `GF(2^5)` → GF(2⁵), `Z_7` → Z₇, `s_{i-2}` → sᵢ₋₂, `37^(-1)` → 37⁻¹,
+  `Z_7^*` → Z₇⁎ — in DOCX, Chrome PDF and lite PDF (code, links, LaTeX and
+  URLs are untouched).  The base and script stay in one logical run so a
+  whole formula is isolated as one LTR span.
+* **Arithmetic stays left-to-right in RTL prose:** `17 mod 5 = 2`,
+  `37×(-46) + 131 = 85`, `37⁻¹ ≡ 46 (mod 131)`, `x^2 + y_1 = 5` and adjacent
+  parenthesised products are wrapped as one LTR span, so operands no longer
+  flip order; `mod`/`div` are no longer glued to numbers as units.
+* **Lint rule `missing_multiplication`:** `3x5` is reported and fixed to
+  `3×5` (algebra like `2x+3` and `user_id` stay untouched).
+* **New example:** `examples/crypto_practice_fa.md` (Persian cryptography
+  practice sheet) builds with Chrome and lite and verifies with 0 issues.
+* **Verify:** `overlapping_text` ignores superscript/subscript pairs and
+  invisible bidi-control spans (no false positives on math formulas).
+
 ## 1.1.3 — 2026-12-31
 
 * **lite PDF algorithm page-boundary fix:** algorithm lines are emitted as

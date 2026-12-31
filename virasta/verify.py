@@ -641,10 +641,16 @@ def _overlap_issues(page, page_number: int) -> list[dict]:
                 bbox = span.get("bbox")
                 if not text or not bbox:
                     continue
+                text = text.replace("\u202a", "").replace("\u202b", "")
+                text = text.replace("\u202c", "").replace("\u202d", "")
+                text = text.replace("\u202e", "").strip()
+                if not text:
+                    continue
                 origin = span.get("origin") or (bbox[0], bbox[3])
                 spans.append({"text": text, "x0": bbox[0], "y0": bbox[1],
                               "x1": bbox[2], "y1": bbox[3],
-                              "baseline": origin[1]})
+                              "baseline": origin[1],
+                              "size": float(span.get("size") or 1.0)})
     issues: list[dict] = []
     for i, a in enumerate(spans):
         wa = a["x1"] - a["x0"]
@@ -657,9 +663,11 @@ def _overlap_issues(page, page_number: int) -> list[dict]:
             if wb <= 0.5 or hb <= 0.5:
                 continue
             # Shaped RTL lines contain overlapping sub-spans (ligatures,
-            # diacritics) that share the baseline; real colliding lines have
-            # different baselines.
+            # diacritics) that share the baseline; superscripts/subscripts
+            # are deliberately smaller and offset, not colliding text.
             if abs(a["baseline"] - b["baseline"]) < 1.0:
+                continue
+            if min(a["size"], b["size"]) <= 0.8 * max(a["size"], b["size"]):
                 continue
             ox = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
             oy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
