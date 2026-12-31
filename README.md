@@ -79,7 +79,7 @@ No browser available? Add `--engine lite`. Need equations or charts? Install `vi
 <details>
 <summary><strong>Markdown syntax and front matter</strong></summary>
 
-- **Blocks:** `#`…`######` headings (`{#id .unnumbered}`), `-`/`1.` lists, `> quote`, fenced code, pipe tables, `---`, `<!-- pagebreak -->`.
+- **Blocks:** `#`…`######` headings (`{#id .unnumbered}`), `-`/`1.` lists, `> quote`, fenced code, pipe tables (cells centred by default), `---`, `<!-- pagebreak -->`.
 - **Captions and references:** `![caption](img.png){width=80mm #fig1 alt="text"}`; `: table caption {#tbl1}` below a table; `@fig1` / `@tbl1` / `@eq1`.
 - **Math:** `$x^2$` inline and `$$ E = mc^2 $$ {#eq1}` display equations. DOCX uses native Word OMML by default (`equations: omml|image`). Exponents in prose and tables use `<sup>` (`10<sup>6</sup>`), not `10^6` or a math block.
 - **Citations:** `[@key]` with `refs: refs.bib`; `citation_style: numeric|vancouver|author-year|apa` or `csl: style.csl` (CSL subset; samples in `examples/ieee.csl` and `examples/apa.csl`).

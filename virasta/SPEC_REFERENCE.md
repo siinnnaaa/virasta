@@ -11,7 +11,7 @@ Markdown instead (`virasta guide md`).
 | Key | Fields |
 |---|---|
 | `page` | `size` (`a3`…`legal`) or `[width_mm, height_mm]`, `orientation` (`portrait`/`landscape`), `margins_mm` (number or `{top,bottom,left,right}`), `rtl`, `columns` (1–4), `column_gap_mm` |
-| `defaults` | `font` (complex-script family, default `B Nazanin` when installed, otherwise bundled `Vazirmatn`), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align` (default `auto`: justify body text, start-align headings/titles/lists/code/table cells; set `left`/`right`/`center`/`justify` to override), `latin_size_ratio` (default `0.9`: Latin segments in mixed RTL text render at this share of the Persian size, e.g. 16 pt → 14.5 pt; `1` disables), `list_numbering` (`literal`/`native`) |
+| `defaults` | `font` (complex-script family, default `B Nazanin` when installed, otherwise bundled `Vazirmatn`), `latin_font` (default `Times New Roman`), `size_pt`, `color`, `line_spacing`, `direction` (`auto`/`rtl`/`ltr`), `align` (default `auto`: justify body text, start-align headings/titles/lists/code, centre table cells; set `left`/`right`/`center`/`justify` to override), `latin_size_ratio` (default `0.9`: Latin segments in mixed RTL text render at this share of the Persian size, e.g. 16 pt → 14.5 pt; `1` disables), `list_numbering` (`literal`/`native`) |
 | `header` / `footer` | `text` or `runs` (a newline in `text` = new line), or `lines: [{text, align, direction, size_pt, color, runs}]`; `align`, `direction`, `size_pt`, `color`, `distance_mm`, `show_on_first_page`, `bold`, `italic` |
 | `page_numbers` | `enabled`, `position` (`footer`/`header`), `align`, `direction`, `format` (must contain `{page}`, may contain `{total}`), `digits` (`fa`/`en`), `size_pt`, `color`, `distance_mm`, `show_on_first_page` |
 | `normalize` | `arabic_letters` (default true), `tatweel` (true), `digits` (`fa`/`en`/null), `quotes` (straight quotes → « » / “ ”) |
@@ -60,8 +60,9 @@ convenient form.
 
 Default alignment: body paragraphs, quotes, callouts, footnotes, references,
 statements and cover abstract/keywords are `justify` (`align: auto`; last line
-on the start edge); headings, titles, lists, code and table body cells stay
-start-aligned (`right` in RTL, `left` in LTR), table header cells are centred.
+on the start edge); headings, titles, lists and code stay start-aligned
+(`right` in RTL, `left` in LTR); table cells (header and body, numbers and
+letters) are centred by default, with explicit column hints overriding.
 Set `align` on a block to override.  Markdown table cells accept
 `<sup>`/`<sub>` markup (`10<sup>6</sup>` is stored as `10⁶` and written as a
 real superscript run in DOCX/HTML/PDF); numbers attached to Latin letters or

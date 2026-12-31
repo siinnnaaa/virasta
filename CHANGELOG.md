@@ -16,6 +16,9 @@ All notable changes to Virasta are documented here.
   and `code_availability` (localized labels, front matter and JSON spec
   support).  Based on a structural analysis of 100 landmark AI papers.
   `algorithm` blocks render safely in lite PDFs even when they span pages.
+* **Table cells centred by default:** numbers and letters in all table body and
+  header cells are centred in DOCX, Chrome and lite unless explicit per-column
+  alignment hints override; Persian sample documents updated.
 * **Consistent localized numbering:** generated heading and chapter-caption
   numbers keep Persian digits at every level in RTL documents (`۳`, `۳-۱`,
   `جدول ۳-۱`) instead of being converted to ASCII by LTR-token isolation;

@@ -217,8 +217,9 @@ agree.  Warnings cover duplicate labels, unknown `@label`s, citations with no
 Layout standard (all three writers): body paragraphs are **justified** by
 default in both RTL and LTR documents (`align: auto` → `justify`; the last
 line stays on the start edge).  Headings, titles, list items, code blocks and
-table body cells stay start-aligned (right in RTL, left in LTR), table header
-cells are centred, and table captions sit below the table; cover-page abstract
+table body and header cells are **centred** by default (numbers and letters;
+explicit per-column hints such as `:---:`/`---:` still override), and table
+captions sit below the table; cover-page abstract
 and keywords are justified too.  Set `align: left|right|center` on a block (or
 `defaults.align`) to override.  An RTL document keeps RTL paragraph direction
 for every block, including mixed Persian/English sentences and Latin-only

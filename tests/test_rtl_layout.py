@@ -55,8 +55,8 @@ rtl: true
         root.xpath("//w:t/text()", namespaces=W))
     cells = _table_cells(root)
     assert [_cell_align(c) for c in cells[:3]] == ["center"] * 3
-    # In OOXML an RTL paragraph with no w:jc is right-aligned (start edge).
-    assert all(_cell_align(c) in (None, "right") for c in cells[3:6])
+    # Table body cells (numbers and letters) are centred by default too.
+    assert all(_cell_align(c) == "center" for c in cells[3:6])
     assert all(c.find("w:p/w:pPr/w:bidi", W) is not None for c in cells)
     widths = [int(g.get(f"{{{W['w']}}}w"))
               for g in root.xpath("//w:tbl/w:tblGrid/w:gridCol", namespaces=W)]
@@ -117,7 +117,7 @@ rtl: true
     for markup in (html, lite):
         assert markup.index("</table>") < markup.index("جدول ۱")
         assert '<th dir="rtl"' in markup and "text-align:center" in markup
-        assert '<td dir="rtl"' in markup and "text-align:right" in markup
+        assert '<td dir="rtl"' in markup and "text-align:center" in markup
         assert markup.count('<col style="width:') == 2
     mixed_html = _table_html(table, ctx, spec.defaults.font)
     assert 'dir="rtl"' in mixed_html

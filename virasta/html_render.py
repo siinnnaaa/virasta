@@ -486,7 +486,6 @@ def _list_item_html(block: TextBlock, ctx: _Direction, section_font: str,
 def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     sample = " ".join(" ".join(row) for row in block.rows[:3])
     direction = ctx.of(sample, block.direction)
-    rtl = direction == "rtl"
     widths = block.widths_pct or auto_column_widths_pct(block.rows)
     size = block.size_pt or ctx.spec.defaults.size_pt
     caption_above = getattr(ctx.spec, "table_caption", "below") == "above"
@@ -522,7 +521,6 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
     parts.append("</colgroup>")
 
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
-    body_align = "right" if rtl else "left"
     tops_merge, covered_merge = table_merge_maps(block)
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
@@ -544,7 +542,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str) -> str:
             elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = ctx.spec.defaults.align
             else:
-                align = body_align
+                align = "center"
             cell_styles = [f"border:{border}", "padding:%gpt" % block.cell_padding_pt,
                            "vertical-align:middle", f"text-align:{align}"]
             if is_header:

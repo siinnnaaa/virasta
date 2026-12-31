@@ -980,9 +980,13 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
                          else None)
             if is_header:
                 jc = WD_ALIGN_PARAGRAPH.CENTER
-            else:
-                effective = ctx.align(col_align or "auto", direction, body=False)
+            elif col_align and col_align != "auto":
+                effective = ctx.align(col_align, direction, body=False)
                 jc = _visual_align(effective, cell_rtl)
+            elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
+                jc = _visual_align(ctx.spec.defaults.align, cell_rtl)
+            else:
+                jc = WD_ALIGN_PARAGRAPH.CENTER
             if jc is not None:
                 p.alignment = jc
             if cell_rtl:

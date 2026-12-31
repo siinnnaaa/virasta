@@ -567,7 +567,6 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
         parts.append(f'<col style="width:{w:.2f}%">')
     parts.append("</colgroup>")
     border = "0.5pt solid #bfbfbf" if block.borders else "none"
-    body_align = "right" if rtl else "left"
     tops_merge, covered_merge = table_merge_maps(block)
     for r_idx, row in enumerate(block.rows):
         is_header = block.header and r_idx == 0
@@ -591,7 +590,7 @@ def _table_html(block: TableBlock, ctx: _Direction, section_font: str,
             elif ctx.spec.defaults.align in ("left", "right", "center", "justify"):
                 align = ctx.spec.defaults.align
             else:
-                align = body_align
+                align = "center"
             cell_styles = [f"border:{border}",
                            f"padding:{block.cell_padding_pt:g}pt",
                            "vertical-align:middle",

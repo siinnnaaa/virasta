@@ -27,8 +27,8 @@ or raw OOXML code.
    or `style: journal` gives two-column layout in Chrome/DOCX (lite warns);
    `csl: style.csl` (subset, inline XML allowed; samples `examples/ieee.csl`,
    `apa.csl`) overrides `citation_style`; body paragraphs are justified by
-   default (`align: auto`; headings, lists, code and table cells stay
-   start-aligned); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
+   default (`align: auto`; headings, lists and code stay
+   start-aligned; table cells are centred by default); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
    `10^6` or math) and Latin-number tokens (`6G`, `5G`, `10km`) keep ASCII
    digits in Persian text/tables; in mixed RTL lines Latin segments render at
    `latin_size_ratio` of the Persian size (default `0.9`; 16 pt → 14.5 pt;

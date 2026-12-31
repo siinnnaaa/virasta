@@ -8,7 +8,7 @@ Chat bootstrap: `virasta prompt [--lang fa] [--task lab-report|article|letter|cv
 - One compact JSON line per command; exit `0` ok, `2` bad input (`message` says what to change), `1` bug.
 - Results go to files (`-o`); read commands print content only without `-o`.
 - Always surface `warnings`. Never guess a document's contents: `docx outline`, `pdf info`, `pdf extract` first.
-- Layout rule: body paragraphs are justified by default (`align: auto`); headings, titles, lists, code and table cells are start-aligned (right in RTL), table headers centred. Override with `align:` on a block.
+- Layout rule: body paragraphs are justified by default (`align: auto`); headings, titles, lists and code are start-aligned (right in RTL); table cells (header and body) are centred by default. Override with `align:` or column alignment hints.
 - Standard: numeric exponents use `<sup>` (`10<sup>6</sup>` → 10⁶), not `10^6` or a math block; Latin-number tokens (`6G`, `5G`, `4G`, `10km`, `1Tbps`) always use ASCII digits in Persian text/tables (never `۶G`).
 - Mixed RTL text: Latin segments are `0.9×` the Persian size by default (16 pt → 14.5 pt, 10 pt → 9 pt); override with `latin_size_ratio:` (`1` disables).
 - Numbering rule: keep one digit style at every heading/caption level — if heading 1 is `۳`, sub-heading is `۳-۱` (Persian digits), never mixed with Latin `3-1`; generated labels keep Persian digits in RTL docs.

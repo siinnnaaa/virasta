@@ -47,8 +47,8 @@ PyMuPDF code.
    minutes, sop). Paper metadata: `authors`/`affiliations`/`abstract`/
    `keywords`/`funding`/`competing_interests`/`data_availability`; body
    paragraphs (and cover abstract/keywords) are justified by default
-   (`align: auto`; headings, lists, code and table cells stay start-aligned;
-   override with `align:`); numeric exponents in prose/tables use `<sup>`
+   (`align: auto`; headings, lists and code stay start-aligned; table cells
+   are centred by default); numeric exponents in prose/tables use `<sup>`
    (`10<sup>6</sup>`, not `10^6` or math), and Latin-number tokens (`6G`,
    `5G`, `10km`) keep ASCII digits in Persian text; mixed RTL lines shrink
    Latin segments to `latin_size_ratio` of the Persian size (default 0.9:
