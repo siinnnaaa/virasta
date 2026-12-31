@@ -43,11 +43,12 @@ fenced `invoice` (invoice/proforma with computed totals and amount in words), `c
   Multi-section header/footer/page ops cover all sections; `cell:[row,col]` uses the logical grid
   for merged cells; text boxes/content controls are rejected with a clear message.
 - Review: `docx comments`, `docx accept`, `docx reject`, `docx compare before.docx after.docx`.
+- Markdown export: `virasta read in.docx -o out.md` (also `.json` spec / `.md`; `--format md`) writes Markdown, extracts embedded images to `<out>_assets/` and reports unrepresentable formatting in `warnings`.
 - `virasta pdf info|extract|search|render|redact|highlight|stamp|watermark|numbers|merge|split|…`
   forms: `pdf forms in.pdf`, `pdf fill in.pdf -o out.pdf --data data.json [--flatten]`.
 - Chain PDF ops atomically: `virasta pdf edit in.pdf -o out.pdf --ops ops.json` (array of `{"op": "redact"|"stamp"|"numbers"|…, …}`; output only if all succeed).
 - `virasta verify FILE [--engine lite] [--strict] [--sheet sheet.png] [--thumbnails DIR] [--check-doi]`
-  checks blank pages, margins, fonts, images, captions, alt text, references (fields, DOI, uncited) and missing text; `--check-doi` resolves DOIs online.
+  checks blank pages, margins, overlapping text, fonts, images, captions, alt text, references (fields, DOI, uncited) and missing text (also for lite); `--check-doi` resolves DOIs online.
 - `virasta lint report.md [--fix -o clean.md] [--strict]` (Persian copy-editing), `virasta stats report.md`
 - `virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]`
 - `virasta skill --install [--format opencode,claude,codex,cursor,gemini,agents]`

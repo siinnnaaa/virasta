@@ -2,8 +2,23 @@
 
 All notable changes to Virasta are documented here.
 
-## Unreleased
+## 1.1.0 — 2026-12-31
 
+* **Markdown export (DOCX/spec -> Markdown):** `virasta read in.docx -o out.md`
+  (or `virasta read spec.json -o out.md`, `--format md`) converts a Word file,
+  a JSON spec or a Markdown file back to the compact Markdown source: front
+  matter, headings, inline formatting, lists, tables, captions/labels, images
+  (embedded DOCX images are extracted next to the `.md` into
+  `<name>_assets/`), callouts, equations, and fenced `chart` / `algorithm` /
+  `invoice` blocks.  Generated caption paragraphs read from DOCX are folded
+  back into their image/table; formatting Markdown cannot express (per-run
+  colour or font, merged cells, rich headers) is reported in `warnings`.  New
+  MCP tool `read_docx`.
+* **Layout checks in `verify`:** new `overlapping_text` warning for lines drawn
+  on top of each other (Chrome/native PDFs; baseline-aware so shaped RTL
+  sub-spans are not false positives).  `text_missing_in_pdf` coverage now also
+  runs for the lite engine using glyph-tolerant word matching, so silently
+  dropped content is caught there too.
 * **Algorithm blocks:** fenced `algorithm` JSON (`caption`/`title`, `lines` or
   `text`, `label`, `numbered`) renders as a numbered `Algorithm N` box with the
   caption above and monospace pseudo-code below in Chrome, lite and DOCX;

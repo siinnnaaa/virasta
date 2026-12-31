@@ -119,8 +119,9 @@ page_numbers: "صفحه {page} از {total}"
 | `virasta new TEMPLATE -o DIR` | Starter projects: `thesis`, `article`, `ml-paper`, `ml-paper-fa`, `letter`, `cv`, `report`, `invoice`, `proforma`, `memo`, `proposal`, `minutes`, `sop` |
 | `virasta docx outline / edit / comments / accept / reject / compare` | Inspect Word files, patch them atomically and review changes |
 | `virasta pdf info / extract / search / render / … / forms / fill / edit` | PDF toolkit; `pdf edit --ops ops.json` chains operations atomically |
+| `virasta read IN -o OUT` | DOCX/JSON spec/Markdown → JSON spec or Markdown (`out.md`; images extracted next to it) |
 | `virasta convert IN -o OUT` | DOCX → PDF and legacy `.doc` → `.docx` |
-| `virasta verify INPUT [--check-doi] [--sheet PNG]` | Print-readiness checks for pages, margins, fonts, captions, alt text, references and tagged PDFs |
+| `virasta verify INPUT [--check-doi] [--sheet PNG]` | Print-readiness checks for pages, margins, overlapping text, fonts, captions, alt text, references and tagged PDFs |
 | `virasta lint FILE [--fix]` / `virasta stats FILE` | Persian copy-editing and document statistics |
 | `virasta guide / skill / prompt / mcp / fonts / doctor` | Agent manual, skill installer, chat bootstrap, MCP server, fonts and environment checks |
 

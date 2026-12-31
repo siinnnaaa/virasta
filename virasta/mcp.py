@@ -51,6 +51,16 @@ TOOLS = [
          "input": {"type": "string"},
          "chars": {"type": "integer", "default": 100},
      }, ["input"])},
+    {"name": "read_docx",
+     "description": "Extract a JSON spec or Markdown (inverse of build) from a "
+                    ".docx, .json spec or .md file; Markdown output extracts "
+                    "embedded images next to the output .md.",
+     "inputSchema": _obj({
+         "input": {"type": "string"},
+         "out": {"type": "string",
+                 "description": "output .md/.markdown (Markdown) or .json (spec)"},
+         "format": {"type": "string", "enum": ["json", "md"]},
+     }, ["input"])},
     {"name": "docx_edit",
      "description": "Apply fill/replace/set/insert/append/delete/... ops to a .docx in place.",
      "inputSchema": _obj({
@@ -255,6 +265,14 @@ def _call_tool(name: str, arguments: dict, cwd: str) -> tuple[str, bool]:
                 raise ValueError("'input' is required (a .docx path)")
             argv = ["docx", "outline", str(args["input"]),
                     "--chars", str(int(args.get("chars", 100)))]
+        elif name == "read_docx":
+            if not args.get("input"):
+                raise ValueError("'input' is required (a .docx, .json or .md path)")
+            argv = ["read", str(args["input"])]
+            if args.get("out"):
+                argv += ["-o", str(args["out"])]
+            if args.get("format"):
+                argv += ["--format", str(args["format"])]
         elif name == "docx_edit":
             if not args.get("input") or not args.get("out"):
                 raise ValueError("'input' and 'out' are required")

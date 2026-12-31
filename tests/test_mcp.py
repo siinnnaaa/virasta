@@ -20,7 +20,7 @@ def test_handshake_and_tools_list():
     assert mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "ping"})["result"] == {}
     listed = mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     names = {t["name"] for t in listed["result"]["tools"]}
-    assert {"guide", "build", "docx_outline", "docx_edit", "pdf_info",
+    assert {"guide", "build", "read_docx", "docx_outline", "docx_edit", "pdf_info",
             "pdf_extract", "pdf_search", "doctor", "fonts", "verify",
             "new_project", "docx_comments", "docx_accept", "docx_reject",
             "docx_compare", "pdf_forms", "pdf_fill"} <= names

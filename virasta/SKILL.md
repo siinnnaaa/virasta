@@ -52,6 +52,9 @@ or raw OOXML code.
    header/footer/page ops; `cell:[row,col]` uses the logical grid for merged
    cells; text boxes/content controls are rejected with a clear message). Review:
    `docx comments`, `docx accept`, `docx reject`, `docx compare`.
+   **Back to Markdown:** `virasta read in.docx -o out.md` (or a JSON spec) —
+   edits and rebuilds cheaply; embedded images go to `<out>_assets/`, and
+   `warnings` lists formatting Markdown cannot express.
    **PDF:** `virasta pdf <info|extract|search|render|redact|highlight|stamp|merge|split|forms|fill|edit|…>`;
    `pdf edit in.pdf -o out.pdf --ops ops.json` chains several ops atomically.
    **Fonts:** Persian defaults to B Nazanin when installed, otherwise the
@@ -59,8 +62,9 @@ or raw OOXML code.
    Scheherazade New, Lalezar, Rakkas, Jomhuria, Gulzar) work by name in
    `font:`; Latin text defaults to Times New Roman (`latin_font:`).
    **Verify:** `virasta verify doc.pdf` (or `doc.md`) checks blank pages,
-   margins, fonts, images, captions, alt text, references (invalid/missing
-   BibTeX fields, malformed or uncited entries) and missing text; `--check-doi`
+   margins, overlapping text, fonts, images, captions, alt text, references
+   (invalid/missing BibTeX fields, malformed or uncited entries) and missing
+   text (also for lite); `--check-doi`
    resolves DOIs online; `--sheet sheet.png` renders a contact sheet to look
    at. Also `virasta pdf info`, `pdf render`, `docx outline`.
 3. **One compact JSON line per command.** Exit `0` = ok, `2` = bad input

@@ -32,6 +32,7 @@ from . import verify as verifylib
 from . import templates as templatelib
 from . import docx_edit
 from . import docx_review
+from . import md_writer
 from .convert import ConversionError, convert_file, word_available
 from .docx_reader import read_docx
 from .docx_writer import build_docx
@@ -530,20 +531,67 @@ def cmd_build(args) -> dict:
 
 
 def cmd_read(args) -> dict:
-    if not Path(args.input).exists():
+    path = Path(args.input)
+    if not path.exists():
         raise ValueError(f"no such file: {args.input}")
-    try:
-        spec = read_docx(args.input)
-    except Exception as exc:
-        raise ValueError(f"{args.input} cannot be read as a Word .docx file ({exc}); "
-                         "a legacy .doc must be converted first: "
-                         "virasta convert in.doc -o out.docx") from None
-    if args.out:
-        out = Path(args.out)
+    fmt = (getattr(args, "format", None) or "").lower()
+    out = Path(args.out) if args.out else None
+    if not fmt:
+        fmt = "md" if out is not None and out.suffix.lower() in (
+            ".md", ".markdown", ".txt") else "json"
+    if fmt not in ("json", "md"):
+        raise ValueError("--format must be 'json' or 'md'")
+    suffix = path.suffix.lower()
+    warnings: list[str] = []
+    if suffix == ".json":
+        try:
+            spec = json.loads(path.read_text(encoding="utf-8-sig"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{args.input}: invalid JSON at line {exc.lineno}, "
+                             f"column {exc.colno}: {exc.msg}") from None
+        if not isinstance(spec, dict):
+            raise ValueError(f"{args.input}: a spec must be a JSON object")
+    elif suffix in _MARKDOWN_SUFFIXES:
+        spec, warnings = md.markdown_to_spec(
+            path.read_text(encoding="utf-8-sig"), source_dir=path.parent)
+    else:
+        try:
+            spec = read_docx(args.input)
+        except Exception as exc:
+            raise ValueError(f"{args.input} cannot be read as a Word .docx file ({exc}); "
+                             "a legacy .doc must be converted first: "
+                             "virasta convert in.doc -o out.docx") from None
+    if fmt == "md":
+        if suffix not in (".json", ".md", ".markdown", ".mdown", ".txt"):
+            md_writer.fold_docx_captions(spec)
+        asset_dir = f"{out.stem}_assets" if out is not None else None
+        markdown, md_warnings, assets = md_writer.spec_to_markdown(
+            spec, out_dir=out.parent if out is not None else None,
+            source_dir=path.parent, asset_dir=asset_dir)
+        warnings.extend(md_warnings)
+        report: dict = {"format": "md", "blocks": len(spec.get("blocks") or [])}
+        if out is not None:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(markdown, encoding="utf-8")
+            report["path"] = str(out)
+            if assets:
+                report["assets"] = [str(a) for a in assets]
+        else:
+            report["markdown"] = markdown
+        if warnings:
+            report["warnings"] = warnings
+        return report
+    if out is not None:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
-        return {"path": str(out), "blocks": len(spec["blocks"]), "format": "spec"}
-    return {"format": "spec", "spec": spec, "blocks": len(spec["blocks"])}
+        report = {"path": str(out), "blocks": len(spec["blocks"]), "format": "spec"}
+        if warnings:
+            report["warnings"] = warnings
+        return report
+    report = {"format": "spec", "spec": spec, "blocks": len(spec["blocks"])}
+    if warnings:
+        report["warnings"] = warnings
+    return report
 
 
 def cmd_convert(args) -> dict:
@@ -1230,9 +1278,12 @@ def build_parser() -> argparse.ArgumentParser:
     b.set_defaults(func=cmd_build)
 
     r = sub.add_parser("read-docx", aliases=["read"],
-                       help="extract a full JSON spec from an existing .docx")
+                       help="extract a JSON spec or Markdown from a .docx/.json/.md")
     r.add_argument("input")
-    r.add_argument("-o", "--out", default=None)
+    r.add_argument("-o", "--out", default=None,
+                   help="output file (.json spec, or .md Markdown)")
+    r.add_argument("--format", choices=["json", "md"], default=None,
+                   help="output format (default: md for .md output, else json spec)")
     r.set_defaults(func=cmd_read)
 
     c = sub.add_parser("convert", help="convert DOCX <-> PDF")

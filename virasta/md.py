@@ -814,7 +814,15 @@ def _parse_scalar(raw: str) -> Any:
             return json.loads(raw)
         except json.JSONDecodeError as exc:
             raise SpecError(f"invalid JSON value {raw!r}: {exc.msg}", "front matter")
-    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] == '"':
+        try:
+            decoded = json.loads(raw)
+            if isinstance(decoded, str):
+                return decoded
+        except json.JSONDecodeError:
+            pass
+        return raw[1:-1]
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] == "'":
         return raw[1:-1]
     low = raw.lower()
     if low in ("true", "yes", "on"):

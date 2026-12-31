@@ -265,6 +265,51 @@ def test_verify_docx_input(tmp_path, capsys):
     assert data["pages"] >= 1
 
 
+def test_verify_overlapping_text(tmp_path):
+    pdf = tmp_path / "overlap.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 120), "First overlapping line", fontsize=18)
+    page.insert_text((80, 124), "Second overlapping line!", fontsize=18)
+    doc.save(str(pdf))
+    doc.close()
+    report = verify_pdf(pdf)
+    assert any(i["rule"] == "overlapping_text" for i in report["items"])
+
+
+def test_verify_lite_coverage_catches_missing_text(tmp_path, capsys):
+    from virasta.docx_writer import build_docx
+
+    src = _md(tmp_path, """---
+rtl: true
+---
+
+# عنوان آزمایش
+
+این یک متن فارسی نسبتاً بلند برای بررسی پوشش واژه‌ها در خروجی است.
+ویراستا باید همهٔ واژه‌های منبع را در متن استخراج‌شده پیدا کند.
+""")
+    spec_dict, _ = markdown_to_spec(src.read_text(encoding="utf-8"),
+                                    source_dir=tmp_path)
+    spec = parse_spec(spec_dict, source_dir=tmp_path)
+    build_docx(spec, tmp_path / "doc.docx")
+    code, data = run(["verify", str(tmp_path / "doc.docx"), "--engine", "lite"],
+                     capsys)
+    assert code == 0, data
+    assert not any(i["rule"] == "text_missing_in_pdf" for i in data["items"])
+
+    # A PDF that lost the source text must still be caught with the lite
+    # tolerant matcher.
+    pdf = tmp_path / "lost.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 120), "unrelated English words only", fontsize=12)
+    doc.save(str(pdf))
+    doc.close()
+    report = verify_pdf(pdf, spec=spec, engine="lite")
+    assert any(i["rule"] == "text_missing_in_pdf" for i in report["items"])
+
+
 def test_verify_stdin(tmp_path, monkeypatch, capsys):
     import sys
 

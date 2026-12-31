@@ -15,6 +15,7 @@ are errors, or warnings with ``--strict``).
 
 from __future__ import annotations
 
+import difflib
 import io
 import json
 import re
@@ -47,6 +48,7 @@ RULES = {
     "blank_page": "page has no text, image or drawing",
     "nearly_blank_page": "page has almost no body content",
     "content_outside_margins": "text, table or image crosses the printable margins",
+    "overlapping_text": "two text lines are drawn on top of each other",
     "font_not_embedded": "a font is not embedded in the PDF",
     "low_resolution_image": "an image is placed below 72 dpi",
     "image_stretched": "an image's displayed aspect ratio differs from its pixels",
@@ -554,6 +556,12 @@ def _pdf_issues(doc, pdf_path: str | Path, spec: DocumentSpec | None, *,
                 + (f" (near {sample!r})" if sample else ""),
                 page=pno, overflow_mm=round(worst_mm, 1)))
 
+        # -- overlapping text (two lines drawn over each other) -------------
+        # The lite engine's text layer merges adjacent wrapped lines into
+        # overlapping boxes, so this check is only reliable for Chrome PDFs.
+        if (engine or "native") != "lite":
+            issues.extend(_overlap_issues(page, pno))
+
         # -- fonts ----------------------------------------------------------
         try:
             fonts = page.get_fonts(full=True)
@@ -606,8 +614,62 @@ def _pdf_issues(doc, pdf_path: str | Path, spec: DocumentSpec | None, *,
     if spec is not None:
         issues.extend(_layout_issues(doc, spec, image_pages,
                                      text_chars_by_page, all_page_lines, engine))
-        if (engine or "native") != "lite":
-            issues.extend(_coverage_issues(doc, spec))
+        issues.extend(_coverage_issues(
+            doc, spec, relaxed=(engine or "native") == "lite"))
+    return issues
+
+
+def _overlap_issues(page, page_number: int) -> list[dict]:
+    """Warn when two text spans occupy substantially the same box.
+
+    Spans (not merged logical lines) are compared: PyMuPDF merges two lines
+    drawn at almost the same baseline into one block, and comparing spans
+    still sees that their glyph boxes sit on top of each other.
+    """
+    spans: list[dict] = []
+    try:
+        raw = page.get_text("rawdict")
+    except Exception:
+        return []
+    for block in raw.get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                chars = span.get("chars") or []
+                text = "".join(ch.get("c", "") for ch in chars).strip()
+                bbox = span.get("bbox")
+                if not text or not bbox:
+                    continue
+                origin = span.get("origin") or (bbox[0], bbox[3])
+                spans.append({"text": text, "x0": bbox[0], "y0": bbox[1],
+                              "x1": bbox[2], "y1": bbox[3],
+                              "baseline": origin[1]})
+    issues: list[dict] = []
+    for i, a in enumerate(spans):
+        wa = a["x1"] - a["x0"]
+        ha = a["y1"] - a["y0"]
+        if wa <= 0.5 or ha <= 0.5:
+            continue
+        for b in spans[i + 1:]:
+            wb = b["x1"] - b["x0"]
+            hb = b["y1"] - b["y0"]
+            if wb <= 0.5 or hb <= 0.5:
+                continue
+            # Shaped RTL lines contain overlapping sub-spans (ligatures,
+            # diacritics) that share the baseline; real colliding lines have
+            # different baselines.
+            if abs(a["baseline"] - b["baseline"]) < 1.0:
+                continue
+            ox = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+            oy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+            if ox > 0.35 * min(wa, wb) and oy > 0.35 * min(ha, hb):
+                issues.append(_issue(
+                    "overlapping_text", "warning",
+                    f"text {a['text'][:30]!r} overlaps {b['text'][:30]!r}",
+                    page=page_number))
+                if len(issues) >= 3:
+                    return issues
     return issues
 
 
@@ -749,8 +811,15 @@ def _layout_issues(doc, spec: DocumentSpec, image_pages: set[int],
 _WORD_RE = re.compile(r"[A-Za-z\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF\u200c]{2,}")
 
 
-def _coverage_issues(doc, spec: DocumentSpec) -> list[dict]:
-    """Source words that do not appear in the extracted PDF text."""
+def _coverage_issues(doc, spec: DocumentSpec, *, relaxed: bool = False
+                     ) -> list[dict]:
+    """Source words that do not appear in the extracted PDF text.
+
+    The lite engine's text layer maps a few shaped Persian glyphs to
+    unrelated code points, so for lite a word also counts as found when a
+    PDF word is close enough (>= 72% character similarity): dropped content
+    still shows up, while glyph corruption alone does not trigger a warning.
+    """
     source = "\n".join(_spec_texts(spec))
     tokens = []
     seen = set()
@@ -770,7 +839,25 @@ def _coverage_issues(doc, spec: DocumentSpec) -> list[dict]:
             page_text = page.get_text("text")
         pdf_text += "\n" + page_text
     haystack = _folded_with_spaces(pdf_text).replace("\u200c", "").replace(" ", "")
-    missing = [t for t in tokens if t.casefold() not in haystack]
+    pdf_words: list[str] = []
+    if relaxed:
+        pdf_words = [m.group(0).replace("\u200c", "").casefold()
+                     for m in _WORD_RE.finditer(_folded_with_spaces(pdf_text))]
+    missing = []
+    for token in tokens:
+        key = token.casefold()
+        if key in haystack:
+            continue
+        if relaxed and pdf_words:
+            for word in pdf_words:
+                if abs(len(word) - len(key)) > max(2, len(key) // 3):
+                    continue
+                if difflib.SequenceMatcher(None, key, word).ratio() >= 0.72:
+                    break
+            else:
+                missing.append(token)
+            continue
+        missing.append(token)
     coverage = 1.0 - (len(missing) / len(tokens))
     if coverage >= 0.85:
         return []

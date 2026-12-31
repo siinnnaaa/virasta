@@ -64,10 +64,14 @@ PyMuPDF code.
    A folder builds recursively with `virasta build DIR -o OUT --watch`.
    Chain PDF ops atomically with `virasta pdf edit in.pdf -o out.pdf --ops ops.json`
    (JSON array of `{"op": "redact"|"stamp"|"numbers"|"watermark"|...}`).
+   Going the other way: `virasta read in.docx -o out.md` (or a JSON spec)
+   exports Markdown, extracts embedded images to `<out>_assets/`, folds
+   captions back, and reports unrepresentable formatting in `warnings`.
 3. Every command prints one compact JSON line: exit `0` ok, `2` bad input
    (`message` says what to change), `1` bug. Fix anything in `warnings` and
    rebuild; run `virasta verify report.pdf` (or on the source) to catch blank
-   pages, margins, fonts, images, captions and missing text, and look at
+   pages, margins, overlapping text, fonts, images, captions and missing text
+   (including lite), and look at
    `--sheet sheet.png` when visual. Reference checks report malformed DOIs,
    missing BibTeX fields, duplicate keys and uncited entries; add `--check-doi`
    to resolve DOIs online (off by default).

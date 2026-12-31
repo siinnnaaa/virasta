@@ -2,7 +2,8 @@
 
 A spec is one JSON object; only `blocks` is required. Build it with
 `virasta build spec.json -o out.docx -o out.pdf`, get one from an existing file
-with `virasta read in.docx -o spec.json`, or convert Markdown with
+with `virasta read in.docx -o spec.json` (or Markdown with
+`virasta read in.docx -o doc.md`), or convert Markdown with
 `virasta build doc.md --save-spec spec.json`. For ordinary documents write
 Markdown instead (`virasta guide md`).
 
@@ -100,10 +101,12 @@ LTR docs.
 ## Python (only when the CLI is not enough)
 
 ```python
-from virasta import parse_spec, load_markdown, build_docx, build_pdf, read_docx, pdf_tools
+from virasta import (parse_spec, load_markdown, build_docx, build_pdf, read_docx,
+                     docx_to_markdown, spec_to_markdown, pdf_tools)
 from virasta.docx_edit import apply_ops
 
 spec, warnings = load_markdown("doc.md")
 build_docx(spec, "out.docx")                 # or build_pdf(spec, "out.pdf")
+markdown, warnings, assets = docx_to_markdown("in.docx", out="out.md")
 apply_ops("in.docx", "out.docx", [{"replace": {"find": "a", "with": "b"}}])
 ```

@@ -408,8 +408,19 @@ directly before `لا` (`الان`, `الا`) is reported without it (`لان`).
 virasta convert in.docx -o out.pdf [--engine auto|word|native|lite]   auto = Word if installed
 virasta convert in.doc -o out.docx                                legacy .doc (needs Word)
 virasta read in.docx -o spec.json                                 full JSON spec (edit → build)
+virasta read in.docx -o out.md [--format md]                      Markdown export (also .json/.md input)
 virasta fonts [--persian-only]
 ```
+
+`virasta read` is the inverse of `build`: writing a `.md` output (or
+`--format md`) converts a `.docx`, a JSON spec or Markdown back to Markdown
+source — front matter, headings, inline formatting, lists, tables with
+captions/labels, images, callouts, equations and fenced `chart`/`algorithm`/
+`invoice` blocks.  Embedded DOCX images are written to `<out-stem>_assets/`
+next to the `.md` and referenced relatively; generated caption paragraphs are
+folded into their image/table.  Anything Markdown cannot express (per-run
+colour/font, merged cells, rich headers, resolved inline references) is listed
+in `warnings` and the output is best-effort, not a byte-identical roundtrip.
 
 `--engine lite` renders DOCX → PDF with PyMuPDF alone (no Word, no browser):
 basic layout, good enough for plain documents. PDFs from the `lite` engine
@@ -439,9 +450,11 @@ are checked. Rules (`errors` fail with exit 2; `warnings` fail only with
   (HEAD request to `doi.org`, off by default so offline runs are
   deterministic);
 - PDF: `blank_page`, `nearly_blank_page`, `content_outside_margins`,
-  `font_not_embedded`, `low_resolution_image`, `image_stretched`,
+  `overlapping_text` (two text lines drawn on top of each other; native/Chrome
+  PDFs), `font_not_embedded`, `low_resolution_image`, `image_stretched`,
   `orphan_caption`, `caption_above_image`, `caption_missing`,
-  `orphan_heading`, `text_missing_in_pdf`, `pdf_not_tagged`.
+  `orphan_heading`, `text_missing_in_pdf` (also checked for lite with
+  glyph-tolerant matching), `pdf_not_tagged`.
 
 Each item carries `severity`, `rule`, `page` and a concrete `message`.
 `--thumbnails DIR` writes page PNGs, `--sheet FILE` writes one contact sheet of
@@ -473,7 +486,8 @@ tables, equations, citations and `@label` cross references.
 `virasta mcp` runs a newline-delimited JSON-RPC 2.0 (MCP stdio) server for
 tool-calling agents.  Register it as `command: "virasta", args: ["mcp"]`.
 Tools: `guide`, `build` (pass Markdown or a JSON spec in `content` and output
-paths in `out`), `verify`, `new_project`, `docx_outline`, `docx_edit`,
+paths in `out`), `verify`, `new_project`, `read_docx` (JSON spec or Markdown),
+`docx_outline`, `docx_edit`,
 `docx_comments`, `docx_accept`, `docx_reject`, `docx_compare`, `pdf_info`,
 `pdf_extract`, `pdf_search`, `pdf_forms`, `pdf_fill`, `doctor`, `fonts`.
 Every tool delegates to the CLI, so the result is the same JSON and `warnings`

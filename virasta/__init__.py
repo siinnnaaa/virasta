@@ -20,6 +20,7 @@ from .docx_writer import build_docx
 from .docx_reader import read_docx
 from .docx_edit import EditError, apply_ops, outline
 from .md import load_markdown, markdown_to_spec, markdown_to_blocks
+from .md_writer import docx_to_markdown, spec_to_markdown
 from .pdf_writer import build_pdf
 from . import pdf_tools
 from .pdf_edit import apply_pdf_ops
@@ -44,6 +45,8 @@ __all__ = [
     "load_markdown",
     "markdown_to_spec",
     "markdown_to_blocks",
+    "spec_to_markdown",
+    "docx_to_markdown",
     "parse_spec",
     "validate_spec",
     "build_docx",
