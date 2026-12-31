@@ -659,7 +659,8 @@ def _equation_html(block: EquationBlock, spec: DocumentSpec) -> str:
     dims = []
     if block.width_mm:
         dims.append(f"width:{block.width_mm:g}mm")
-    if block.height_mm:
+        dims.append("height:auto")
+    elif block.height_mm:
         dims.append(f"height:{block.height_mm:g}mm")
     number = ""
     if block.number is not None:
