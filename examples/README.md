@@ -11,7 +11,7 @@ you build.
 | `en_letter.json` | LTR letter on Letter-size paper, set in the bundled Vazirmatn: inline formatting, a Persian phrase inside an English sentence, bullets, a table, a quote, a small grey note, English page numbers |
 | `lab_report.md` + `refs.bib` | A complete Persian lab report: numbered headings, TOC, list of figures/tables, figure and table captions (`شکل ۱: …`, `جدول ۱: …`), `@fig-ber`/`@tbl-results`/`@eq-snr` cross references, display `$$…$$` and inline `$…$` equations, BibTeX citations (`[@proakis2008]`) and a generated bibliography, PDF bookmarks and page numbers |
 | `article_ieee.md` | The same academic workflow with `style: ieee`: Letter, Times New Roman 10 pt, `Fig. {n}` / `TABLE {n}`, numbered headings, numeric citations from `refs.bib` |
-| `crypto_practice_fa.md` | Persian cryptography practice sheet with arithmetic (`17 mod 5 = 2`, `37×(-46) + 131 = 85`), auto scripts (`x^2`, `Z_7`, `37^(-1)`), tables and exercises; builds and verifies clean in Chrome and lite |
+| `crypto_practice_fa.md` | Persian cryptography practice sheet with arithmetic (`17 mod 5 = 2`, `37×(-46) + 131 = 85`), auto scripts (`x^2`, `Z_7`, `37^(-1)`), tables and exercises; verifies with 0 errors in Chrome and lite (the display equation emits the documented `equation_fallback` warning when matplotlib is not installed) |
 | `ieee.csl`, `apa.csl` | Sample CSL style files for the supported subset (`csl:` in front matter) |
 | `assets/sample.png` | The 600 × 220 image used by both reports (`assets/sample.png`, relative to the document file) |
 | `README.md` | This file |

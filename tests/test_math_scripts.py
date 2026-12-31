@@ -97,4 +97,8 @@ def test_crypto_practice_sample_builds_clean_with_lite(tmp_path):
     src = root / "examples" / "crypto_practice_fa.md"
     report = verify_source(src, dest_pdf=tmp_path / "crypto.pdf", engine="lite")
     assert report["errors"] == 0, report["items"]
-    assert not report["items"], report["items"]
+    # Without the optional matplotlib extra the display equation falls back
+    # to text with the documented warning; nothing else may be reported.
+    unexpected = [i for i in report["items"]
+                  if i["rule"] != "equation_fallback"]
+    assert not unexpected, report["items"]

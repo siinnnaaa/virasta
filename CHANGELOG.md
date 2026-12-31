@@ -2,6 +2,12 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.2.1 — 2027-01-01
+
+* **Test fix:** the cryptography sample test allows the documented
+  `equation_fallback` warning when the optional matplotlib extra is not
+  installed (CI), matching the other template/sample tests.
+
 ## 1.2.0 — 2027-01-01
 
 * **Vazirmatn is the default font everywhere:** the bundled Vazirmatn is now
@@ -20,7 +26,8 @@ All notable changes to Virasta are documented here.
 * **Lint rule `missing_multiplication`:** `3x5` is reported and fixed to
   `3×5` (algebra like `2x+3` and `user_id` stay untouched).
 * **New example:** `examples/crypto_practice_fa.md` (Persian cryptography
-  practice sheet) builds with Chrome and lite and verifies with 0 issues.
+  practice sheet) builds with Chrome and lite and verifies with 0 issues
+  (only the documented `equation_fallback` warning without matplotlib).
 * **Verify:** `overlapping_text` ignores superscript/subscript pairs and
   invisible bidi-control spans (no false positives on math formulas).
 
