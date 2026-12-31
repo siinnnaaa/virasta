@@ -670,24 +670,36 @@ def _algorithm_html(block: AlgorithmBlock, ctx: _Direction) -> str:
     font_stack = _css_family(spec.defaults.font) if has_rtl else _CODE_STACK
     line_parts = []
     total = len(block.lines)
+    # Each line is a sibling <p>, not divs nested inside a bordered wrapper:
+    # MuPDF's Story drops all following content when a nested bordered box
+    # ends exactly at the page bottom (seen with an equation text fallback
+    # right above the algorithm in the Persian ml-paper template).
+    header = header.replace("<div ", "<p ", 1).replace("</div>", "</p>", 1)
+    if header:
+        header = header.replace(
+            "margin:0 0 3pt 0;", "margin:8pt 0 3pt 0;", 1)
+        if id_attr:
+            header = header.replace("<p ", f"<p{id_attr} ", 1)
+            id_attr = ""
     for idx, line in enumerate(block.lines):
         lead = len(line) - len(line.lstrip(" "))
         body = _esc(line[lead:])
         top = "border-top:0.75pt solid #cbd5e1;" if idx == 0 else ""
         bottom = "border-bottom:0.75pt solid #cbd5e1;" if idx == total - 1 else ""
-        # Borders/background per line (not on one tall wrapper): MuPDF's
-        # Story drops following content when a bordered box crosses a page.
+        margin = "margin:0;" if header or idx > 0 else "margin:8pt 0 0 0;"
         style = ("background-color:#f8fafc;"
                  "border-left:0.75pt solid #cbd5e1;"
                  "border-right:0.75pt solid #cbd5e1;"
-                 + top + bottom + "padding:1pt 6pt;")
+                 + top + bottom + "padding:1pt 6pt;" + margin)
+        line_id = id_attr if idx == 0 and id_attr else ""
         line_parts.append(
-            f'<div style="{style}">{"&nbsp;" * lead}{body or "&nbsp;"}</div>')
-    return (f'<div{id_attr} style="margin:8pt 0 10pt 0">' + header +
-            f'<div dir="{direction}" style="'
+            f'<p{line_id} dir="{direction}" style="{style}'
             f'font-family:{font_stack};font-size:9.5pt;line-height:1.4;'
             f'text-align:{"right" if direction == "rtl" else "left"}">'
-            + "".join(line_parts) + "</div></div>")
+            f'{"&nbsp;" * lead}{body or "&nbsp;"}</p>')
+    if line_parts:
+        line_parts[-1] = line_parts[-1].replace("margin:0;", "margin:0 0 10pt 0;")
+    return header + "".join(line_parts)
 
 
 def _equation_html(block: EquationBlock, entry: str | None, ctx: _Direction) -> str:

@@ -79,6 +79,28 @@ def test_every_template_is_valid_and_builds(tmp_path):
         assert not unexpected, (name, report["items"])
 
 
+def test_lite_algorithm_keeps_following_content_without_matplotlib(tmp_path, monkeypatch):
+    """Equation fallback text above an algorithm must not drop the rest."""
+    from virasta import refs
+
+    def no_matplotlib(*_args, **_kwargs):
+        raise ImportError("No module named 'matplotlib'")
+
+    monkeypatch.setattr(refs, "render_latex_png", no_matplotlib)
+    folder = tmp_path / "ml-paper-fa"
+    create_project("ml-paper-fa", folder)
+    main_file = folder / TEMPLATES["ml-paper-fa"]["file"]
+    text = main_file.read_text(encoding="utf-8")
+    text = text.replace("rtl: true\nfont_size: 12",
+                        "rtl: true\nfont: Vazirmatn\nfont_size: 12", 1)
+    main_file.write_text(text, encoding="utf-8")
+    report = verify_source(main_file, dest_pdf=folder / "out.pdf", engine="lite")
+    assert report["errors"] == 0, report["items"]
+    unexpected = [i for i in report["items"]
+                  if i["rule"] not in ("equation_fallback",)]
+    assert not unexpected, report["items"]
+
+
 def test_create_project_default_listing(tmp_path):
     result = list_templates()
     assert result["hint"].startswith("virasta new")

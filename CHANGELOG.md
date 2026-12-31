@@ -2,6 +2,15 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.1.3 — 2026-12-31
+
+* **lite PDF algorithm page-boundary fix:** algorithm lines are emitted as
+  sibling paragraphs instead of divs nested in a bordered wrapper box.  When
+  the wrapper ended exactly at the bottom of a page (for example with an
+  equation text fallback above it when matplotlib is not installed), MuPDF
+  Story dropped all following sections; the renderer now keeps the rest of the
+  document.
+
 ## 1.1.2 — 2026-12-31
 
 * **`verify` lite false positives fixed:** invisible document metadata (author,
