@@ -2,6 +2,14 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.1.1 — 2026-12-31
+
+* **PyMuPDF compatibility pin:** require `PyMuPDF>=1.24.0,<2`.  PyMuPDF 2.x
+  changed its text-layer extraction and pulls extra runtime dependencies, which
+  broke lite-engine caption/coverage checks; 1.28.x remains the supported line.
+* **Test fix:** the display-equation aspect-ratio test skips when the optional
+  `matplotlib` (`virasta[math]`) is not installed instead of failing CI.
+
 ## 1.1.0 — 2026-12-31
 
 * **Markdown export (DOCX/spec -> Markdown):** `virasta read in.docx -o out.md`

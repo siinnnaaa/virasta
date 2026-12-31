@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import importlib.util
+
+import pytest
+
 from virasta.html_render import render_html
 from virasta.md import markdown_to_spec
 from virasta.model import parse_spec
 
+requires_math = pytest.mark.skipif(
+    importlib.util.find_spec("matplotlib") is None,
+    reason="matplotlib is optional (virasta[math]); without it equations fall "
+           "back to plain text")
 
+
+@requires_math
 def test_display_equation_uses_auto_height_when_width_is_set():
     raw, warnings = markdown_to_spec(
         "---\nrtl: true\n---\n\n$$ y = \\frac{a}{b} $$ {#eq-ratio}\n")
