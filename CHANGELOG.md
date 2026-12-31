@@ -2,6 +2,18 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.2.2 — 2027-01-01
+
+* **DOCX / Word bidi fix for mixed Persian–English lines with inline code:**
+  runs inside RTL (`w:bidi`) paragraphs no longer carry run-level `w:rtl`.
+  Word reordered runs around inline-code/formatting boundaries when both were
+  present, scrambling mixed sentences and moving `.`/`:` to the wrong side;
+  paragraph-level bidi plus the existing LRE/PDF token isolation now keeps
+  Word output in order (verified with Word-converted PDFs of the ADS lab
+  report).  Runs in LTR paragraphs keep `w:rtl` for embedded Persian text, and
+  `read_docx` infers the complex-script font from the text when `w:rtl` is
+  absent so roundtrips still preserve fonts.
+
 ## 1.2.1 — 2027-01-01
 
 * **Test fix:** the cryptography sample test allows the documented

@@ -397,6 +397,17 @@ def _set_rpr_child(rPr, tag: str, **attrs: str):
     return el
 
 
+def _in_bidi_paragraph(run) -> bool:
+    """True when the run sits in a paragraph marked ``<w:bidi/>``."""
+    el = run._r
+    while el is not None:
+        if el.tag == qn("w:p"):
+            pPr = el.find(qn("w:pPr"))
+            return pPr is not None and pPr.find(qn("w:bidi")) is not None
+        el = el.getparent()
+    return False
+
+
 def format_run(run, *, latin_font: str, cs_font: str, size_pt: float | None,
                color: str | None, bold: bool, italic: bool, underline: bool,
                strike: bool, rtl: bool, vertical: str | None = None,
@@ -426,7 +437,12 @@ def format_run(run, *, latin_font: str, cs_font: str, size_pt: float | None,
         run.font.superscript = True
     elif vertical == "subscript":
         run.font.subscript = True
-    if rtl:
+    # In an RTL (w:bidi) paragraph Word runs the Unicode bidi algorithm over
+    # the whole paragraph correctly when the runs do not also carry w:rtl.
+    # Marking individual runs as RTL makes Word reorder runs around inline
+    # code/formatting boundaries (mixed Persian/English lines and punctuation
+    # end up scrambled).  Runs in LTR paragraphs still need the flag.
+    if rtl and not _in_bidi_paragraph(run):
         _set_rpr_child(rPr, "w:rtl")
     _set_rpr_child(rPr, "w:lang", **{"w:val": "en-US", "w:bidi": language})
 

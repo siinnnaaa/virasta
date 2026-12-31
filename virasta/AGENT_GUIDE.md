@@ -223,8 +223,11 @@ and keywords are justified too.  Set `align: left|right|center` on a block (or
 `defaults.align`) to override.  An RTL document keeps RTL paragraph direction
 for every block, including mixed Persian/English sentences and Latin-only
 headings such as «۶-۳ IPv6», so mixed text stays readable; set
-`direction: ltr` on a single block to override.  Column widths are computed
-from content so Latin terms in parentheses do not break awkwardly.  In a
+`direction: ltr` on a single block to override.  DOCX RTL paragraphs use
+paragraph-level bidi without run-level `w:rtl`, so Word keeps mixed
+Persian/English runs (including inline code) and sentence punctuation in
+order; LTR paragraphs still mark embedded Persian runs RTL.  Column widths are
+computed from content so Latin terms in parentheses do not break awkwardly.  In a
 mixed Persian/English line (RTL document), Latin segments render at
 `latin_size_ratio` of the Persian size — default `0.9` (16 pt Persian → 14.5 pt
 Latin, 10 pt → 9 pt; `latin_size_ratio: 1` disables), applied to paragraphs,

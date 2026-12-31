@@ -23,7 +23,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from . import fonts as fontlib
-from .text import (LIST_NUMBER_FORMATS, first_strong_direction,
+from .text import (LIST_NUMBER_FORMATS, first_strong_direction, has_rtl,
                    strip_bidi_controls, to_latin_digits, to_subscript,
                    to_superscript)
 
@@ -128,7 +128,11 @@ def _run_info(r_el):
         val = va.get(qn("w:val"))
         info["superscript"] = val == "superscript"
         info["subscript"] = val == "subscript"
-    info["rtl"] = rPr.find(qn("w:rtl")) is not None
+    # Newer files rely on the paragraph's w:bidi and omit run-level w:rtl
+    # (Word reorders runs around inline formatting when both are present), so
+    # infer the script from the text for font selection on roundtrip.
+    info["rtl"] = (rPr.find(qn("w:rtl")) is not None
+                   or has_rtl(info["text"]))
     color = rPr.find(qn("w:color"))
     if color is not None and color.get(qn("w:val")) not in (None, "auto"):
         info["color"] = "#" + color.get(qn("w:val"))
