@@ -67,8 +67,7 @@ from .text import (
     has_ltr,
     has_rtl,
     is_mixed_script,
-    isolate_caption_label,
-    isolate_rtl_ltr_tokens,
+    isolate_rtl_ltr_tokens_lrm,
     latin_script_size,
     script_segments,
     to_persian_digits,
@@ -397,17 +396,6 @@ def _set_rpr_child(rPr, tag: str, **attrs: str):
     return el
 
 
-def _in_bidi_paragraph(run) -> bool:
-    """True when the run sits in a paragraph marked ``<w:bidi/>``."""
-    el = run._r
-    while el is not None:
-        if el.tag == qn("w:p"):
-            pPr = el.find(qn("w:pPr"))
-            return pPr is not None and pPr.find(qn("w:bidi")) is not None
-        el = el.getparent()
-    return False
-
-
 def format_run(run, *, latin_font: str, cs_font: str, size_pt: float | None,
                color: str | None, bold: bool, italic: bool, underline: bool,
                strike: bool, rtl: bool, vertical: str | None = None,
@@ -437,12 +425,7 @@ def format_run(run, *, latin_font: str, cs_font: str, size_pt: float | None,
         run.font.superscript = True
     elif vertical == "subscript":
         run.font.subscript = True
-    # In an RTL (w:bidi) paragraph Word runs the Unicode bidi algorithm over
-    # the whole paragraph correctly when the runs do not also carry w:rtl.
-    # Marking individual runs as RTL makes Word reorder runs around inline
-    # code/formatting boundaries (mixed Persian/English lines and punctuation
-    # end up scrambled).  Runs in LTR paragraphs still need the flag.
-    if rtl and not _in_bidi_paragraph(run):
+    if rtl:
         _set_rpr_child(rPr, "w:rtl")
     _set_rpr_child(rPr, "w:lang", **{"w:val": "en-US", "w:bidi": language})
 
@@ -681,7 +664,10 @@ def _add_runs(p, block: TextBlock, ctx: _Ctx, direction: str,
         # numbering/digit runs inherit the paragraph direction.
         if not run_spec.text:
             continue
-        text = (isolate_rtl_ltr_tokens(run_spec.text)
+        # LRM marks (not LRE/PDF embeddings) keep ranges/signs/units LTR in
+        # Word without making it reorder runs around inline code or bold/italic
+        # boundaries.
+        text = (isolate_rtl_ltr_tokens_lrm(run_spec.text)
                 if ctx.rtl_doc and base_rtl and not run_spec.preserve_digits
                 else run_spec.text)
         rtl = base_rtl and (has_rtl(run_spec.text) or not has_ltr(run_spec.text))
@@ -899,9 +885,8 @@ def _caption_paragraph(container, block, ctx: _Ctx, kind: str,
             color=color, bold=bold, italic=False, underline=False,
             strike=False, rtl=direction == "rtl", vertical=None)
 
-    if ctx.rtl_doc and direction == "rtl":
-        label = isolate_caption_label(label)
-        body = isolate_rtl_ltr_tokens(body)
+    if ctx.rtl_doc and direction == "rtl" and body:
+        body = isolate_rtl_ltr_tokens_lrm(body)
     if label:
         r = cp.add_run(label + (": " if body else ""))
         format_run(r, **fmt(True))
@@ -1033,7 +1018,7 @@ def add_table(doc, block: TableBlock, ctx: _Ctx) -> None:
                 if mixed_cell else None)
             if value:
                 if ctx.rtl_doc and cell_rtl:
-                    value = isolate_rtl_ltr_tokens(value)
+                    value = isolate_rtl_ltr_tokens_lrm(value)
                 for chunk, script in script_segments(value):
                     if not chunk:
                         continue
@@ -1231,8 +1216,7 @@ def add_algorithm(doc, block: AlgorithmBlock, ctx: _Ctx) -> None:
     cap_direction = ctx.direction(sample)
     cap_rtl = cap_direction == "rtl"
     if ctx.rtl_doc and cap_rtl:
-        label = isolate_caption_label(label)
-        caption = isolate_rtl_ltr_tokens(caption)
+        caption = isolate_rtl_ltr_tokens_lrm(caption)
     cap = doc.add_paragraph()
     cap.paragraph_format.space_before = Pt(6)
     cap.paragraph_format.space_after = Pt(2)
@@ -1451,12 +1435,12 @@ def _format_hf_paragraph(p, hf: HeaderFooter | PageNumbers, ctx: _Ctx,
             fmt["italic"] = run_spec.italic
             fmt["underline"] = run_spec.underline
             fmt["strike"] = run_spec.strike
-            run_text = (isolate_rtl_ltr_tokens(run_spec.text)
+            run_text = (isolate_rtl_ltr_tokens_lrm(run_spec.text)
                         if ctx.rtl_doc and rtl else run_spec.text)
             r = p.add_run(run_text)
             format_run(r, rtl=rtl, **fmt)
         return
-    hf_text = isolate_rtl_ltr_tokens(text) if ctx.rtl_doc and rtl else text
+    hf_text = isolate_rtl_ltr_tokens_lrm(text) if ctx.rtl_doc and rtl else text
     r = p.add_run(hf_text)
     format_run(r, rtl=rtl, **fmt_base)
 

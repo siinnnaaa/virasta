@@ -9,7 +9,8 @@ from virasta.html_render import render_html
 from virasta.md import markdown_to_spec
 from virasta.model import parse_spec
 from virasta.text import (auto_script_unicode, autoscript_segments,
-                          isolate_rtl_ltr_tokens, strip_bidi_controls)
+                          isolate_rtl_ltr_tokens, isolate_rtl_ltr_tokens_lrm,
+                          strip_bidi_controls)
 
 
 def test_autoscript_segments_cover_caret_subscript_and_braces():
@@ -87,6 +88,19 @@ def test_isolate_math_expression_as_one_ltr_span():
     assert strip_bidi_controls(isolate_rtl_ltr_tokens(plain)) == plain
     # Existing number+unit and range isolation still works.
     assert f"{lre}10–50m{pdf}" in isolate_rtl_ltr_tokens("بازهٔ ۱۰–۵۰ m")
+
+
+def test_lrm_isolation_for_docx_and_mixed_parentheticals():
+    lrm = "\u200e"
+    text = isolate_rtl_ltr_tokens_lrm(
+        "خروجی −313mV با THD≈0.6٪ و (قطع حدود 362kHz) و FCS (CRC-32)")
+    assert f"{lrm}−313mV{lrm}" in text
+    assert f"{lrm}THD≈0.6٪{lrm}" in text
+    # A parenthetical containing Persian words is not wrapped as one LTR
+    # block; only its technical token is isolated.
+    assert "(قطع حدود " in text and f"{lrm}362kHz{lrm})" in text
+    assert f"{lrm}FCS (CRC-32){lrm}" in text
+    assert "\u202a" not in text and "\u202c" not in text
 
 
 def test_crypto_practice_sample_builds_clean_with_lite(tmp_path):

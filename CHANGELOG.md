@@ -2,6 +2,23 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.2.3 — 2027-01-01
+
+* **Correct DOCX/Word mixed-text fix (replaces the 1.2.2 approach):**
+  DOCX text is stored as plain logical text with **LRM (U+200E) marks**
+  around technical tokens instead of LRE/PDF embeddings, and runs in RTL text
+  carry `w:rtl` again.  In Word, paragraph-level `w:bidi` + run `w:rtl` +
+  LRM keeps mixed Persian/English sentences, inline-code/bold/italic runs,
+  numbers, signs (`−313mV`), units (`20MHz`, `220pF`), ranges (`۴۶–۱۵۰۰`),
+  IDs (`R12=1nF`), parentheses and sentence punctuation in the right order.
+  (1.2.2 removed run-level `w:rtl`, which made Word lay whole paragraphs out
+  left-to-right; with LRE/PDF embeddings Word also reordered formatted runs.)
+* **Isolation fixes:** parentheticals that contain Persian words, such as
+  «(قطع حدود 362kHz)», are no longer wrapped as one LTR block — only the
+  technical token inside is marked; signed quantities (`−313mV`), formulas
+  like `THD≈0.6٪` and `RL||CL` are isolated as single tokens.  HTML/Chrome
+  and lite keep using LRE/PDF isolation (which renders them correctly there).
+
 ## 1.2.2 — 2027-01-01
 
 * **DOCX / Word bidi fix for mixed Persian–English lines with inline code:**

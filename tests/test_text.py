@@ -332,7 +332,7 @@ class TestSmallHelpers:
         assert iso("۴۶–۱۵۰۰") == f"{LRE}46–1500{PDF}"
         assert iso("۲۵۵.۲۵۵.۲۵۵.۲۵۲") == f"{LRE}255.255.255.252{PDF}"
         assert iso("/30") == f"{LRE}/30{PDF}"
-        assert iso("FCS (CRC-32)") == f"FCS {LRE}(CRC-32){PDF}"
+        assert iso("FCS (CRC-32)") == f"{LRE}FCS (CRC-32){PDF}"
         assert iso("RFC ۷۹۱") == f"{LRE}RFC 791{PDF}"
         assert iso("۱۰۰ m") == f"{LRE}100m{PDF}"
         assert iso("جدول ۱") == "جدول ۱"

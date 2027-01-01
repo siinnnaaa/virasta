@@ -314,10 +314,13 @@ _RE_REVERSED_UNIT = re.compile(
 )
 _LRE = "\u202a"
 _PDF = "\u202c"
+# Parentheses are isolated only when they contain Latin/digits and NO Persian
+# letters; a mixed phrase such as «(قطع حدود 362kHz)» must stay RTL with only
+# its token isolated, otherwise Word reverses the Persian words inside it.
 _RE_LTR_SPAN = re.compile(
-    r"(?:\([^()]*[A-Za-z][^()]*\)"
-    r"|/[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*"
-    r"|[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*)"
+    r"(?:\([^()\u0600-\u06FF]*[A-Za-z][^()\u0600-\u06FF]*\)"
+    r"|/[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+|]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*"
+    r"|[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+|]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*[٪%]?)"
 )
 _RE_LATIN_DIGITS = re.compile(
     r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9-]*)[ \t]+"
@@ -375,8 +378,11 @@ _SCRIPT_CHARS = "".join(sorted(set(_SUPERSCRIPT_REVERSE) | set(_SUBSCRIPT_REVERS
 _MATH_OP = r"(?:[+\-−×÷⊕·*/=<>≤≥≠≈≡≅∼~→↦∈]|mod\b|div\b)"
 _MATH_ATOM = (
     rf"(?:\([^()\n]+\)"
-    rf"|(?:[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹٠-٩]+)?[A-Za-z]?'?"
-    rf"|[A-Za-z]{{1,2}}'?|[{_GREEK}])[{_SCRIPT_CHARS}]*)")
+    rf"|(?:[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹٠-٩]+)?[A-Za-zµμΩ%٪]*'?"
+    rf"|[A-Za-z][A-Za-z0-9]{{0,8}}'?|[{_GREEK}])[{_SCRIPT_CHARS}]*)")
+_RE_SIGNED_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])(?P<tok>[+\-−][0-9۰-۹٠-٩]+(?:\.[0-9۰-۹٠-٩]+)?"
+    r"[A-Za-zµμΩ%٪]*)(?![A-Za-z0-9])")
 _RE_MATH_PRODUCT = re.compile(
     r"(?<![A-Za-z0-9۰-۹٠-٩])\([^()\n]*\)(?:[ \t]*\([^()\n]*\))+"
     r"(?![A-Za-z0-9۰-۹٠-٩])")
@@ -392,7 +398,7 @@ def _valid_math(expr: str) -> bool:
     return any(ch in "=×÷⊕+−<>≤≥≠≈*" for ch in expr)
 
 
-def _wrap_plain_ltr(piece: str) -> str:
+def _wrap_plain_ltr(piece: str, left: str = _LRE, right: str = _PDF) -> str:
     def _wrap(m: re.Match) -> str:
         tok = m.group(0)
         # Plain Latin words ("Sara Smith", "GET") already render fine in RTL;
@@ -400,17 +406,18 @@ def _wrap_plain_ltr(piece: str) -> str:
         if not (any(ch in "./:–—-_+()" for ch in tok)
                 or (any(ch.isdigit() for ch in tok) and has_ltr(tok))):
             return tok
-        return f"{_LRE}{to_latin_digits(tok)}{_PDF}"
+        return f"{left}{to_latin_digits(tok)}{right}"
 
     piece = _RE_LTR_SPAN.sub(_wrap, piece)
     return _RE_LATIN_DIGITS.sub(
-        lambda m: f"{_LRE}{m[1]} {to_latin_digits(m[2])}{_PDF}", piece)
+        lambda m: f"{left}{m[1]} {to_latin_digits(m[2])}{right}", piece)
 
 
-def _isolate_piece(piece: str) -> str:
+def _isolate_piece(piece: str, left: str = _LRE, right: str = _PDF) -> str:
     spans: list[tuple[int, int]] = []
-    for match in _RE_MATH_PRODUCT.finditer(piece):
-        spans.append((match.start(), match.end()))
+    for regex in (_RE_MATH_PRODUCT, _RE_SIGNED_TOKEN):
+        for match in regex.finditer(piece):
+            spans.append((match.start(), match.end()))
     for match in _RE_MATH_EXPR.finditer(piece):
         expr = match.group("expr")
         if _valid_math(expr):
@@ -421,11 +428,21 @@ def _isolate_piece(piece: str) -> str:
     for start, end in spans:
         if start < pos:
             continue
-        out.append(_wrap_plain_ltr(piece[pos:start]))
-        out.append(f"{_LRE}{to_latin_digits(piece[start:end])}{_PDF}")
+        out.append(_wrap_plain_ltr(piece[pos:start], left, right))
+        out.append(f"{left}{to_latin_digits(piece[start:end])}{right}")
         pos = end
-    out.append(_wrap_plain_ltr(piece[pos:]))
+    out.append(_wrap_plain_ltr(piece[pos:], left, right))
     return "".join(out)
+
+
+def _isolate_with(text: str, left: str, right: str) -> str:
+    if not text:
+        return text
+    text = join_latin_units(text)
+    parts = re.split(r"(\{\{.*?\}\})", text)
+    for i in range(0, len(parts), 2):
+        parts[i] = _isolate_piece(parts[i], left, right)
+    return "".join(parts)
 
 
 def isolate_caption_label(text: str) -> str:
@@ -450,13 +467,18 @@ def isolate_rtl_ltr_tokens(text: str) -> str:
     «۲۵۵.۲۵۵.۲۵۵.۲۵۲», «/30», «۱۰۰ m» and «FCS (CRC-32)» in their natural
     order; a bare Persian number stays untouched.
     """
-    if not text:
-        return text
-    text = join_latin_units(text)
-    parts = re.split(r"(\{\{.*?\}\})", text)
-    for i in range(0, len(parts), 2):
-        parts[i] = _isolate_piece(parts[i])
-    return "".join(parts)
+    return _isolate_with(text, _LRE, _PDF)
+
+
+def isolate_rtl_ltr_tokens_lrm(text: str) -> str:
+    """LRM-marked variant of :func:`isolate_rtl_ltr_tokens` for DOCX.
+
+    Word handles LRM (U+200E) marks around technical tokens without the
+    run-reordering side effect that LRE/PDF controls have across formatted
+    runs (inline code, bold, italic), while keeping ranges, IPs, signs,
+    parentheses and number+unit tokens in their left-to-right order.
+    """
+    return _isolate_with(text, "\u200e", "\u200e")
 
 
 def document_direction(spec) -> str:

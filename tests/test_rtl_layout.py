@@ -170,9 +170,12 @@ rtl: true
     cells = _table_cells(root)
     assert [_cell_align(c) for c in cells[:3]] == ["center"] * 3
     xml = "".join(root.xpath("//w:t/text()", namespaces=W))
-    assert "\u202a46–1500\u202c" in xml
-    assert "\u202a255.255.255.252\u202c" in xml
-    assert "\u202a/30\u202c" in xml
+    # DOCX uses LRM marks around technical tokens (Word reorders runs and
+    # punctuation when LRE/PDF embeddings are present across formatted runs).
+    assert "\u200e46–1500\u200e" in xml
+    assert "\u200e255.255.255.252\u200e" in xml
+    assert "\u200e/30\u200e" in xml
+    assert "\u202a" not in xml and "\u202c" not in xml
     # Spec text stays clean (controls are writer-only).
     assert "۴۶–۱۵۰۰" in spec.blocks[0].rows[1][1]
 

@@ -1,4 +1,4 @@
-"""Word bidi: no run-level w:rtl inside w:bidi paragraphs."""
+"""Word bidi: DOCX text stays logical, with paragraph bidi and run-level w:rtl."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def qn(tag):
     return f"{{{W}}}{tag}"
 
 
-def test_rtl_paragraph_mixed_inline_code_omits_run_rtl(tmp_path):
+def test_rtl_paragraph_mixed_inline_code_uses_logical_text(tmp_path):
     spec = parse_spec({
         "page": {"rtl": True},
         "blocks": [{
@@ -44,13 +44,24 @@ def test_rtl_paragraph_mixed_inline_code_omits_run_rtl(tmp_path):
     assert pPr is not None and pPr.find(qn("bidi")) is not None
     runs = list(para.iter(qn("r")))
     assert runs
-    # Word reorders runs around inline code when runs also carry w:rtl;
-    # paragraph-level bidi plus LRE/PDF isolation is enough.
-    assert all(r.find(qn("rPr")) is not None
-               and r.find(qn("rPr")).find(qn("rtl")) is None for r in runs)
-    text = "".join(t.text or "" for t in para.iter(qn("t")))
-    assert "\u202a0.11dB\u202c" in text
-    assert "\u202a20MHz\u202c" in text
+    # No manual LRE/PDF controls: Word's own bidi algorithm reorders logical
+    # text correctly across run/formatting boundaries, while embedded controls
+    # made it scramble mixed sentences and punctuation.
+    for t in para.iter(qn("t")):
+        assert "\u202a" not in (t.text or "")
+        assert "\u202c" not in (t.text or "")
+
+    def run_rtl(r):
+        rPr = r.find(qn("rPr"))
+        return rPr is not None and rPr.find(qn("rtl")) is not None
+
+    def run_text(r):
+        return "".join(t.text or "" for t in r.iter(qn("t")))
+
+    persian_run = next(r for r in runs if "تضعیف" in run_text(r))
+    latin_run = next(r for r in runs if "20MHz" in run_text(r))
+    assert run_rtl(persian_run) is True
+    assert run_rtl(latin_run) is False
 
 
 def test_ltr_paragraph_has_no_bidi_paragraph_mark(tmp_path):
@@ -71,7 +82,7 @@ def test_ltr_paragraph_has_no_bidi_paragraph_mark(tmp_path):
     assert pPr is None or pPr.find(qn("bidi")) is None
 
 
-def test_read_docx_infers_complex_script_font_without_run_rtl(tmp_path):
+def test_read_docx_infers_complex_script_font_when_run_rtl_is_absent(tmp_path):
     spec = parse_spec({
         "page": {"rtl": True},
         "defaults": {"font": "Vazirmatn", "latin_font": "Times New Roman"},
@@ -82,6 +93,18 @@ def test_read_docx_infers_complex_script_font_without_run_rtl(tmp_path):
     })
     out = tmp_path / "font.docx"
     build_docx(spec, out, embed=False)
+    # Simulate a 1.2.2 file that omitted run-level w:rtl.
+    with zipfile.ZipFile(out) as zin:
+        items = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+    root = etree.fromstring(items["word/document.xml"])
+    for rPr in root.iter(qn("rPr")):
+        for el in rPr.findall(qn("rtl")):
+            rPr.remove(el)
+    items["word/document.xml"] = etree.tostring(
+        root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
+        for name, data in items.items():
+            zout.writestr(name, data)
     back = read_docx(out)
     assert any(r.get("font") == "Amiri"
                for r in back["blocks"][0]["runs"]), back["blocks"][0]["runs"]
