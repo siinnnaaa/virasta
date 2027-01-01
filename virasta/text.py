@@ -300,7 +300,7 @@ def latin_script_size(size_pt: float, ratio: float) -> float:
 
 _NUMERIC = r"[0-9۰-۹٠-٩]+(?:[٫.,][0-9۰-۹٠-٩]+)*"
 _NUMERIC_RANGE = rf"{_NUMERIC}(?:[ \t]*[–—\-~][ \t]*{_NUMERIC})?"
-_LATIN_UNIT = r"[A-Za-z][A-Za-z0-9/°º٪%·]{0,8}"
+_LATIN_UNIT = r"[A-Za-z\u0370-\u03ff\u00b5][A-Za-z0-9/\u0370-\u03ff\u00b5°º٪%·]{0,8}"
 _BOUNDARY = r"(?:^|[\s–—\-~،؛:()«»\[\]{}])"
 
 _RE_SPACED_UNIT = re.compile(
@@ -314,13 +314,16 @@ _RE_REVERSED_UNIT = re.compile(
 )
 _LRE = "\u202a"
 _PDF = "\u202c"
+# Characters that make a number a Latin/technical token: Latin letters,
+# Greek letters/unit symbols (Ω, µ, μ, …), percent and degree signs.
+_LATIN_TOKEN_CHARS = r"A-Za-z0-9۰-۹٠-٩\u0370-\u03ff\u00b5%٪°º"
 # Parentheses are isolated only when they contain Latin/digits and NO Persian
 # letters; a mixed phrase such as «(قطع حدود 362kHz)» must stay RTL with only
 # its token isolated, otherwise Word reverses the Persian words inside it.
 _RE_LTR_SPAN = re.compile(
-    r"(?:\([^()\u0600-\u06FF]*[A-Za-z][^()\u0600-\u06FF]*\)"
-    r"|/[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+|]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*"
-    r"|[A-Za-z0-9۰-۹٠-٩]+(?:[./:–—\-_+|]{1,2}[A-Za-z0-9۰-۹٠-٩]+)*[٪%]?)"
+    rf"(?:\([^()\u0600-\u06FF]*[A-Za-z][^()\u0600-\u06FF]*\)"
+    rf"|/[{_LATIN_TOKEN_CHARS}]+(?:[./:–—\-_+|]{{1,2}}[{_LATIN_TOKEN_CHARS}]+)*"
+    rf"|[{_LATIN_TOKEN_CHARS}]+(?:[./:–—\-_+|]{{1,2}}[{_LATIN_TOKEN_CHARS}]+)*[٪%]?)"
 )
 _RE_LATIN_DIGITS = re.compile(
     r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9-]*)[ \t]+"
@@ -722,9 +725,16 @@ def strip_bidi_controls(text: str) -> str:
     return text.translate(BIDI_CONTROLS)
 
 
-_LATIN_LETTER = re.compile(r"[A-Za-z]")
+# A number attached to a Latin letter or a technical unit is part of a Latin
+# token: `C8`, `SRC10`, `Is=1e-15`, `0.3V`, `10MHz`, `100pF`, `220Ω`, `5G`.
+_LATIN_LETTER = re.compile(r"[A-Za-z\u0370-\u03ff\u00b5%٪°º]")
 _IPV4 = re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")
 _TOKEN_EDGE = "()[]{}<>«»\"'،؛,.:;!?"
+
+
+def _is_latin_token(token: str) -> bool:
+    return bool(_LATIN_LETTER.search(token)
+                or _IPV4.fullmatch(token.strip(_TOKEN_EDGE)))
 
 
 def _persian_digits_outside_latin(text: str) -> str:
@@ -732,15 +742,30 @@ def _persian_digits_outside_latin(text: str) -> str:
 
     In a right-to-left line the bidi algorithm moves an Arabic-Indic digit to
     the other end of the Latin word it is glued to (``M/M/1`` reads ``۱/M/M``
-    in Word, ``NS-3`` reads ``۳-NS``), so a token with a Latin letter in it,
-    or an IPv4 address, gets Latin digits instead.
+    in Word, ``NS-3`` reads ``۳-NS``), so a token with a Latin letter or a
+    technical unit in it, or an IPv4 address, gets Latin digits instead.
+    Numbers attached to Latin letters/units (`C8`, `SRC10`, `Is=1e-15`,
+    `0.3V`, `10MHz`, `100pF`, `220Ω`) always use ASCII digits.
     """
     out: list[str] = []
     for token in re.split(r"(\s+)", text):
-        if _LATIN_LETTER.search(token) or _IPV4.fullmatch(token.strip(_TOKEN_EDGE)):
+        if _is_latin_token(token):
             out.append(to_latin_digits(token))
         else:
             out.append(to_persian_digits(to_latin_digits(token)))
+    return "".join(out)
+
+
+def _latinize_latin_tokens(text: str) -> str:
+    """Convert Persian/Arabic digits only inside tokens with Latin/units.
+
+    Used when the digit policy is ``None`` (leave digits as typed) so a
+    Persian number in prose keeps its digits while `C۸`, `SRC۱۰`, `Is=۱e−۱۵`
+    or `۲۲۰Ω` are still corrected to ASCII digits.
+    """
+    out: list[str] = []
+    for token in re.split(r"(\s+)", text):
+        out.append(to_latin_digits(token) if _is_latin_token(token) else token)
     return "".join(out)
 
 
@@ -788,6 +813,10 @@ def normalize_persian(
         text = to_latin_digits(text)
     elif digits is not None:
         raise ValueError(f"digits must be None, 'fa' or 'en', got {digits!r}")
+    else:
+        # Even without a global digit policy, numbers attached to Latin
+        # letters or technical units must stay ASCII (`C8`, `0.3V`, `220Ω`).
+        text = _latinize_latin_tokens(text)
     return text
 
 

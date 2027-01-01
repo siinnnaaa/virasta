@@ -14,14 +14,17 @@ from __future__ import annotations
 
 import re
 
-from .text import to_persian_digits
+from .text import to_latin_digits, to_persian_digits
 
 FA = r"\u0600-\u06FF"
 AR_DIGITS = "\u0660-\u0669"
 FA_DIGITS = "\u06f0-\u06f9"
+_LATIN_TOKEN_MARK = re.compile(r"[A-Za-z\u0370-\u03ff\u00b5%٪°º]")
+_PERSIAN_NUMBER = re.compile(r"[۰-۹٠-٩]+(?:[٫٬][۰-۹٠-٩]+)*")
 
 RULES = (
-    "arabic_letters", "arabic_digits", "mixed_digits", "missing_multiplication",
+    "arabic_letters", "arabic_digits", "mixed_digits", "latin_attached_digits",
+    "missing_multiplication",
     "missing_zwnj_prefix", "missing_zwnj_suffix", "space_before_punct",
     "missing_space_after_punct", "quote_spacing", "double_space",
     "repeated_word", "ellipsis", "trailing_space",
@@ -121,6 +124,24 @@ def _suffix_matches(line: str, mask: bytearray):
                        f"missing ZWNJ before «{suffix}» ({word[:pos - match.start()]}\u200c{suffix})")
 
 
+def _latin_attached_digit_matches(line: str):
+    """Persian/Arabic numbers inside a token containing Latin letters/units.
+
+    Runs over the whole line (including inline code) because `C۸` inside
+    backticks is still an identifier that must read `C8`.  URLs are skipped.
+    """
+    for token_match in re.finditer(r"\S+", line):
+        token = token_match.group(0)
+        if "://" in token or token.startswith("<"):
+            continue
+        if not _LATIN_TOKEN_MARK.search(token):
+            continue
+        for match in _PERSIAN_NUMBER.finditer(token):
+            start = token_match.start() + match.start()
+            end = token_match.start() + match.end()
+            yield (start, end, to_latin_digits(match.group(0)))
+
+
 def lint_text(text: str, *, select: set[str] | None = None,
               ignore: set[str] | None = None) -> list[dict]:
     """Return issues as dicts with line, column, rule, message and fix span."""
@@ -191,6 +212,15 @@ def lint_text(text: str, *, select: set[str] | None = None,
                 ignore and "missing_zwnj_suffix" in ignore):
             for start, end, rep, message in _suffix_matches(line, mask):
                 found.append((start, end, rep, message, "missing_zwnj_suffix"))
+
+        if (select is None or "latin_attached_digits" in select) and not (
+                ignore and "latin_attached_digits" in ignore):
+            for start, end, rep in _latin_attached_digit_matches(line):
+                found.append((
+                    start, end, rep,
+                    "number attached to Latin letters/units must use ASCII "
+                    "digits (C8, SRC10, 0.3V, 10MHz)",
+                    "latin_attached_digits"))
 
         if (select is None or "trailing_space" in select) and not (
                 ignore and "trailing_space" in ignore):

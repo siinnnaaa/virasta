@@ -234,8 +234,12 @@ mixed Persian/English line (RTL document), Latin segments render at
 Latin, 10 pt → 9 pt; `latin_size_ratio: 1` disables), applied to paragraphs,
 tables, captions/covers, headers/footers; pure English blocks/lines keep their
 normal size.  Numbers attached to Latin letters or units keep **ASCII digits**
-even in Persian prose and tables (`6G`, `5G-Advanced`, `4G`, `10km`, `1Tbps`,
-never `۶G` or `۵G`).  A number followed by a Latin unit is joined as one LTR token
+even in Persian prose, tables and Word output (`C8`, `C7`, `C10`, `SRC10`,
+`Is=1e-15`, `0.3V`, `10MHz`, `100pF`, `220Ω`, `6G`, `5G-Advanced`, `4G`,
+`10km`, `1Tbps`; never `C۸`, `SRC۱۰`, `Is=۱e−۱۵`, `۰٫۳V` or `۱۰MHz`).  In
+DOCX/Word digit-bearing Latin tokens use an embedded metric-identical font
+alias without Persian digit glyphs, so Word's contextual numeral mode cannot
+turn them into Persian digits while pure Persian numbers keep Vazirmatn.  A number followed by a Latin unit is joined as one LTR token
 («۱۰۰ m» → `100m`, «۱ Gbps» → `1Gbps`, «۱۰–۵۰ m» → `10–50m`), since Word and
 Chrome otherwise reverse the number and unit in an RTL line.  Numeric exponents
 in running text and table cells use `<sup>` (`10<sup>6</sup>` → 10⁶), never
@@ -481,14 +485,16 @@ there?). Report the output paths, warnings and verify result to the user.
 copy-edits Persian Markdown / `.txt` prose: Arabic letters (`ي`→`ی`, `ك`→`ک`),
 Arabic/mixed digits, missing ZWNJ (`می‌کند`, «خطاهای»), punctuation spacing,
 quotation marks, repeated words, `...`→`…` and trailing whitespace.  Code
-fences, inline code, URLs, HTML tags and front matter are untouched.  Every
-issue carries `line`, `col`, `rule`, `message`, `original` and `fix`; `--fix`
-writes the corrected text to `-o OUT` (or overwrites with `--in-place`).
-`--strict` exits `2` when issues remain.  Rules:
-`arabic_letters`, `arabic_digits`, `mixed_digits`, `missing_multiplication`
-(`3x5` → `3×5`), `missing_zwnj_prefix`, `missing_zwnj_suffix`,
-`space_before_punct`, `missing_space_after_punct`, `quote_spacing`,
-`double_space`, `repeated_word`, `ellipsis`, `trailing_space`.
+fences, URLs, HTML tags and front matter are untouched; `latin_attached_digits`
+does fix Persian digits inside Latin tokens even in inline code (`C۸`→`C8`).
+Every issue carries `line`, `col`, `rule`, `message`, `original` and `fix`;
+`--fix` writes the corrected text to `-o OUT` (or overwrites with
+`--in-place`).  `--strict` exits `2` when issues remain.  Rules:
+`arabic_letters`, `arabic_digits`, `mixed_digits`, `latin_attached_digits`
+(`C۸`→`C8`, `SRC۱۰`→`SRC10`, `۰٫۳V`→`0.3V`, `Is=۱e−۱۵`→`Is=1e−15`),
+`missing_multiplication` (`3x5` → `3×5`), `missing_zwnj_prefix`,
+`missing_zwnj_suffix`, `space_before_punct`, `missing_space_after_punct`,
+`quote_spacing`, `double_space`, `repeated_word`, `ellipsis`, `trailing_space`.
 `virasta stats FILE` reports words, Persian/Latin words, headings, figures,
 tables, equations, citations and `@label` cross references.
 

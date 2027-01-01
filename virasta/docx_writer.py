@@ -37,6 +37,7 @@ from docx.shared import Mm, Pt, RGBColor
 
 from . import fonts as fontlib
 from . import omml
+from .docx_digits import apply_digit_safe_fonts
 from .docx_embed import embed_fonts
 from .model import (
     AlgorithmBlock,
@@ -1800,6 +1801,16 @@ def build_docx(spec, out_path: str | Path, *, embed: bool = True) -> dict:
                     styles[style] = path
             if styles:
                 font_map[fam] = styles
+        # Word's Numeral: Context mode rewrites ASCII digits to Persian glyphs
+        # when the selected font has them.  Give digit-bearing runs an embedded
+        # metric-identical alias with the Persian digit glyphs removed.
+        aliases = apply_digit_safe_fonts(
+            out_path,
+            default_latin=fontlib.canonical_family(
+                spec.defaults.latin_font or spec.defaults.font),
+            default_cs=fontlib.canonical_family(spec.defaults.font),
+        )
+        font_map.update(aliases)
         if font_map:
             report = embed_fonts(out_path, font_map)
             embedded = report["embedded"]

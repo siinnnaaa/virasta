@@ -104,6 +104,19 @@ class TestNormalisation:
                         "سال ۱۴۰۰ و ساعت ۱۲:۳۰")
         assert normalize_persian("فصل 2 و 3GPP", digits="en") == "فصل 2 و 3GPP"
 
+    def test_numbers_next_to_latin_letters_and_units_stay_ascii(self):
+        source = ("C۸، SRC۱۰، C۷، C۱۰، Is=۱e−۱۵، ۰٫۳V، ۱۰MHz، "
+                  "۱۰۰pF، ۵V، ۲۲۰Ω و ۱۲")
+        expected = ("C8، SRC10، C7، C10، Is=1e−15، 0.3V، 10MHz، "
+                    "100pF، 5V، 220Ω و ۱۲")
+        # Even with no digit policy, mixed Latin/unit tokens go Latin while
+        # bare Persian numbers stay untouched.
+        assert normalize_persian(source) == expected
+        assert normalize_persian(source, digits="fa") == expected
+        assert normalize_persian(source, digits="en").endswith(" و 12")
+        assert ("\u202a220Ω\u202c"
+                in textlib.isolate_rtl_ltr_tokens("۲۲۰Ω"))
+
     def test_digit_helpers(self):
         assert to_persian_digits("0123456789") == "۰۱۲۳۴۵۶۷۸۹"
         assert to_latin_digits("۰۱۲۳٤٥") == "012345"

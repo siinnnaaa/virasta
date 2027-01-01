@@ -29,8 +29,10 @@ or raw OOXML code.
    `apa.csl`) overrides `citation_style`; body paragraphs are justified by
    default (`align: auto`; headings, lists and code stay
    start-aligned; table cells are centred by default); numeric exponents use `<sup>` (`10<sup>6</sup>`, not
-   `10^6` or math) and Latin-number tokens (`6G`, `5G`, `10km`) keep ASCII
-   digits in Persian text/tables; `x^2`, `GF(2^5)`, `Z_7`, `s_{i-2}` and
+   `10^6` or math) and every number beside Latin letters or units (`C8`,
+   `SRC10`, `Is=1e-15`, `0.3V`, `10MHz`, `100pF`, `6G`, `10km`) keeps ASCII
+   digits in Persian text/tables and Word output (DOCX uses a digit-safe font
+   alias); `x^2`, `GF(2^5)`, `Z_7`, `s_{i-2}` and
    `37^(-1)` auto-convert to real superscripts/subscripts, and arithmetic
    (`17 mod 5 = 2`, `37×(-46) + 131 = 85`) stays ordered LTR inside RTL prose; in mixed RTL lines Latin segments render at
    `latin_size_ratio` of the Persian size (default `0.9`; 16 pt → 14.5 pt;

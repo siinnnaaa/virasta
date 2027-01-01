@@ -69,7 +69,7 @@ No browser available? Add `--engine lite`. Need equations or charts? Install `vi
 
 | Area | What you get |
 |---|---|
-| **Persian RTL layout** | Justified body text, correct bidi and ZWNJ, LTR token isolation, consistent heading/caption digits (`۳`, `۳-۱`), ASCII digits in `6G`/`10km`, and `<sup>` exponents |
+| **Persian RTL layout** | Justified body text, correct bidi and ZWNJ, LTR token isolation, consistent heading/caption digits (`۳`, `۳-۱`), ASCII digits beside Latin letters/units (`C8`, `SRC10`, `Is=1e-15`, `0.3V`, `10MHz`, `6G`, `10km`, even in Word), and `<sup>` exponents |
 | **Academic documents** | Two-column journal layout, captions and cross-references, BibTeX/CSL citations, tables of contents, footnotes, OMML equations, thesis page sections, topic index and tagged PDFs |
 | **Word editing** | Atomic JSON patches for fill/replace/set/insert/delete, headers/footers and merged cells; comments, tracked changes and document compare |
 | **PDF toolkit** | Extract, search, render, redact, highlight, stamp, watermark, merge/split, forms, fill, encryption and chained `pdf edit` operations |

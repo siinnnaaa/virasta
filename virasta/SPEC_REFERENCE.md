@@ -66,8 +66,11 @@ on the start edge); headings, titles, lists and code stay start-aligned
 letters) are centred by default, with explicit column hints overriding.
 Set `align` on a block to override.  Markdown table cells accept
 `<sup>`/`<sub>` markup (`10<sup>6</sup>` is stored as `10⁶` and written as a
-real superscript run in DOCX/HTML/PDF); numbers attached to Latin letters or
-units use ASCII digits (`6G`, `10km`).  In mixed RTL text, Latin segments use
+real superscript run in DOCX/HTML/PDF); every number attached to Latin
+letters or units uses ASCII digits (`C8`, `SRC10`, `Is=1e-15`, `0.3V`, `10MHz`,
+`100pF`, `220Ω`, `6G`, `10km`) in Persian text, tables and DOCX/Word; Persian
+digits are only for standalone Persian numbers and generated numbering.  In
+mixed RTL text, Latin segments use
 `latin_size_ratio` of the Persian size (default 0.9; 16 pt → 14.5 pt).
 Generated numbering keeps one digit style at every level: Persian digits for
 all heading levels and chapter captions in RTL docs (`۳`, `۳-۱`), ASCII in

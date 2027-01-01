@@ -2,6 +2,25 @@
 
 All notable changes to Virasta are documented here.
 
+## 1.2.4 — 2027-01-01
+
+* **ASCII digits beside English letters/units in Word too:** every number
+  attached to Latin letters or technical units (`C8`, `C7`, `C10`, `SRC10`,
+  `Is=1e-15`, `0.3V`, `10MHz`, `100pF`, `220Ω`, `6G`, `10km`, `1Tbps`) now
+  stays in ASCII digits in DOCX/Word, tables and body text.  Word's contextual
+  numeral mode was turning ASCII digits into Persian glyphs whenever the font
+  had Persian digit glyphs; DOCX now embeds a metric-identical font alias
+  without those glyphs for digit-bearing runs, so appearance and line breaks
+  are preserved while pure Persian numbers keep Vazirmatn.
+* **Normalization and lint standard:** `normalize_persian` converts mixed
+  Latin/unit tokens (`C۸`→`C8`, `SRC۱۰`→`SRC10`, `Is=۱e−۱۵`→`Is=1e−15`,
+  `۰٫۳V`→`0.3V`, `۲۲۰Ω`→`220Ω`) even when `digits` is `null`, and leaves
+  standalone Persian numbers untouched.  New lint rule `latin_attached_digits`
+  reports/fixes these tokens (even inside inline code).
+* **Docs:** standard rule clarified in the guide, brief, spec reference,
+  README, docs index, skill and `llms.txt`; tests added for normalization,
+  lint and DOCX digit-safe aliases/roundtrip.
+
 ## 1.2.3 — 2027-01-01
 
 * **Correct DOCX/Word mixed-text fix (replaces the 1.2.2 approach):**

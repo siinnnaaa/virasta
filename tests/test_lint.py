@@ -71,6 +71,20 @@ def test_lint_missing_multiplication_sign():
                 if i["rule"] == "missing_multiplication"]
 
 
+def test_lint_fixes_persian_digits_attached_to_latin_tokens():
+    text = "مقادیر `C۸`، SRC۱۰، Is=۱e−۱۵، ۰٫۳V، ۱۰MHz و ۲۲۰Ω و ۱۲ عدد.\n"
+    issues = lint_text(text)
+    found = [i for i in issues if i["rule"] == "latin_attached_digits"]
+    assert len(found) == 7
+    fixed, _ = fix_text(text, issues)
+    assert "`C8`" in fixed
+    assert "SRC10" in fixed and "Is=1e−15" in fixed
+    assert "0.3V" in fixed and "10MHz" in fixed and "220Ω" in fixed
+    assert "و ۱۲ عدد" in fixed
+    assert lint_text(fixed) == [], lint_text(fixed)
+    assert lint_text("C۸", ignore={"latin_attached_digits"}) == []
+
+
 def test_lint_preserves_markdown_hard_line_break():
     assert lint_text("خط اول  \nخط دوم") == []
     assert lint_text("Sentence one.  Sentence two.") == []

@@ -23,6 +23,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from . import fonts as fontlib
+from .docx_digits import original_family
 from .text import (LIST_NUMBER_FORMATS, first_strong_direction, has_rtl,
                    strip_bidi_controls, to_latin_digits, to_subscript,
                    to_superscript)
@@ -149,6 +150,10 @@ def _run_info(r_el):
         # Latin text uses w:ascii; complex-script (Persian) text uses w:cs.
         cs = rFonts.get(qn("w:cs"))
         latin = rFonts.get(qn("w:ascii"))
+        if cs:
+            cs = original_family(cs)
+        if latin:
+            latin = original_family(latin)
         info["font"] = cs if (info["rtl"] and cs) else (latin or cs)
     return info
 
